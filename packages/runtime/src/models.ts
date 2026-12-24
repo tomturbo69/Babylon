@@ -4,6 +4,7 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder'
 import type { AssetSource } from './assets'
+import { speedUpCloning } from './cloning'
 
 interface Entry { container: Promise<AssetContainer>; users: number; dropped: boolean }
 
@@ -12,7 +13,7 @@ export class ModelLibrary {
   private readonly entries = new Map<string, Entry>()
   private missing: PBRMaterial | null = null
   private disposed = false
-  constructor(private readonly scene: Scene, private readonly assets: AssetSource) {}
+  constructor(private readonly scene: Scene, private readonly assets: AssetSource) { speedUpCloning() }
 
   private entry(path: string): Entry {
     const known = this.entries.get(path)
