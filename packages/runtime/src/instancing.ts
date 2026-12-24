@@ -16,8 +16,8 @@ export interface MeshLook { material: InlineMaterial | StudioMaterial | null; ca
 
 /** Metres. Static meshes share a batch only within such a square, so that most of a large scene can be culled. */
 const CELL = 160
-/** Smaller for things that vanish in the distance, so that few of them are drawn in vain. */
-const NEAR_CELL = 60
+/** Things that vanish in the distance get cells of half that distance, so that few of them are drawn in vain. */
+const MIN_CELL = 50
 /** More meshes than this are looked at in turns while they rest. */
 const MANY = 1000, TURNS = 4
 /** Relative; below it the axes count as perpendicular. */
@@ -444,7 +444,7 @@ export class Batcher {
   private keyOf(item: Item): string {
     const { mesh, look } = item, inline = inlineOf(item)
     const material = inline ? inline.key : (look.material as StudioMaterial | null)?.id ?? `file:${getMaterial(mesh)!.uniqueId}`
-    const { m } = mesh.getWorldMatrix(), size = look.drawDistance ? NEAR_CELL : CELL, cell = look.static ? `${Math.floor(m[12]! / size)},${Math.floor(m[14]! / size)}` : ''
+    const { m } = mesh.getWorldMatrix(), size = look.drawDistance ? Math.min(CELL, Math.max(MIN_CELL, look.drawDistance / 2)) : CELL, cell = look.static ? `${Math.floor(m[12]! / size)},${Math.floor(m[14]! / size)}` : ''
     return `${mesh.geometry!.uniqueId}|${cell}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${mesh.layerMask}|${look.drawDistance ?? 0}|${material}`
   }
   private regroup(item: Item, eligible = this.canShare(item)): void {
