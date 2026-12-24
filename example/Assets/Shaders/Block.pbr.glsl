@@ -29,7 +29,7 @@ vec3 lampLight(vec3 p, vec3 n) {
   vec2 l = mod(p.xz + 315.0, 90.0) - 45.0, side = vec2(l.x < 0.0 ? -1.0 : 1.0, l.y < 0.0 ? -1.0 : 1.0);
   vec3 q = vec3(l.x * side.x, p.y, l.y * side.y), m = vec3(n.x * side.x, n.y, n.z * side.y);
   float sum = lampAt(q, m, vec2(38.4, 20.0)) + lampAt(q, m, vec2(20.0, 38.4)) + lampAt(q, m, vec2(51.6, 20.0)) + lampAt(q, m, vec2(20.0, 51.6));
-  return vec3(1.0, 0.56, 0.22) * sum;
+  return vec3(1.8, 1.0, 0.42) * sum;
 }
 // Gaps between slabs: x = darkness, yz = slope of the edges.
 vec3 joints(vec2 p, float size) {

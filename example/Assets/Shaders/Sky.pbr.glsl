@@ -21,17 +21,17 @@ void surface(inout Surface s) {
   vec3 dusk = textureLod(duskPhoto, vec2(u + 0.6900, v), 0.0).rgb;
   // Miami: the haze over the sea takes the whole scale from gold through pink to violet.
   float toSun = 0.5 + 0.5 * cos(u * 6.2831853);
-  vec3 glow = mix(vec3(1.25, 0.62, 0.72), vec3(1.55, 0.80, 0.42), toSun * smoothstep(0.35, 0.0, h));
-  dusk *= mix(glow, vec3(0.78, 0.70, 1.05), smoothstep(0.05, 0.75, h));
+  vec3 glow = mix(vec3(1.10, 0.80, 0.82), vec3(1.42, 0.92, 0.60), toSun * smoothstep(0.35, 0.0, h));
+  dusk *= mix(glow, vec3(0.70, 0.80, 1.10), smoothstep(0.05, 0.75, h));
   vec3 late = textureLod(latePhoto, vec2(u + 0.5950, v), 0.0).rgb * mix(vec3(0.95, 0.48, 0.62), vec3(0.42, 0.40, 0.85), smoothstep(0.0, 0.5, h)) * 0.55;
-  vec3 dark = mix(vec3(0.050, 0.036, 0.075), vec3(0.006, 0.008, 0.024), pow(h, 0.45));
+  vec3 dark = mix(vec3(0.085, 0.055, 0.105), vec3(0.010, 0.014, 0.038), pow(h, 0.45));
 
   vec3 c = mix(day, dusk, smoothstep(0.0, 0.7, sunset));
   c = mix(c, late, smoothstep(0.02, 0.5, night));
   c = mix(c, dark, smoothstep(0.45, 1.0, night));
   float low = smoothstep(0.0, 0.05, h);
   vec2 g = vec2(u * 260.0, v * 120.0);
-  float star = step(0.988, skyHash(floor(g))) * smoothstep(0.3, 0.0, length((fract(g) - 0.5) * vec2(max(1.0 - v, 0.2) + 0.2, 1.0)));
+  float star = step(0.988, skyHash(floor(g))) * smoothstep(0.16, 0.0, length((fract(g) - 0.5) * vec2(max(1.0 - v, 0.2) + 0.2, 1.0)));
   c += star * smoothstep(0.75, 1.0, night) * low * 0.8;
   s.albedo = vec3(0.0);
   s.metallic = 1.0;

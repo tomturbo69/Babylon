@@ -26,7 +26,7 @@ const M = {
   street: shaded('Street', 'Street', { asphaltColor: scan('Asphalt_c'), asphaltDetail: scan('Asphalt_n'), sandColor: scan('Sand_c'), sandDetail: scan('Sand_n'), wet: 0.12 }),
   sea: shaded('Sea', 'Sea', {}), sky: shaded('Sky', 'Sky', { dayPhoto: scan('SkyDay'), duskPhoto: scan('SkyDusk'), latePhoto: scan('SkyLate') }),
   concrete: block('Concrete', 'Sidewalk', { tint: '#ffffff', yardSize: 4 }),
-  grass: block('Grass', 'Grass', { tint: '#c8f0a0', yardSize: 1.7, organic: 1 }),
+  grass: block('Grass', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1 }),
   asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
   towers: [
     facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
@@ -61,7 +61,7 @@ function entity(name, parent, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 
   const stem = name.toLowerCase().replace(/\W+/g, '_'), n = (ids.get(stem) ?? 0) + 1
   ids.set(stem, n)
   const id = n === 1 ? stem : `${stem}_${n}`
-  entities.push({ id, name: n === 1 ? name : `${name} ${n}`, parent, enabled: true, ...(FIXED_ROOTS.has(parent) && name !== 'Sky' ? { static: true } : {}), ...(tags ? { tags } : {}), transform: { position: v(...at), rotation: v(...rot), scale: v(...scale) }, components })
+  entities.push({ id, name: n === 1 ? name : `${name} ${n}`, parent, enabled: true, ...(FIXED_ROOTS.has(parent) && name !== 'Sky' && name !== 'Sea' ? { static: true } : {}), ...(tags ? { tags } : {}), transform: { position: v(...at), rotation: v(...rot), scale: v(...scale) }, components })
   return id
 }
 const FIXED = { body: 'static', shape: 'box', mass: 1, friction: 0.7, restitution: 0.05 }
@@ -82,15 +82,27 @@ entity('Sky', world, { scale: [1300, 1300, 1300], mesh: shape('sphere', false), 
 entities.at(-1).components.mesh.receiveShadows = false
 entities.at(-1).transform.scale = v(-1300, 1300, 1300) // seen from inside
 entities.at(-1).components.material = M.sky
-entity('Sea', world, { at: [0, -1.3, 0], scale: [700, 1, 700], mesh: shape('ground', false), material: M.sea })
+entity('Sea', world, { at: [0, -1.3, 0], scale: [800, 1, 800], mesh: shape('ground', false), material: M.sea })
 entity('Land', world, { at: [0, -5, 0], scale: [LAND * 2, 10, LAND * 2], mesh: shape('box', false), material: M.street, physics: FIXED })
 // The seabed keeps things from falling forever; Game.ts rescues whoever lands there.
 entity('Seabed', world, { at: [0, -14, 0], scale: [3000, 2, 3000], physics: FIXED })
 
 const city = entity('City', null), decor = entity('Props', null)
-const building = (name, mat, x, z, w, h, d, parent = city) => entity(name, parent, { at: [x, CURB + h / 2 - 0.05, z], scale: [w, h, d], mesh: shape('box'), material: mat, physics: FIXED })
+const building = (name, mat, x, z, w, h, d, parent = city) => {
+  entity(name, parent, { at: [x, CURB + h / 2 - 0.05, z], scale: [w, h, d], mesh: shape('box'), material: mat, physics: FIXED })
+  entity('Parapet', parent, { at: [x, CURB + h + 0.25, z], scale: [w + 0.5, 0.95, d + 0.5], mesh: model('Parapet') })
+  if (name !== 'Tower' && Math.min(w, d) > 11) entity('Roof plant', parent, { at: [x + range(-1, 1), CURB + h - 0.05, z], rot: [0, pick([0, 180]), 0], mesh: model(pick(['RoofA', 'RoofB'])) })
+}
+
 const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: model(file) })
-const sign = (x, y, z, w, h, color, yaw = 0) => entity('Neon sign', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, h, 0.3], mesh: shape('box', false), material: { ...base, color, emissive: color, emissiveIntensity: 1.6 } })
+const SIGNS = ['Flamingo', 'HOTEL OCEANA', 'ARCADE', 'Tropicana', 'THE PALMS', 'Cafe Sol', 'VIDEO', 'Moonlight', 'RECORDS', 'DISCO', 'Pizza', 'LIQUOR', 'HOTEL CORAL', 'Rumba', 'ELECTRONICS', 'Sunset', 'CINEMA', 'PAWN', 'Coconut', 'AEROBICS', 'bank', 'police', 'hospital', 'guns', 'garage', 'airport', 'DINER', 'marina', 'LAUNDROMAT', 'TAPES', 'Bikini', 'HOTEL AZUL']
+const signs = SIGNS.map((_, cell) => shaded(`Neon_${cell}`, 'Neon', { atlas: scan('Neon'), cell }))
+/** A neon sign from the atlas, four times as wide as it is high. */
+const neon = (name, x, y, z, w, yaw = 0) => entity('Neon sign', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, w / 4, 0.24], mesh: shape('box', false), material: signs[SIGNS.indexOf(name)] })
+const SHOPS = SIGNS.filter(n => n !== n.toLowerCase() && !n.startsWith('HOTEL')), HOTELS = ['HOTEL OCEANA', 'HOTEL CORAL', 'HOTEL AZUL', 'THE PALMS', 'Flamingo', 'Tropicana', 'Bikini', 'Sunset']
+/** Plain glowing tube or panel. */
+const sign = (x, y, z, w, h, color, yaw = 0) => entity('Neon tube', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, h, 0.12], mesh: shape('box', false), material: { ...base, color, emissive: color, emissiveIntensity: 1.6 } })
+let nextShop = 0, nextHotel = 0
 const NEON = ['#ff3d9a', '#2de2ff', '#ffd23f', '#9b5cff', '#52ff9a']
 
 const kindOf = (i, j) => {
@@ -114,7 +126,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
       const w = range(22, 27), d = range(22, 27), h = range(34, 78) * (i === 3 ? 1.3 : 1), mat = pick(M.towers), px = x + a * 17, pz = z + b * 17
       building('Tower', mat, px, pz, w, h, d)
       if (random() < 0.75) building('Tower top', mat, px, pz, w * 0.7, h + range(8, 20), d * 0.7)
-      if (random() < 0.5) sign(px, range(9, 14), pz + b * (d / 2 + 0.2), w * 0.5, 2.2, pick(NEON))
+      if (random() < 0.5) neon(SHOPS[nextShop++ % SHOPS.length], px, range(6.5, 9), pz + b * (d / 2 + 0.2), 11)
     }
   } else if (kind === 'midtown' || kind === 'beach') {
     const set = kind === 'beach' ? M.deco : M.mid
@@ -124,11 +136,28 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
       while (left < 20) {
         const w = Math.min(range(14, 23), 32 - left), h = kind === 'beach' ? range(12, 26) : range(9, 27)
         building('Building', pick(set), x + left + w / 2, z + b * (32 - depth / 2), w - 0.6, h, depth)
-        if (random() < 0.45) sign(x + left + w / 2, 5.2, z + b * 32.3, w * 0.6, 1.1, pick(NEON))
+        const cx = x + left + w / 2, face = z + b * 32
+        if (random() < 0.7) neon(SHOPS[nextShop++ % SHOPS.length], kind === 'beach' ? cx + w * 0.29 : cx, 5.35, face + b * 0.3, Math.min(8, w * (kind === 'beach' ? 0.34 : 0.55)))
+        const cloth = pick(['AwningRed', 'AwningTeal', 'AwningNavy'])
+        for (let k = Math.ceil((cx - w / 2 + 3) / 5.5); k * 5.5 + 2.75 < cx + w / 2 - 2; k++) if (random() < 0.6) entity('Awning', city, { at: [k * 5.5 + 2.75, 3.95, face], rot: [0, b > 0 ? 180 : 0, 0], mesh: model(cloth) })
+        if (kind === 'beach') {
+          // Streamline hotels: shades over the windows, a fin in the middle, tubes under the shades.
+          const white = { ...base, color: '#f3efe6' }, sea = z + 12, glow = pick(['#ff3d9a', '#2de2ff', '#52ff9a', '#ffb03d'])
+          for (let f = 1; f * 3.4 + 4.3 < h - 1; f++) for (const [at, s] of [[sea, -1], [face, 1]]) {
+            entity('Shade', city, { at: [cx, 4.35 + f * 3.4 - 0.25, at + s * 0.32], scale: [w - 1.6, 0.14, 0.72], mesh: shape('box'), material: white })
+            if (f % 2) sign(cx, 4.35 + f * 3.4 - 0.36, at + s * 0.64, w - 2, 0.06, glow)
+          }
+          for (const [at, s] of [[sea, -1], [face, 1]]) {
+            entity('Fin', city, { at: [cx, h / 2 + 3.2, at + s * 0.45], scale: [2.2, h - 3, 1], mesh: shape('box'), material: white })
+            for (const e of [-0.8, 0.8]) sign(cx + e, h / 2 + 3.2, at + s * 0.98, 0.07, h - 4, glow)
+            entity('Canopy', city, { at: [cx, 4.4, at + s * 1.3], scale: [w * 0.6, 0.28, 2.8], mesh: shape('box'), material: white })
+          }
+          neon(HOTELS[nextHotel++ % HOTELS.length], cx, h + 2.4, sea - 0.4, Math.min(11, w * 0.62))
+        }
         left += w
       }
     }
-    if (kind === 'beach') for (let k = -3; k <= 3; k++) breakable('Palm', 'Palm', x + k * 9 + range(-1, 1), z - range(14, 28), range(0, 360), range(0.85, 1.2))
+    if (kind === 'beach') for (let k = -3; k <= 3; k++) breakable('Palm', k % 2 ? 'PalmTall' : 'Palm', x + k * 9 + range(-1, 1), z - range(14, 28), range(0, 360), range(0.85, 1.2))
     else for (const s of [-1, 1]) breakable('Tree', 'Tree', x + s * range(8, 25), z + range(-5, 5), range(0, 360), range(0.9, 1.3))
   } else if (kind === 'suburb') {
     for (const [a, b] of quarters) {
@@ -140,7 +169,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
     entity('Fountain', city, { at: [x, CURB + 0.3, z], scale: [13, 0.6, 13], mesh: shape('cylinder'), material: { ...base, color: '#cfc8ba' }, physics: { ...FIXED, shape: 'cylinder' } })
     entity('Fountain water', city, { at: [x, CURB + 0.62, z], scale: [11.8, 0.1, 11.8], mesh: shape('cylinder', false), material: { ...base, color: '#1f8fa8', roughness: 0.05, metallic: 0.2 } })
     entity('Fountain spout', city, { at: [x, CURB + 1.6, z], scale: [1.4, 2.6, 1.4], mesh: shape('cone'), material: { ...base, color: '#cfc8ba' }, physics: { ...FIXED, shape: 'convex' } })
-    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = range(17, 29); breakable(k % 3 ? 'Tree' : 'Palm', k % 3 ? 'Tree' : 'Palm', x + Math.cos(a) * r, z + Math.sin(a) * r, range(0, 360), range(0.9, 1.4)) }
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = range(17, 29); breakable(k % 3 ? 'Tree' : 'Palm', k % 3 ? 'Tree' : 'PalmTall', x + Math.cos(a) * r, z + Math.sin(a) * r, range(0, 360), range(0.9, 1.4)) }
     for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; breakable('Bench', 'Bench', x + Math.sin(a) * 10.5, z + Math.cos(a) * 10.5, k * 60 + 180) }
   } else if (kind === 'docks') {
     const seaside = 1
@@ -155,11 +184,11 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
     const mat = { hospital: M.white, police: M.navy, bank: M.towers[2], guns: M.mid[0], garage: M.shed[0] }[kind]
     if (kind === 'garage') {
       building('Garage', mat, x + 18, z - 12, 24, h, 18); building('Garage', mat, x + 18, z + 12, 24, h, 18)
-      sign(x + 30.3, 5.2, z - 12, 12, 1.4, '#c792ff', 90)
+      neon('garage', x + 30.3, 4.9, z - 12, 9, 90)
       building('Building', M.mid[2], x - 18, z, 26, 18, 60)
     } else {
       building(kind[0].toUpperCase() + kind.slice(1), mat, x, z - 18, 50, h, 24)
-      sign(x, Math.min(h - 1.5, 7), z - 30.3, { hospital: 16, police: 14, bank: 18, guns: 12 }[kind], 1.8, { hospital: '#ff4058', police: '#3f8cff', bank: '#5dff87', guns: '#ffc53d' }[kind])
+      neon(kind, x, kind === 'bank' ? 10.6 : 6.2, z - 30.3, { hospital: 12, police: 12, bank: 14, guns: 10 }[kind])
       if (kind === 'hospital') { sign(x - 14, 17, z - 30.3, 5, 1.6, '#ff4058'); sign(x - 14, 17, z - 30.35, 1.6, 5, '#ff4058') }
       if (kind === 'bank') for (let k = -4; k <= 4; k++) entity('Column', city, { at: [x + k * 5, 5, z - 31.2], scale: [1.1, 8, 1.1], mesh: shape('cylinder'), material: { ...base, color: '#e6dfcf' }, physics: { ...FIXED, shape: 'cylinder' } })
       building('Building', pick(M.mid), x - 16, z + 20, 28, range(10, 22), 22); building('Building', pick(M.mid), x + 16, z + 20, 28, range(10, 22), 22)
@@ -170,7 +199,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
   for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
     const yaw = a ? a * 90 : b > 0 ? 0 : 180
     for (const t of [-20, 20]) breakable('Lamp post', 'Lamp', x + (a ? a * 36.2 : t), z + (b ? b * 36.2 : t), yaw)
-    if (kind !== 'docks') for (const t of [-8, 8]) if (random() < 0.7) breakable(j < 2 ? 'Palm' : 'Tree', j < 2 ? 'Palm' : 'Tree', x + (a ? a * 35.8 : t), z + (b ? b * 35.8 : t), range(0, 360), j < 2 ? range(0.8, 1.05) : range(0.65, 0.85))
+    if (kind !== 'docks') for (const t of [-8, 8]) if (random() < 0.7) breakable(j < 2 ? 'Palm' : 'Tree', j < 2 ? (t > 0 || b > 0 ? 'PalmTall' : 'Palm') : 'Tree', x + (a ? a * 35.8 : t), z + (b ? b * 35.8 : t), range(0, 360), j < 2 ? range(0.8, 1.05) : range(0.65, 0.85))
     if (random() < 0.4) breakable('Hydrant', 'Hydrant', x + (a ? a * 36.1 : 27), z + (b ? b * 36.1 : 27))
     if (random() < 0.4) breakable('Bin', 'Bin', x + (a ? a * 35.9 : -14), z + (b ? b * 35.9 : -14))
   }
@@ -210,7 +239,7 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   }
   hangar(x + 88, -70, M.shed[0]); hangar(x + 88, -118, M.shed[1 % M.shed.length]); hangar(x + 88, 70, M.shed[0])
   wall('Terminal', M.deco[0], x + 92, 0, 24, 9, 70); wall('Tower', M.white, x + 92, 24, 8, 24, 8); wall('Tower cab', M.towers[1], x + 92, 24, 11, 4, 11, 24); wall('Tower roof', M.white, x + 92, 24, 12.5, 0.6, 12.5, 28)
-  sign(x + 79.8, 7, -8, 26, 1.8, '#2de2ff', 90)
+  neon('airport', x + 79.8, 6.4, -8, 16, 90)
   // Fort Neon, fenced, in the north.
   const olive = { ...base, color: '#6f7257', roughness: 0.9 }, fence = { ...base, color: '#5d6262', metallic: 0.6, roughness: 0.6 }, fx = x + 62, fz = 235
   for (const [px, pz, sx, sz] of [[fx, fz + 40, 100, 0.4], [fx - 50, fz, 0.4, 80], [fx + 50, fz, 0.4, 80], [fx - 29, fz - 40, 42, 0.4], [fx + 29, fz - 40, 42, 0.4]]) wall('Fence', fence, px, pz, sx, 3, sz)
@@ -228,6 +257,8 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
     entity('Jetty', world, { at: [k, -0.15, -LAND - 16], scale: [3, 0.3, 34], mesh: shape('box'), material: plank, physics: FIXED })
     for (const z of [2, 12, 22, 32]) for (const s of [-1.4, 1.4]) entity('Post', world, { at: [k + s, -1.2, -LAND - z], scale: [0.28, 3.4, 0.28], mesh: shape('cylinder'), material: { ...base, color: '#5a4a38' } })
   }
+  neon('marina', 0, 3.4, -LAND - 1.5, 6)
+  for (const e of [-2.4, 2.4]) entity('Post', world, { at: [e, 1.6, -LAND - 1.5], scale: [0.2, 3.4, 0.2], mesh: shape('cylinder'), material: { ...base, color: '#5a4a38' } })
   parked('Speedboat', -18, -1.3, -LAND - 18, 180); parked('Speedboat', 6, -1.3, -LAND - 18, 180); parked('Speedboat', 30, -1.3, -LAND - 18, 180)
   parked('Helicopter', PLACES.hospital.x + 26, CURB + 0.05, PLACES.hospital.z + 6, 180); parked('Swatvan', PLACES.police.x - 24, 0.15, PLACES.police.z - 7, 90)
   parked('Stiletto', PLACES.start.x + 12, 0.15, PLACES.start.z - 4.5, 90); parked('Spider', PLACES.start.x - 12, 0.15, PLACES.start.z - 4.5, 90)
@@ -247,7 +278,7 @@ for (const [name, spec] of Object.entries(SPECS)) prefab(`Vehicles/${name}`, veh
 
 write('Assets/Scenes/City.scene.json', {
   formatVersion: 1, name: 'City',
-  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: 'Assets/Textures/IblDay.hdr', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0016 } },
+  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: 'Assets/Textures/IblDay.hdr', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0011 } },
   entities,
 })
 console.log(`${entities.length} entities`)

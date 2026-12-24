@@ -1,12 +1,12 @@
-import { Color3, PBRMaterial, Vector3 } from '@babylonjs/core'
+import { Color3, PBRMaterial, Vector3, type TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
 
 const linear = (hex: string) => Color3.FromHexString(hex).toLinearSpace()
-const DAY = { fog: linear('#b4cbdc'), sun: linear('#fff0d8'), ambient: linear('#dfeaff') }
-const DUSK = { fog: linear('#d99a94'), sun: linear('#ff9348'), ambient: linear('#e0aac4') }
-const NIGHT = { fog: linear('#1d1730'), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
+const DAY = { fog: linear('#b4cbdc'), sun: linear('#fff0d8'), ambient: linear('#fff1de') }
+const DUSK = { fog: linear('#cfae9f'), sun: linear('#ffae6a'), ambient: linear('#e6c3bb') }
+const NIGHT = { fog: linear('#2a2140'), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
 const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr' }
 
 /** Moves the sun and tells the sky, street and building shaders what time it is through their emissive colour. */
@@ -21,10 +21,18 @@ export default class DayNight extends Behaviour {
   private shaded: PBRMaterial[] = []
   private sky: PBRMaterial | null = null
   private ibl = IBL.day
+  private sea: TransformNode | null = null
 
   onStart() {
     const sky = this.find('Sky')
-    for (const m of sky?.meshes ?? []) m.applyFog = false
+    for (const m of sky?.meshes ?? []) {
+      // The camera stands inside the ball and takes it along, so that nobody flies out of the sky.
+      m.applyFog = false
+      m.infiniteDistance = true
+      m.alwaysSelectAsActiveMesh = true
+      if (m.material) { m.material.backFaceCulling = false; m.material.disableDepthWrite = true }
+    }
+    this.sea = this.find('Sea')?.node ?? null
     const materials = this.scene.materials.filter((m): m is PBRMaterial => m instanceof PBRMaterial)
     this.sky = materials.find(m => m.name.includes('Materials/Sky.')) ?? null
     this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Street\.|Airfield\.)/.test(m.name))
@@ -54,15 +62,15 @@ export default class DayNight extends Behaviour {
       this.ibl = wanted
       void this.world.setEnvironment({
         clearColor: '#9cc4e0', ambientIntensity: 0.12, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: wanted, skybox: false,
-        fog: { enabled: true, color: '#b4cbdc', density: 0.0016 },
+        fog: { enabled: true, color: '#b4cbdc', density: 0.0011 },
       })
     }
-    scene.environmentIntensity = 0.95 - this.night * 0.83
+    scene.environmentIntensity = 0.95 - this.night * 0.68
     const ambient = scene.getLightByName('__ambient')
-    if (ambient) { ambient.intensity = 0.12 + this.night * 0.1; ambient.diffuse.copyFrom(mix('ambient')) }
+    if (ambient) { ambient.intensity = 0.34 + this.night * 0.12; ambient.diffuse.copyFrom(mix('ambient')) }
     if (light) {
       light.diffuse.copyFrom(mix('sun'))
-      light.intensity = 0.4 * this.night + 4.2 * (1 - this.night) * clamp(height * 2.2 + 0.3, 0.15, 1)
+      light.intensity = 0.75 * this.night + 4.2 * (1 - this.night) * clamp(height * 2.2 + 0.3, 0.15, 1)
     }
     // By night the same light is the moon, high in the south.
     const up = this.night > 0.5 ? 0.9 : Math.max(0.1, 1.12 * height), compass = this.night > 0.5 ? Math.PI * 1.1 : Math.PI * (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1))
@@ -71,6 +79,7 @@ export default class DayNight extends Behaviour {
     this.sky?.emissiveColor.set(this.night, dusk, (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1)) / 2)
     for (const m of this.shaded) m.emissiveColor.set(this.night, 0, 0)
     const eye = G.camera?.node.position
+    if (eye && this.sea) { this.sea.position.x = eye.x; this.sea.position.z = eye.z }
     if (eye) this.node.position.set(eye.x + sun.x * 120, 120, eye.z + sun.z * 120)
   }
 }

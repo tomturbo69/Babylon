@@ -11,7 +11,7 @@
     "walkDetail": "Assets/Textures/Sidewalk_n.jpg",
     "yardColor": "Assets/Textures/Grass_c.jpg",
     "yardDetail": "Assets/Textures/Grass_n.jpg",
-    "tint": "#c8f0a0",
+    "tint": "#b2c78e",
     "yardSize": 1.7,
     "organic": 1
   }

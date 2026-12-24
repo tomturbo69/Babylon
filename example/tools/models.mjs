@@ -52,22 +52,7 @@ function guns() {
   return Object.entries({ pistol, magnum, smg, shotgun, rifle, sniper, launcher, grenade, molotov, c4 }).map(([k, g]) => ({ name: `Gun_${k}`, at: [0, 0, 0], mats: { Gun: g } }))
 }
 
-const leafBlob = (s, at, r, c) => s.ball(at, r, c, { sides: 8, rows: 5, crease: 30, squash: [1, 0.8, 1] })
 const props = {
-  tree: [{ name: 'Tree', mats: { Solid: S().lathe([[0.2, 0], [0.13, 1.2], [0.11, 2.6]], '#6b4a2f', { sides: 7 }).bar([0, 2, 0], [0.7, 3, 0.2], 0.1, '#6b4a2f').bar([0, 2.1, 0], [-0.6, 3.1, -0.3], 0.1, '#6b4a2f'),
-    Leaves: leafBlob(leafBlob(leafBlob(leafBlob(S(), [0, 4.1, 0], 1.5, '#4d8a35'), [0.95, 3.4, 0.35], 1.05, '#3f7a2c'), [-0.85, 3.5, -0.45], 1.1, '#5a9a3d'), [0.1, 3.3, -0.9], 0.95, '#447f30') } }],
-  palm: (() => {
-    const trunk = S(), leaves = S()
-    let p = [0, 0, 0]
-    for (let i = 0; i < 7; i++) { const q = [0.035 * (i + 1) ** 1.6, (i + 1) * 1.05, 0]; trunk.loft([p, q].map((c, k) => Array.from({ length: 7 }, (_, j) => { const a = j / 7 * Math.PI * 2, r = (k ? 0.13 : 0.17) - i * 0.006; return [c[0] + Math.cos(a) * r, c[1], c[2] + Math.sin(a) * r] })), i % 2 ? '#8d6f4c' : '#7b5f40'); p = q }
-    for (let i = 0; i < 9; i++) {
-      const a = i / 9 * Math.PI * 2, dir = [Math.cos(a), Math.sin(a)], side = [-dir[1], dir[0]], c = i % 2 ? '#4f9438' : '#3d7f2e'
-      const spine = [[0.05, 0, 0.12], [0.9, 0.42, 0.42], [1.9, 0.28, 0.4], [2.8, -0.55, 0.06]].map(([d, h, w]) => ({ c: [p[0] + dir[0] * d, p[1] + h, p[2] + dir[1] * d], w }))
-      leaves.loft(spine.map(({ c, w }) => [[c[0] - side[0] * w, c[1] - 0.12 * w, c[2] - side[1] * w], [c[0], c[1] + 0.05, c[2]], [c[0] + side[0] * w, c[1] - 0.12 * w, c[2] + side[1] * w], [c[0], c[1] - 0.02, c[2]]]), c)
-    }
-    leaves.ball([p[0], p[1] - 0.1, p[2]], 0.22, '#7a5a2c', { sides: 6, rows: 4 })
-    return [{ name: 'Palm', mats: { Solid: trunk, Leaves: leaves } }]
-  })(),
   lamp: [{ name: 'LampPost', mats: { Metal: S().lathe([[0.14, 0], [0.13, 0.5], [0.07, 0.6], [0.055, 6.2]], '#4a5058', { sides: 8 }).bar([0, 6.15, 0], [0, 6.4, 2.1], 0.09, '#4a5058').box([0, 6.42, 2.2], [0.3, 0.12, 0.75], '#4a5058'), Lamp: S().box([0, 6.34, 2.22], [0.24, 0.06, 0.6], '#ffffff') } }],
   signal: [{ name: 'Signal', mats: { Metal: S().lathe([[0.13, 0], [0.12, 0.4], [0.07, 0.5], [0.06, 5.4]], '#3b4047', { sides: 8 }).bar([0, 5.3, 0], [-4.4, 5.5, 0], 0.09, '#3b4047').box([-4.2, 5.1, 0], [0.36, 0.85, 0.26], '#1c1f23').box([0, 3.0, -0.1], [0.3, 0.75, 0.24], '#1c1f23') } },
     { name: 'Red', mats: { LightRed: S().ball([-4.2, 5.33, -0.13], 0.11, '#ffffff', { sides: 8, rows: 4 }).ball([0, 3.2, -0.22], 0.09, '#ffffff', { sides: 8, rows: 4 }) } },
@@ -92,8 +77,21 @@ const props = {
   })() } }],
 }
 
+// Things that turn a box into a house: a rim round the roof, plant on top of it, and awnings.
+const pale = '#d9d3c7', zinc = '#8e9498', grate = '#2d3135'
+const parapet = () => { const s = S(), t = 0.018; return s.box([0, 0, -0.5 + t / 2], [1, 1, t], pale).box([0, 0, 0.5 - t / 2], [1, 1, t], pale).box([-0.5 + t / 2, 0, 0], [t, 1, 1 - 2 * t], pale).box([0.5 - t / 2, 0, 0], [t, 1, 1 - 2 * t], pale) }
+const cooler = (s, x, z, k = 1) => s.box([x, 0.75 * k, z], [1.7 * k, 1.1 * k, 1.3 * k], zinc).box([x, 0.1, z], [1.8 * k, 0.2, 0.25], grate).lathe([[0.5 * k, 0], [0.5 * k, 0.12], [0.46 * k, 0.13]], grate, { sides: 14, at: [x, 1.3 * k, z] }).box([x + 0.86 * k, 0.75 * k, z], [0.02, 0.8 * k, 1.0 * k], grate).box([x - 0.86 * k, 0.75 * k, z], [0.02, 0.8 * k, 1.0 * k], grate)
+const roofs = {
+  roofA: () => { const s = S().box([-3.4, 1.3, 2.2], [3, 2.6, 3], pale).box([-3.4, 2.68, 2.2], [3.3, 0.16, 3.3], zinc).box([-3.4, 1.05, 0.68], [0.95, 2.05, 0.06], '#5a4a3c'); cooler(s, 1.5, -1.8); cooler(s, 3.8, -1.8); s.bar([1.5, 0.35, -1.1], [1.5, 0.35, 2.6], 0.36, zinc).bar([1.5, 0.35, 2.6], [-1.9, 0.35, 2.6], 0.36, zinc); for (const [x, z] of [[4, 2], [4.5, 2.6], [-1, -3]]) s.lathe([[0.09, 0], [0.09, 0.8], [0.17, 0.82], [0.17, 0.95]], zinc, { sides: 8, at: [x, 0, z] }); return s },
+  roofB: () => { const s = S(); for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) s.bar([-3 + x, 0, 1.6 + z], [-3 + x * 0.85, 1.9, 1.6 + z * 0.85], 0.12, '#5b4634'); s.lathe([[1.45, 1.9], [1.5, 4.2], [0.1, 5.0]], '#7a5b40', { sides: 14, at: [-3, 0, 1.6] }); for (const y of [2.3, 3.1, 3.9]) s.lathe([[1.5, y], [1.52, y + 0.05]], grate, { sides: 14, at: [-3, 0, 1.6] }); cooler(s, 2.8, 1.4, 1.2); cooler(s, 2.6, -2.2); s.bar([0, 0, -2.6], [0, 4.6, -2.6], 0.05, zinc).bar([-0.8, 4.3, -2.6], [0.8, 4.3, -2.6], 0.03, zinc).bar([-0.6, 3.9, -2.6], [0.6, 3.9, -2.6], 0.03, zinc).bar([-0.45, 3.5, -2.6], [0.45, 3.5, -2.6], 0.03, zinc); return s },
+}
+const awning = stripe => { const s = S(), n = 8, w = 4.8; for (let k = 0; k < n; k++) { const x = -w / 2 + (k + 0.5) * w / n; s.box([x, 0, -0.62], [w / n, 0.06, 1.3], k % 2 ? '#efe9dc' : stripe, { }).box([x, -0.14, -1.27], [w / n, 0.26, 0.03], k % 2 ? '#efe9dc' : stripe) } return s }
+
 export function writeModels(dir) {
   const out = (name, nodes) => writeGlb(`${dir}/${name}.glb`, nodes, MATERIALS)
   out('Guns', guns())
+  out('Parapet', [{ name: 'Parapet', mats: { Solid: parapet() } }])
+  for (const [name, make] of Object.entries(roofs)) out(name[0].toUpperCase() + name.slice(1), [{ name, mats: { Solid: make() } }])
+  for (const [name, c] of [['AwningRed', '#b8322f'], ['AwningTeal', '#1f8a86'], ['AwningNavy', '#2b3f6b']]) out(name, [{ name, mats: { Solid: awning(c) } }])
   for (const [name, nodes] of Object.entries(props)) out(name[0].toUpperCase() + name.slice(1), nodes)
 }
