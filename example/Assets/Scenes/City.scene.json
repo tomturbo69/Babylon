@@ -4981,6 +4981,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -5090,6 +5091,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -5199,6 +5201,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -5308,6 +5311,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -6017,6 +6021,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -6126,6 +6131,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -6235,6 +6241,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -6344,6 +6351,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -7088,6 +7096,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -7197,6 +7206,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -7306,6 +7316,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -7415,6 +7426,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -8089,6 +8101,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -8198,6 +8211,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -8307,6 +8321,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -8416,6 +8431,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -9160,6 +9176,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -9269,6 +9286,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -9378,6 +9396,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -9487,6 +9506,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -10336,6 +10356,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -10445,6 +10466,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -10554,6 +10576,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -10663,6 +10686,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -22928,6 +22952,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -23037,6 +23062,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -23146,6 +23172,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -23255,6 +23282,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -35759,6 +35787,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -35868,6 +35897,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -35977,6 +36007,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -36086,6 +36117,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -49027,6 +49059,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -49136,6 +49169,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -49245,6 +49279,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -49354,6 +49389,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -61422,6 +61458,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -61531,6 +61568,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -61640,6 +61678,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -61749,6 +61788,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -74130,6 +74170,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -74239,6 +74280,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -74348,6 +74390,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -74457,6 +74500,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Building_House.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",

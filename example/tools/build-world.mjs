@@ -25,6 +25,7 @@ const block = (name, yard, p) => shaded(`Block_${name}`, 'Block', { walkColor: s
 const M = {
   street: shaded('Street', 'Street', { asphaltColor: scan('Asphalt_c'), asphaltDetail: scan('Asphalt_n'), sandColor: scan('Sand_c'), sandDetail: scan('Sand_n'), wet: 0.12 }),
   sea: shaded('Sea', 'Sea', {}), sky: shaded('Sky', 'Sky', { dayPhoto: scan('SkyDay'), duskPhoto: scan('SkyDusk'), latePhoto: scan('SkyLate') }),
+  house: shaded('Building_House', 'House', { plasterColor: scan('Plaster_c'), plasterDetail: scan('Plaster_n') }),
   concrete: block('Concrete', 'Sidewalk', { tint: '#ffffff', yardSize: 4 }),
   grass: block('Grass', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1 }),
   asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
@@ -161,7 +162,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
     else for (const s of [-1, 1]) breakable('Tree', 'Tree', x + s * range(8, 25), z + range(-5, 5), range(0, 360), range(0.9, 1.3))
   } else if (kind === 'suburb') {
     for (const [a, b] of quarters) {
-      entity('House', city, { at: [x + a * 17, CURB, z + b * 19], rot: [0, b > 0 ? 0 : 180, 0], scale: [1.25, 1.25, 1.25], mesh: model('House'), physics: FIXED })
+      entity('House', city, { at: [x + a * 17, CURB, z + b * 19], rot: [0, b > 0 ? 0 : 180, 0], scale: [1.25, 1.25, 1.25], mesh: model('House'), material: M.house, physics: FIXED })
       breakable('Tree', 'Tree', x + a * range(3, 7), z + b * range(8, 28), range(0, 360), range(0.8, 1.4))
       breakable('Tree', 'Tree', x + a * range(27, 31), z + b * range(3, 28), range(0, 360), range(0.8, 1.2))
     }
