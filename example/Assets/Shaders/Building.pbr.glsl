@@ -11,6 +11,7 @@
 // @uniform float fill = 0.55 [0.2, 0.96] "Window size"
 // @uniform float bands = 0.0 [0, 1] "Coloured bands"
 // @uniform bool shops = true "Shop fronts"
+// @uniform bool mirror = false "Mirrored curtain wall"
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -60,6 +61,46 @@ vec3 room(vec2 at, vec3 ray, vec2 size, float deep, float rnd) {
   return c * (0.45 + 0.55 * smoothstep(-size.y, size.y, hit.y)) * mix(1.0, 0.45, hit.z / deep);
 }
 
+// A skin of mirrored panes from the first floor to the roof, with a strip of darker panes in front of every ceiling.
+void curtainWall(inout Surface s, vec3 p, vec3 n, vec3 tangent, float u, float y, float night) {
+  vec2 size = vec2(bay * 0.62, storey), at = vec2(u, y - 4.2) / size, cell = floor(at), q = fract(at) - 0.5;
+  vec2 w = max(fwidth(vec2(u, y)) / size, vec2(0.002));
+  float blur = clamp(max(w.x, w.y) * 1.6 - 0.25, 0.0, 1.0);
+  float rnd = cellNoise(vec3(cell, floor(dot(p, n) * 0.37) + 3.0));
+  float bars = max(1.0 - inBand(q.x, 0.5 - 0.028 / size.x, w.x), 1.0 - inBand(q.y, 0.5 - 0.03 / size.y, w.y));
+  float strip = smoothstep(0.24 - w.y, 0.24 + w.y, q.y);
+  bars = max(bars, inBand(q.y - 0.24, 0.02 / size.y, w.y));
+  // A column in the body colour every few panes keeps the wall from being one sheet.
+  float column = inBand(fract(at.x / 6.0) * 6.0 - 3.0, 0.16, w.x);
+
+  vec2 tilt = (vec2(rnd, fract(rnd * 23.0)) - 0.5) * 0.030 + 0.006 * vec2(sin(q.x * 3.1 + rnd * 6.0), cos(q.y * 3.1));
+  vec3 bent = normalize(n + (tangent * tilt.x + vec3(0.0, tilt.y, 0.0)) * (1.0 - blur * 0.7));
+  // The houses across the street stand in the lower part of the reflection. The sky above comes from the environment.
+  vec3 back = reflect(-s.viewDirection, bent);
+  float way = atan(back.x, back.z) * 7.0, rise = back.y / max(length(back.xz), 0.05);
+  float roof = (0.10 + 0.5 * hash21(vec2(floor(way), 3.0)) - 0.12 * step(0.7, fract(way * 2.0))) * clamp(1.25 - p.y / 75.0, 0.15, 1.0);
+  float town = smoothstep(0.012, -0.012, rise - roof);
+  float panes = step(0.42, fract(way * 9.0)) * step(0.45, fract(rise * 26.0));
+  vec3 across = mix(vec3(0.34, 0.31, 0.29), vec3(0.50, 0.44, 0.38), hash21(vec2(floor(way), 8.0))) * (1.0 - 0.45 * panes * (1.0 - blur));
+
+  vec3 tone = glass * mix(1.0, 0.62, strip) * (0.92 + 0.16 * rnd);
+  s.albedo = mix(tone, tone * across, town);
+  s.metallic = 0.92;
+  s.roughness = 0.05 + 0.05 * strip;
+  s.normal = bent;
+  float metal = clamp(max(bars * (1.0 - blur * 0.8), column), 0.0, 1.0);
+  s.albedo = mix(s.albedo, column > 0.5 ? wall : trim, metal);
+  s.metallic = mix(s.metallic, 0.35, metal);
+  s.roughness = mix(s.roughness, 0.45, metal);
+
+  // By night the offices show: whole floors with their lights on, some rooms dark.
+  float lit = step(0.45, hash21(vec2(cell.y, floor(cell.x / 5.0) + floor(dot(n, vec3(3.0, 0.0, 7.0)) + 0.5)))) * step(0.22, rnd);
+  vec3 ray = -s.viewDirection, into = vec3(dot(ray, tangent), ray.y, -dot(ray, n));
+  vec3 inside = blur > 0.98 ? vec3(0.4) : mix(room(q * size, into, size * 0.5, 5.0, 0.2 + 0.2 * rnd), vec3(0.4), blur);
+  vec3 bulb = mix(vec3(1.0, 0.78, 0.5), vec3(0.8, 0.95, 1.0), step(0.55, hash21(vec2(cell.y, 5.0))));
+  s.emissive = inside * bulb * mix(vec3(1.0), glass * 1.6, 0.45) * mix(lit, 0.42, blur) * (1.0 - strip) * (1.0 - metal) * night * 1.1;
+}
+
 void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0);
   vec3 p = s.worldPosition, n = s.normal;
@@ -77,6 +118,7 @@ void surface(inout Surface s) {
   float u = alongZ ? p.z : p.x, side = alongZ ? p.x : p.z;
   float y = p.y - 0.15;
   bool ground = shops && y < 4.2;
+  if (mirror && !ground) { curtainWall(s, p, n, tangent, u, y, night); return; }
   vec2 cellSize = ground ? vec2(5.5, 4.2) : vec2(bay, storey);
   vec2 at = vec2(u, ground ? y : (shops ? y - 4.2 : y)) / cellSize;
   vec2 cell = floor(at), q = fract(at) - 0.5;

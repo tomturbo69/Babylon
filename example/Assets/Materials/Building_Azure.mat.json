@@ -11,10 +11,11 @@
     "plasterDetail": "Assets/Textures/Plaster_n.jpg",
     "wall": "#aeb9c4",
     "trim": "#5b6570",
-    "glass": "#24506f",
+    "glass": "#6f9dc0",
     "bay": 2.4,
     "storey": 3.6,
     "fill": 0.92,
-    "shops": true
+    "shops": true,
+    "mirror": true
   }
 }

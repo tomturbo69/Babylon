@@ -33,9 +33,11 @@ const M = {
   lawn: shaded('Block_Lawn', 'Lawn', { yardColor: scan('Grass_c'), tint: '#b2c78e' }), fountain: shaded('Block_Fountain', 'Fountain', {}), pool: shaded('Block_Pool', 'Fountain', { still: 1 }),
   asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
   towers: [
-    facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
-    facade('Onyx', { wall: '#3a3f47', trim: '#23262b', glass: '#1b2a38', bay: 1.9, storey: 3.6, fill: 0.86, shops: true }),
+    facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#6f9dc0', bay: 2.4, storey: 3.6, fill: 0.92, shops: true, mirror: true }),
+    facade('Onyx', { wall: '#3a3f47', trim: '#23262b', glass: '#6b7784', bay: 2.2, storey: 3.6, fill: 0.86, shops: true, mirror: true }),
     facade('Ivory', { wall: '#d8d2c4', trim: '#8a8478', glass: '#2c4152', bay: 2.8, storey: 3.5, fill: 0.62, shops: true }),
+    facade('Teal', { wall: '#d9e2de', trim: '#4d6664', glass: '#86b0aa', bay: 2.6, storey: 3.6, fill: 0.9, shops: true, mirror: true }),
+    facade('Bronze', { wall: '#5a4433', trim: '#33271f', glass: '#cda677', bay: 2.4, storey: 3.6, fill: 0.9, shops: true, mirror: true }),
   ],
   mid: [
     facade('Brick', { wall: '#9c5540', trim: '#4a3a33', glass: '#26313c', bay: 3.1, storey: 3.5, fill: 0.46, shops: true }),
