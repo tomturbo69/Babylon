@@ -79,12 +79,12 @@ const above = (min: number) => (v: unknown, what: string) => (number(v, what) > 
 function mesh(v: unknown, file: FileCheck): MeshComponent {
   const m = object(v, 'components.mesh')
   const kind = oneOf(m.kind, 'components.mesh.kind', ['primitive', 'model'] as const)
-  const shadows = { castShadows: m.castShadows === undefined ? true : boolean(m.castShadows, 'components.mesh.castShadows'), receiveShadows: m.receiveShadows === undefined ? true : boolean(m.receiveShadows, 'components.mesh.receiveShadows') }
+  const shadows = { castShadows: m.castShadows === undefined ? true : boolean(m.castShadows, 'components.mesh.castShadows'), receiveShadows: m.receiveShadows === undefined ? true : boolean(m.receiveShadows, 'components.mesh.receiveShadows'), ...(m.drawDistance === undefined ? {} : { drawDistance: number(m.drawDistance, 'components.mesh.drawDistance', 0) }) }
   if (kind === 'primitive') {
-    only(m, 'components.mesh', ['kind', 'shape', 'castShadows', 'receiveShadows'])
+    only(m, 'components.mesh', ['kind', 'shape', 'castShadows', 'receiveShadows', 'drawDistance'])
     return { kind, shape: oneOf(m.shape, 'components.mesh.shape', SHAPES), ...shadows }
   }
-  only(m, 'components.mesh', ['kind', 'src', 'castShadows', 'receiveShadows', 'animation', 'animationLoop'])
+  only(m, 'components.mesh', ['kind', 'src', 'castShadows', 'receiveShadows', 'drawDistance', 'animation', 'animationLoop'])
   return {
     kind, src: file(string(m.src, 'components.mesh.src'), 'components.mesh.src', ['model']), ...shadows,
     ...(m.animation === undefined ? {} : { animation: string(m.animation, 'components.mesh.animation', true) }),

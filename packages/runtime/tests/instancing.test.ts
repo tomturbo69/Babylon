@@ -210,6 +210,25 @@ describe('instancing', () => {
     world.tick()
     expect(drawn()).toEqual([1, 2, 3])
   })
+  it('leaves out what is beyond its draw distance, but not in the editor', async () => {
+    const thing = (id: string, x: number) => box(id, mat(), { static: true, components: { mesh: { kind: 'primitive', shape: 'box', drawDistance: 50 }, material: mat() }, transform: { position: { x, y: 0, z: 1 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } })
+    const seen = () => batches().filter(b => b.isVisible).map(b => b.thinInstanceCount)
+    const scene = doc(thing('a', 10), thing('b', 12), thing('lonely', 300))
+    await create('play', scene)
+    await frames()
+    expect(alone()).toEqual([])
+    expect(seen()).toEqual([2])
+    node('cam').position.x = 290
+    for (let i = 0; i < 3; i++) world.tick()
+    expect(seen()).toEqual([1])
+    node('cam').position.x = 150
+    for (let i = 0; i < 3; i++) world.tick()
+    expect(seen()).toEqual([])
+    world.dispose()
+    await create('edit', scene)
+    await frames()
+    expect(seen()).toEqual([3])
+  })
   it('leaves meshes without geometry out until they get some', async () => {
     await create('edit', doc(box('a')))
     const late = new Mesh('late', world.scene), seen = () => { const c = world.scene.getActiveMeshCandidates(); return c.data.slice(0, c.length).includes(late) }

@@ -1,9 +1,10 @@
 /** Shared scene/project data model. Everything here is plain JSON and is what is stored on disk. */
 export interface Vec3 { x: number; y: number; z: number }
 export type PrimitiveShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' | 'torus' | 'plane' | 'ground'
+/** `drawDistance`: metres from the camera beyond which the mesh is left out while playing. Missing or 0 = never. Neighbours vanish together. */
 export type MeshComponent =
-  | { kind: 'primitive'; shape: PrimitiveShape; castShadows?: boolean; receiveShadows?: boolean }
-  | { kind: 'model'; src: string; castShadows?: boolean; receiveShadows?: boolean; animation?: string; animationLoop?: boolean }
+  | { kind: 'primitive'; shape: PrimitiveShape; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
+  | { kind: 'model'; src: string; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number; animation?: string; animationLoop?: boolean }
 export type ShaderParamValue = number | boolean | string | number[]
 /** Contents of a *.mat.json file, or an inline material. Colours are '#rrggbb' (sRGB). Texture values are project paths. */
 export interface MaterialDef {

@@ -12,10 +12,12 @@ import { getMaterial, linearColor, setMaterial, type InlineMaterial, type Materi
 import type { ShadowController } from './shadows'
 
 /** What a mesh is drawn with. Without a material the mesh keeps the one from its model file. */
-export interface MeshLook { material: InlineMaterial | StudioMaterial | null; castShadows: boolean; receiveShadows: boolean; /** The mesh will not move any more. */ static?: boolean }
+export interface MeshLook { material: InlineMaterial | StudioMaterial | null; castShadows: boolean; receiveShadows: boolean; /** The mesh will not move any more. */ static?: boolean; /** Metres beyond which it is not drawn; 0 = always drawn. */ drawDistance?: number }
 
 /** Metres. Static meshes share a batch only within such a square, so that most of a large scene can be culled. */
 const CELL = 160
+/** Smaller for things that vanish in the distance, so that few of them are drawn in vain. */
+const NEAR_CELL = 60
 /** More meshes than this are looked at in turns while they rest. */
 const MANY = 1000, TURNS = 4
 /** Relative; below it the axes count as perpendicular. */
@@ -53,6 +55,9 @@ const inlineOf = (item: Item): InlineMaterial | null => (item.look.material && '
 class Batch {
   readonly mesh: Mesh
   readonly items: Item[] = []
+  /** Beyond the draw distance of its members. */
+  private far = false
+  private readonly drawDistance: number
   private readonly index = new Map<Item, number>()
   private matrices = new Float32Array(0)
   private colors: Float32Array | null
@@ -61,6 +66,7 @@ class Batch {
 
   constructor(readonly group: Group, source: Item, readonly material: StudioMaterial | null, private readonly mirrored: boolean, tinted: boolean, private readonly shadows: ShadowController) {
     const { mesh: from, look } = source
+    this.drawDistance = look.drawDistance ?? 0
     const scene = from.getScene()
     const mesh = (this.mesh = new Mesh('__batch', scene))
     mesh.doNotSyncBoundingInfo = true
@@ -147,7 +153,15 @@ class Batch {
   private resize(): void {
     this.mesh.thinInstanceCount = this.items.length
     // Without instances Babylon would draw the mesh itself.
-    this.mesh.isVisible = this.items.length > 0
+    this.mesh.isVisible = this.items.length > 0 && !this.far
+  }
+  /** Leaves the batch out while the nearest side of its bounding box is too far from the camera. */
+  cull(eye: Vector3 | undefined): void {
+    if (!this.drawDistance || !eye || !this.items.length) return
+    const { minimumWorld: a, maximumWorld: b } = this.mesh.getBoundingInfo().boundingBox
+    const x = Math.max(a.x - eye.x, 0, eye.x - b.x), y = Math.max(a.y - eye.y, 0, eye.y - b.y), z = Math.max(a.z - eye.z, 0, eye.z - b.z)
+    const far = x * x + y * y + z * z > this.drawDistance * this.drawDistance
+    if (far !== this.far) { this.far = far; this.mesh.isVisible = !far }
   }
 
   upload(): void {
@@ -368,7 +382,8 @@ export class Batcher {
       const ready = item.batch ? item.batch.isReady() : inlineOf(item)?.own?.settled !== false && this.inspect(() => item.mesh.isReady(true))
       if (ready) this.drop(item, 'previous')
     }
-    for (const group of this.groups.values()) group.batch?.upload()
+    const eye = this.scene.activeCamera?.globalPosition
+    for (const { batch } of this.groups.values()) { batch?.upload(); batch?.cull(eye) }
   }
 
   dispose(): void {
@@ -429,8 +444,8 @@ export class Batcher {
   private keyOf(item: Item): string {
     const { mesh, look } = item, inline = inlineOf(item)
     const material = inline ? inline.key : (look.material as StudioMaterial | null)?.id ?? `file:${getMaterial(mesh)!.uniqueId}`
-    const { m } = mesh.getWorldMatrix(), cell = look.static ? `${Math.floor(m[12]! / CELL)},${Math.floor(m[14]! / CELL)}` : ''
-    return `${mesh.geometry!.uniqueId}|${cell}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${mesh.layerMask}|${material}`
+    const { m } = mesh.getWorldMatrix(), size = look.drawDistance ? NEAR_CELL : CELL, cell = look.static ? `${Math.floor(m[12]! / size)},${Math.floor(m[14]! / size)}` : ''
+    return `${mesh.geometry!.uniqueId}|${cell}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${mesh.layerMask}|${look.drawDistance ?? 0}|${material}`
   }
   private regroup(item: Item, eligible = this.canShare(item)): void {
     const key = eligible ? this.keyOf(item) : ''
@@ -471,7 +486,8 @@ export class Batcher {
     if (!group.members.size) return
     const first = group.members.values().next().value!
     const inline = inlineOf(first)
-    if (!group.batch && group.members.size < 2) {
+    // Only a batch knows its distance, so what vanishes in the distance gets one even when it is the only one of its kind.
+    if (!group.batch && group.members.size < 2 && !first.look.drawDistance) {
       if (first.batch) this.leaveBatch(first); else this.drawAlone(first)
       return
     }

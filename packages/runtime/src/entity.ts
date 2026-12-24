@@ -135,7 +135,7 @@ export class EntityRuntime {
     const wanted = this.meshes.length > 0 && (c.mesh?.kind === 'primitive' || c.material !== undefined)
     if (previous && !wanted && this.model) return this.rebuildMesh(c)
     this.material = !wanted ? null : typeof c.material === 'string' ? materials.asset(c.material) : this.inlineMaterial(c.material ?? defaultMaterial())
-    const look = { material: this.material, castShadows: c.mesh?.castShadows ?? true, receiveShadows: c.mesh?.receiveShadows ?? true, static: this.services.mode === 'play' && !!this.def.static }
+    const look = { material: this.material, castShadows: c.mesh?.castShadows ?? true, receiveShadows: c.mesh?.receiveShadows ?? true, static: this.services.mode === 'play' && !!this.def.static, drawDistance: this.services.mode === 'play' ? c.mesh?.drawDistance ?? 0 : 0 }
     for (const m of this.meshes) if (m instanceof Mesh) batcher.set(m, look)
     if (previous && previous !== this.material) this.release(previous)
     return batcher.settle(this.meshes)

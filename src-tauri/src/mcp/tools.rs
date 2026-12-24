@@ -98,6 +98,7 @@ fn components(nullable: bool) -> Value {
                 "src": { "type": "string", "description": "For kind 'model': path of a .glb or .gltf file." },
                 "castShadows": { "type": "boolean" },
                 "receiveShadows": { "type": "boolean" },
+                "drawDistance": { "type": "number", "minimum": 0, "description": "Metres from the camera beyond which it is not drawn while playing; 0 = always drawn. For small things in large scenes." },
                 "animation": { "type": "string", "description": "For models: name of the animation to play." },
                 "animationLoop": { "type": "boolean" },
             },

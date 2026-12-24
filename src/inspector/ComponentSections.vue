@@ -26,8 +26,8 @@ const reject = (m: string) => toast(m, 'warn')
 
 const mesh = (key: string, fn: (m: MeshComponent) => void) => editComponent(props.entity.id, 'mesh', key, fn)
 function setMeshKind(kind: string) {
-  const { castShadows, receiveShadows } = props.entity.components.mesh!
-  setComponent(props.entity.id, 'mesh', { ...(kind === 'model' ? { kind: 'model' as const, src: '' } : { kind: 'primitive' as const, shape: 'box' as const }), castShadows, receiveShadows }, 'Change mesh source')
+  const { castShadows, receiveShadows, drawDistance } = props.entity.components.mesh!
+  setComponent(props.entity.id, 'mesh', { ...(kind === 'model' ? { kind: 'model' as const, src: '' } : { kind: 'primitive' as const, shape: 'box' as const }), castShadows, receiveShadows, ...(drawDistance ? { drawDistance } : {}) }, 'Change mesh source')
 }
 const light = <K extends keyof LightComponent>(key: K, value: LightComponent[K]) => editComponent(props.entity.id, 'light', key, l => { l[key] = value })
 const camera = <K extends keyof CameraComponent>(key: K, value: CameraComponent[K]) => editComponent(props.entity.id, 'camera', key, c => { c[key] = value })
@@ -54,6 +54,7 @@ const remove = (name: 'mesh' | 'light' | 'camera' | 'physics' | 'audio') => setC
     </template>
     <CheckField label="Cast Shadows" :model-value="entity.components.mesh.castShadows ?? true" @update:model-value="v => mesh('castShadows', m => { m.castShadows = v })" />
     <CheckField label="Receive Shadows" :model-value="entity.components.mesh.receiveShadows ?? true" @update:model-value="v => mesh('receiveShadows', m => { m.receiveShadows = v })" />
+    <FieldRow label="Draw Distance"><NumberField class="w-24" title="Metres beyond which it is not drawn while playing; 0 = always drawn" :min="0" :step="10" :model-value="entity.components.mesh.drawDistance ?? 0" @update:model-value="v => mesh('drawDistance', m => { if (v) m.drawDistance = v; else delete m.drawDistance })" /></FieldRow>
   </Section>
 
   <MaterialSection v-if="entity.components.material !== undefined" :entity="entity" />
