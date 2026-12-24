@@ -2,6 +2,7 @@ import type { TransformNode, Vector3 } from '@babylonjs/core'
 import type CameraRig from '../CameraRig'
 import type DayNight from '../DayNight'
 import type Effects from '../Effects'
+import type Explore from '../Explore'
 import type Game from '../Game'
 import type Hud from '../Hud'
 import type Missions from '../Missions'
@@ -30,6 +31,7 @@ export const G = {
   wanted: null as Wanted | null,
   missions: null as Missions | null,
   day: null as DayNight | null,
+  explore: null as Explore | null,
   cars: new Set<Vehicle>(),
   npcs: new Set<Npc>(),
   /** By entity id. */

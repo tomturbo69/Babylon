@@ -205,7 +205,7 @@ export default class Hud extends Behaviour {
     g.fillStyle = '#c9b9c4'
     for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) g.fillRect(roadLine(i) + ROAD / 2, roadLine(j) + ROAD / 2, PITCH - ROAD, PITCH - ROAD)
 
-    const blips: Blip[] = [...(Object.values(PLACES) as Place[]).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.missions?.blips ?? [])]
+    const blips: Blip[] = [...(Object.values(PLACES) as Place[]).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
     if (this.time.elapsed % 0.6 < 0.4) for (const c of G.wanted?.police ?? []) blips.push({ x: c.node.position.x, z: c.node.position.z, color: '#3f7bff' })
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     g.setTransform(1, 0, 0, 1, 0, 0)

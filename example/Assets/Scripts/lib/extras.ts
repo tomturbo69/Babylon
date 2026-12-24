@@ -1,13 +1,13 @@
 import type Npc from '../Npc'
 import type Vehicle from '../Vehicle'
 import { Failed, type Job, type Spot } from './job'
-import { BLOCKS, PLACES, blockCenter, roadLine } from './layout'
+import { AIRFIELD, BLOCKS, LAND, PLACES, blockCenter, roadLine } from './layout'
 import { G } from './state'
 import { flatDistance, pick, rand } from './util'
 import type { WeaponId } from './weapons'
 
 /** Something to do besides the story, as often as you like. */
-export interface Extra { title: string; about: string; at: Spot; reward: number; /** Only starts at the wheel. */ driving?: boolean; run(job: Job): Promise<void> }
+export interface Extra { title: string; about: string; at: Spot; reward: number; /** Only starts at the wheel of this. */ needs?: 'car' | 'heli' | 'boat'; run(job: Job): Promise<void> }
 
 const kerb = (i: number, j: number, side: number): Spot => ({ x: blockCenter(i) + (side < 2 ? (side ? 35 : -35) : 0), z: blockCenter(j) + (side < 2 ? 0 : side === 2 ? 35 : -35) })
 const cross = (i: number, j: number): Spot => ({ x: roadLine(i), z: roadLine(j) })
@@ -24,10 +24,28 @@ export const EXTRAS: readonly Extra[] = [
   rampage({ x: blockCenter(1) - 35, z: blockCenter(4) }, 'smg', 240),
   rampage({ x: blockCenter(5), z: blockCenter(5) - 35 }, 'rifle', 180),
   {
-    title: 'Bay Loop', about: 'Once round the city against the clock', at: { x: roadLine(4) + 4, z: roadLine(1) + 22 }, reward: 1200, driving: true,
+    title: 'Bay Loop', about: 'Once round the city against the clock', at: { x: roadLine(4) + 4, z: roadLine(1) + 22 }, reward: 1200, needs: 'car',
     async run(job) {
       const car = G.player!.car!
       await job.course([cross(4, 2), cross(4, 4), cross(5, 4), cross(5, 6), cross(3, 6), cross(1, 6), cross(1, 4), cross(1, 2), cross(2, 1), cross(4, 1)], 'Race round the bay', { seconds: 80, radius: 9, car, late: 'Too slow.' })
+    },
+  },
+  {
+    title: 'Sky Tour', about: 'Fly through the rings between the towers', at: { x: AIRFIELD.x + 42, z: -105 }, reward: 2500, needs: 'heli',
+    async run(job) {
+      const over = (i: number, j: number, y: number): Spot => ({ ...cross(i, j), y })
+      await job.course([
+        { x: AIRFIELD.x + 85, z: -130, y: 24 }, over(1, 2, 34), over(2, 2, 42), over(3, 2, 46), over(3, 4, 50), over(3, 5, 44), over(5, 5, 38), over(5, 3, 34), over(5, 1, 30),
+        { x: 100, z: -LAND - 20, y: 18 }, { x: -120, z: -LAND - 20, y: 16 }, { x: -LAND + 20, z: -230, y: 26 }, { x: AIRFIELD.x + 60, z: -100, y: 16 },
+      ], 'Follow the rings', { seconds: 150, radius: 10, car: G.player!.car!, late: 'The tourists fell asleep.' })
+    },
+  },
+  {
+    title: 'Buoy Run', about: 'Out to sea and back against the clock', at: { x: 0, z: -LAND - 62 }, reward: 2000, needs: 'boat',
+    async run(job) {
+      const s = -LAND
+      await job.course([{ x: 130, z: s - 60 }, { x: 270, z: s - 40 }, { x: LAND + 40, z: s - 40 }, { x: LAND + 60, z: -230 }, { x: LAND + 50, z: -60 }, { x: LAND + 190, z: -40 }, { x: LAND + 200, z: -260 }, { x: LAND + 80, z: s - 130 }, { x: 240, z: s - 200 }, { x: 60, z: s - 210 }, { x: -60, z: s - 110 }, { x: 0, z: s - 50 }],
+        'Round the buoys', { seconds: 100, radius: 13, car: G.player!.car!, late: 'Too slow.' })
     },
   },
 ]

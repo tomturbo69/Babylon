@@ -86,7 +86,7 @@ entity('Camera', null, {
   ...scripts('CameraRig'),
 })
 entity('Sun', null, { at: [40, 80, -60], rot: [52, -33, 0], light: { kind: 'directional', color: '#fff1da', intensity: 3.2, castShadows: true }, ...scripts('DayNight') })
-entity('Game', null, scripts('Game', 'Effects', 'Traffic', 'Wanted', 'Missions', 'Hud'))
+entity('Game', null, scripts('Game', 'Effects', 'Traffic', 'Wanted', 'Missions', 'Explore', 'Hud'))
 
 const world = entity('World', null)
 entity('Sky', world, { scale: [1300, 1300, 1300], mesh: shape('sphere', false), material: { ...base, color: '#000000' } })

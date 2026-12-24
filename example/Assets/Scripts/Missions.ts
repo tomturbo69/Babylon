@@ -13,6 +13,7 @@ import { STORY } from './lib/story'
 import { flatDistance } from './lib/util'
 import type { WeaponId } from './lib/weapons'
 
+const NAMES = { car: 'car', heli: 'helicopter', boat: 'boat' }
 const SAVE = 'neon-bay-1'
 interface Saved { done: number; money: number; ammo: [WeaponId, { spare: number; loaded: number }][] }
 
@@ -119,7 +120,7 @@ export default class Missions extends Behaviour {
   private startExtra(at: { x: number; z: number }): boolean {
     const player = G.player!, k = EXTRAS.findIndex((e, n) => this.extras[n]!.rest < 0 && flatDistance(at as never, e.at as never) < 2.6), extra = EXTRAS[k]
     if (!extra || player.speed > 7) return false
-    if (extra.driving && player.car?.spec.mode !== 'car') { G.hud?.toast('Come back with a car.'); this.extras[k]!.rest = 5; return false }
+    if (extra.needs && player.car?.spec.mode !== extra.needs) { G.hud?.toast(`Come back with a ${NAMES[extra.needs]}.`); this.extras[k]!.rest = 5; return false }
     if ((G.wanted?.stars ?? 0) > 0) { G.hud?.toast('Lose the police first.'); this.extras[k]!.rest = 5; return false }
     void this.playExtra(extra.title, extra.about, extra.reward, job => extra.run(job)).then(() => { this.extras[k]!.rest = 60 })
     return true

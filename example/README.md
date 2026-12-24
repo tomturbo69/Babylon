@@ -4,7 +4,9 @@ An open-world action game set in Miami in the summer of 1980, made with BabylonU
 
 Rico comes home after eight years in prison. Twelve missions, from a stolen sports car to a helicopter duel, take the city back from Victor Salazar. Progress, money and weapons are saved after each mission. Everything in the city can also be driven, flown or blown up without any mission.
 
-Orange markers start side jobs that can be played again and again: two rampages against Salazar's men and a race round the bay. In any taxi, E starts a shift: every passenger pays more the faster you are, and getting out ends it.
+Orange markers start side jobs that can be played again and again: two rampages against Salazar's men, a race round the bay, a helicopter tour between the towers and a boat race. In any taxi, E starts a shift: every passenger pays more the faster you are, and getting out ends it.
+
+Thirty lost mixtapes lie in gardens, alleys, on the shore and on four roofs; they show up as white dots on the map when you are near. Long jumps with a car, for example over the orange ramps, pay by the metre.
 
 ## Controls
 
@@ -33,6 +35,6 @@ Gamepads work as well.
 - `tools`: everything that made the assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
   - `vehicles/*.py`, `nature/trees.py` run in Blender; `nature/leaves.py`, `signs.py`, `ads.py`, `banner.py` paint textures; `people/` converts the characters.
 
-For testing, the browser console has `neonBay`: `neonBay.missions.jump(8)` goes to the ninth mission, `neonBay.missions.restart()` forgets the saved story, `neonBay.day.hour = 21` makes it night, `neonBay.day.rain.start()` brings a shower.
+For testing, the browser console has `neonBay`: `neonBay.missions.jump(8)` goes to the ninth mission, `neonBay.missions.restart()` forgets the saved story, `neonBay.explore.reset()` the tapes, `neonBay.day.hour = 21` makes it night, `neonBay.day.rain.start()` brings a shower.
 
 Sources and licences are in [CREDITS.md](CREDITS.md).

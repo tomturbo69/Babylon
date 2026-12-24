@@ -151,6 +151,10 @@
             "enabled": true
           },
           {
+            "src": "Assets/Scripts/Explore.ts",
+            "enabled": true
+          },
+          {
             "src": "Assets/Scripts/Hud.ts",
             "enabled": true
           }
