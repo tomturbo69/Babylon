@@ -137,6 +137,11 @@ describe('scenes', () => {
     for (let i = 0; i < 3; i++) await world.load(doc)
     expect(count()).toEqual(before)
   })
+  it('gives Babylon the fog colour as chosen, since PBR materials convert it to linear', async () => {
+    await world.load({ ...defaultScene(), environment: { fog: { enabled: true, color: '#b4cbdc', density: 0.01 } } } as never)
+    const { r, g, b } = world.scene.fogColor
+    for (const [got, want] of [[r, 0xb4], [g, 0xcb], [b, 0xdc]] as const) expect(got).toBeCloseTo(want / 255, 2)
+  })
   it('fills in missing fields', async () => {
     await world.load({ formatVersion: 1, name: 'x', environment: {}, entities: [{ id: 'a', transform: {}, components: { mesh: { kind: 'primitive', shape: 'box' }, material: {}, light: { kind: 'point' }, camera: { fovDeg: 50 } } }] } as never)
     const a = world.entities.get('a')!, m = material('a')

@@ -91,7 +91,8 @@ export class EnvironmentController {
     this.ambient.diffuse = linearColor(def.ambientColor)
     this.ambient.groundColor = this.ambient.diffuse.scale(0.12)
     scene.fogMode = def.fog.enabled ? Scene.FOGMODE_EXP2 : Scene.FOGMODE_NONE
-    scene.fogColor = linearColor(def.fog.color, '#000000')
+    // PBR materials convert this one to linear themselves.
+    scene.fogColor = linearColor(def.fog.color, '#000000').toGammaSpace()
     scene.fogDensity = def.fog.density
     const sequence = ++this.sequence
     if (this.supported && def.iblTexture !== this.textureKey) {
