@@ -241,7 +241,7 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   wall('Terminal', M.deco[0], x + 92, 0, 24, 9, 70); wall('Tower', M.white, x + 92, 24, 8, 24, 8); wall('Tower cab', M.towers[1], x + 92, 24, 11, 4, 11, 24); wall('Tower roof', M.white, x + 92, 24, 12.5, 0.6, 12.5, 28)
   neon('airport', x + 79.8, 6.4, -8, 16, 90)
   // Fort Neon, fenced, in the north.
-  const olive = { ...base, color: '#6f7257', roughness: 0.9 }, fence = { ...base, color: '#5d6262', metallic: 0.6, roughness: 0.6 }, fx = x + 62, fz = 235
+  const olive = { ...base, color: '#6f7257', roughness: 0.9 }, fence = { ...base, color: '#b3ab98', roughness: 0.92 }, fx = x + 62, fz = 235
   for (const [px, pz, sx, sz] of [[fx, fz + 40, 100, 0.4], [fx - 50, fz, 0.4, 80], [fx + 50, fz, 0.4, 80], [fx - 29, fz - 40, 42, 0.4], [fx + 29, fz - 40, 42, 0.4]]) wall('Fence', fence, px, pz, sx, 3, sz)
   for (const [px, pz] of [[-28, 22], [0, 22], [28, 22]]) { wall('Barracks', olive, fx + px, fz + pz, 20, 5, 12); entity('Barracks roof', field, { at: [fx + px, 5.6, fz + pz], rot: [0, 0, 0], scale: [21.5, 1.4, 13.5], mesh: shape('box'), material: { ...base, color: '#4a4d3b', roughness: 0.95 } }) }
   for (const s of [-1, 1]) { wall('Watch tower', olive, fx + s * 45, fz - 35, 3, 9, 3); wall('Watch tower top', olive, fx + s * 45, fz - 35, 4.6, 2.6, 4.6, 9) }

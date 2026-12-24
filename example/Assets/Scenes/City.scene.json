@@ -88000,10 +88000,10 @@
           "receiveShadows": true
         },
         "material": {
-          "color": "#5d6262",
+          "color": "#b3ab98",
           "emissive": "#000000",
-          "metallic": 0.6,
-          "roughness": 0.6,
+          "metallic": 0,
+          "roughness": 0.92,
           "clearCoat": 0,
           "alpha": 1
         },
@@ -88047,10 +88047,10 @@
           "receiveShadows": true
         },
         "material": {
-          "color": "#5d6262",
+          "color": "#b3ab98",
           "emissive": "#000000",
-          "metallic": 0.6,
-          "roughness": 0.6,
+          "metallic": 0,
+          "roughness": 0.92,
           "clearCoat": 0,
           "alpha": 1
         },
@@ -88094,10 +88094,10 @@
           "receiveShadows": true
         },
         "material": {
-          "color": "#5d6262",
+          "color": "#b3ab98",
           "emissive": "#000000",
-          "metallic": 0.6,
-          "roughness": 0.6,
+          "metallic": 0,
+          "roughness": 0.92,
           "clearCoat": 0,
           "alpha": 1
         },
@@ -88141,10 +88141,10 @@
           "receiveShadows": true
         },
         "material": {
-          "color": "#5d6262",
+          "color": "#b3ab98",
           "emissive": "#000000",
-          "metallic": 0.6,
-          "roughness": 0.6,
+          "metallic": 0,
+          "roughness": 0.92,
           "clearCoat": 0,
           "alpha": 1
         },
@@ -88188,10 +88188,10 @@
           "receiveShadows": true
         },
         "material": {
-          "color": "#5d6262",
+          "color": "#b3ab98",
           "emissive": "#000000",
-          "metallic": 0.6,
-          "roughness": 0.6,
+          "metallic": 0,
+          "roughness": 0.92,
           "clearCoat": 0,
           "alpha": 1
         },

@@ -212,8 +212,12 @@ export function beacon(scene: Scene, material: PBRMaterial): Mesh {
   return m
 }
 function hoop(scene: Scene, material: PBRMaterial, radius: number): Mesh {
-  const m = MeshBuilder.CreateTorus('hoop', { diameter: radius * 2, thickness: 1.1, tessellation: 36 }, scene)
-  m.material = material
+  const m = MeshBuilder.CreateTorus('hoop', { diameter: radius * 2, thickness: 1.5, tessellation: 48 }, scene), glow = material.clone('hoop')
+  glow.opacityTexture = null
+  glow.alpha = 0.9
+  glow.emissiveColor = new Color3(3.2, 0.9, 1.6)
+  m.material = glow
+  m.onDisposeObservable.add(() => glow.dispose())
   m.isPickable = false
   return m
 }

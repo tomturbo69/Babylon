@@ -6,7 +6,7 @@ import { clamp } from './lib/util'
 const linear = (hex: string) => Color3.FromHexString(hex).toLinearSpace()
 const DAY = { fog: linear('#b4cbdc'), sun: linear('#fff0d8'), ambient: linear('#fff1de') }
 const DUSK = { fog: linear('#cfae9f'), sun: linear('#ffae6a'), ambient: linear('#e6c3bb') }
-const NIGHT = { fog: linear('#2a2140'), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
+const NIGHT = { fog: new Color3(0.062, 0.042, 0.082), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
 const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr' }
 
 /** Moves the sun and tells the sky, street and building shaders what time it is through their emissive colour. */

@@ -24,7 +24,7 @@ void surface(inout Surface s) {
   vec3 glow = mix(vec3(1.10, 0.80, 0.82), vec3(1.42, 0.92, 0.60), toSun * smoothstep(0.35, 0.0, h));
   dusk *= mix(glow, vec3(0.70, 0.80, 1.10), smoothstep(0.05, 0.75, h));
   vec3 late = textureLod(latePhoto, vec2(u + 0.5950, v), 0.0).rgb * mix(vec3(0.95, 0.48, 0.62), vec3(0.42, 0.40, 0.85), smoothstep(0.0, 0.5, h)) * 0.55;
-  vec3 dark = mix(vec3(0.085, 0.055, 0.105), vec3(0.010, 0.014, 0.038), pow(h, 0.45));
+  vec3 dark = mix(vec3(0.062, 0.042, 0.082), vec3(0.010, 0.014, 0.038), pow(h, 0.45));
 
   vec3 c = mix(day, dusk, smoothstep(0.0, 0.7, sunset));
   c = mix(c, late, smoothstep(0.02, 0.5, night));
