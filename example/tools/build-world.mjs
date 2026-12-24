@@ -18,12 +18,15 @@ writeModels(`${ROOT}Assets/Models`)
 const base = { color: '#ffffff', emissive: '#000000', metallic: 0, roughness: 0.85, clearCoat: 0, alpha: 1 }
 const material = (name, def) => { write(`Assets/Materials/${name}.mat.json`, { ...base, ...def }); return `Assets/Materials/${name}.mat.json` }
 const shaded = (name, shader, shaderParams) => material(name, { shader: `Assets/Shaders/${shader}.pbr.glsl`, shaderParams })
-const facade = (name, p) => shaded(`Building_${name}`, 'Building', p)
+const scan = name => `Assets/Textures/${name}.jpg`
+const facade = (name, p) => shaded(`Building_${name}`, 'Building', { plasterColor: scan('Plaster_c'), plasterDetail: scan('Plaster_n'), ...p })
+const block = (name, yard, p) => shaded(`Block_${name}`, 'Block', { walkColor: scan('Sidewalk_c'), walkDetail: scan('Sidewalk_n'), yardColor: scan(`${yard}_c`), yardDetail: scan(`${yard}_n`), ...p })
 const M = {
-  street: shaded('Street', 'Street', {}), sea: shaded('Sea', 'Sea', {}), sky: shaded('Sky', 'Sky', {}),
-  concrete: shaded('Block_Concrete', 'Block', { yard: '#8f8d88', organic: 0 }),
-  grass: shaded('Block_Grass', 'Block', { yard: '#5d8f3d', organic: 1 }),
-  asphalt: shaded('Block_Asphalt', 'Block', { yard: '#4b4d53', organic: 0.2 }),
+  street: shaded('Street', 'Street', { asphaltColor: scan('Asphalt_c'), asphaltDetail: scan('Asphalt_n'), sandColor: scan('Sand_c'), sandDetail: scan('Sand_n'), wet: 0.12 }),
+  sea: shaded('Sea', 'Sea', {}), sky: shaded('Sky', 'Sky', { dayPhoto: scan('SkyDay'), duskPhoto: scan('SkyDusk'), latePhoto: scan('SkyLate') }),
+  concrete: block('Concrete', 'Sidewalk', { tint: '#ffffff', yardSize: 4 }),
+  grass: block('Grass', 'Grass', { tint: '#c8f0a0', yardSize: 1.7, organic: 1 }),
+  asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
   towers: [
     facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
     facade('Onyx', { wall: '#3a3f47', trim: '#23262b', glass: '#1b2a38', bay: 1.9, storey: 3.6, fill: 0.86, shops: true }),
@@ -49,13 +52,15 @@ const M = {
 
 // --- Entities -----------------------------------------------------------------------------------------------------------
 const entities = []
+/** Everything below these stays where it is, which lets the engine draw it cheaply. */
+const FIXED_ROOTS = new Set(['world', 'city', 'props'])
 const ids = new Map()
 const v = (x, y, z) => ({ x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3) })
 function entity(name, parent, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], tags, ...components } = {}) {
   const stem = name.toLowerCase().replace(/\W+/g, '_'), n = (ids.get(stem) ?? 0) + 1
   ids.set(stem, n)
   const id = n === 1 ? stem : `${stem}_${n}`
-  entities.push({ id, name: n === 1 ? name : `${name} ${n}`, parent, enabled: true, ...(tags ? { tags } : {}), transform: { position: v(...at), rotation: v(...rot), scale: v(...scale) }, components })
+  entities.push({ id, name: n === 1 ? name : `${name} ${n}`, parent, enabled: true, ...(FIXED_ROOTS.has(parent) && name !== 'Sky' ? { static: true } : {}), ...(tags ? { tags } : {}), transform: { position: v(...at), rotation: v(...rot), scale: v(...scale) }, components })
   return id
 }
 const FIXED = { body: 'static', shape: 'box', mass: 1, friction: 0.7, restitution: 0.05 }
@@ -65,7 +70,7 @@ const scripts = (...list) => { const found = list.map(s => (typeof s === 'string
 
 entity('Camera', null, {
   at: [0, 6, blockCenter(1) - 60], rot: [12, 0, 0],
-  camera: { fovDeg: 60, near: 0.15, far: 1400, main: true, postFx: { toneMapping: 'aces', exposure: 1.05, contrast: 1.12, bloom: true, bloomWeight: 0.28, bloomThreshold: 0.8, vignette: true, vignetteWeight: 1.1, fxaa: true, msaaSamples: 2, chromaticAberration: 0, grain: 0, ssao: false, depthOfField: false, focusDistance: 10 } },
+  camera: { fovDeg: 60, near: 0.15, far: 1400, main: true, postFx: { toneMapping: 'aces', exposure: 1.05, contrast: 1.12, bloom: true, bloomWeight: 0.3, bloomThreshold: 0.85, vignette: true, vignetteWeight: 1.1, fxaa: true, msaaSamples: 2, chromaticAberration: 0, grain: 0, ssao: false, depthOfField: false, focusDistance: 10 } },
   ...scripts('CameraRig'),
 })
 entity('Sun', null, { at: [40, 80, -60], rot: [52, -33, 0], light: { kind: 'directional', color: '#fff1da', intensity: 3.2, castShadows: true }, ...scripts('DayNight') })
@@ -195,7 +200,7 @@ prefab('Helicopter', { mesh: model('Helicopter'), physics: { body: 'kinematic', 
 
 write('Assets/Scenes/City.scene.json', {
   formatVersion: 1, name: 'City',
-  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.6, iblTexture: '', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0016 } },
+  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: 'Assets/Textures/IblDay.hdr', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0016 } },
   entities,
 })
 console.log(`${entities.length} entities`)

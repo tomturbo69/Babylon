@@ -7,6 +7,8 @@
   "alpha": 1,
   "shader": "Assets/Shaders/Building.pbr.glsl",
   "shaderParams": {
+    "plasterColor": "Assets/Textures/Plaster_c.jpg",
+    "plasterDetail": "Assets/Textures/Plaster_n.jpg",
     "wall": "#aeb9c4",
     "trim": "#5b6570",
     "glass": "#24506f",

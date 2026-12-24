@@ -1,0 +1,220 @@
+import { Behaviour } from '@studio/runtime'
+import { BLOCKS, LAND, PITCH, PLACES, ROAD, roadLine, type Place } from './lib/layout'
+import { Sound } from './lib/sound'
+import { G } from './lib/state'
+import { clamp } from './lib/util'
+import { WEAPONS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
+
+const CSS = `
+.nb{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#fff;font:600 15px/1.3 "Segoe UI",system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8);user-select:none}
+.nb>*{position:absolute}
+.nb-top{top:26px;right:30px;text-align:right}
+.nb-clock{font-size:19px;letter-spacing:.06em;opacity:.9}
+.nb-money{font-size:31px;font-weight:800;color:#8dffb0;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.nb-stars{font-size:25px;letter-spacing:.12em;color:rgba(255,255,255,.22)}
+.nb-stars b{color:#ffd84d;text-shadow:0 0 12px rgba(255,190,40,.7)}
+.nb-stars.search b{animation:nb-blink .7s steps(2) infinite}
+.nb-gun{margin-top:6px;font-size:16px}.nb-gun b{font-size:23px;font-variant-numeric:tabular-nums}
+.nb-map{left:28px;bottom:30px;width:232px}
+.nb-map canvas{display:block;width:232px;height:168px;border-radius:6px;box-shadow:0 2px 14px rgba(0,0,0,.45)}
+.nb-bars{display:flex;gap:5px;margin-top:6px}.nb-bars i{flex:1;height:8px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden}
+.nb-bars u{display:block;height:100%;width:100%;transform-origin:left;background:#ff5fa2}.nb-bars i+i u{background:#4fdcff}
+.nb-speed{right:32px;bottom:30px;text-align:right;font-variant-numeric:tabular-nums}.nb-speed b{font:italic 800 48px/1 "Segoe UI",system-ui}.nb-speed small{display:block;font-size:14px;opacity:.85}
+.nb-goal{left:50%;bottom:56px;transform:translateX(-50%);max-width:min(720px,70vw);text-align:center;font-size:19px;text-wrap:balance}
+.nb-say{left:50%;bottom:96px;transform:translateX(-50%);max-width:min(760px,74vw);text-align:center;font-size:21px;font-weight:500;text-wrap:balance}.nb-say b{color:#ff9ccb}
+.nb-toast{left:30px;top:28px;display:flex;flex-direction:column;gap:6px}.nb-toast span{background:rgba(12,10,24,.66);padding:8px 14px;border-radius:4px;transition:opacity .4s}
+.nb-cross{left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:.9}
+.nb-cross:before{content:"";position:absolute;left:11px;top:11px;width:4px;height:4px;border-radius:2px;background:#fff;box-shadow:0 0 2px #000}
+.nb-hit{inset:0;margin:auto;width:26px;height:26px;opacity:0;background:linear-gradient(45deg,transparent 47%,#fff 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,#fff 47% 53%,transparent 53%)}
+.nb-hurt{inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,0,20,.75))}
+.nb-big{inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;font:italic 900 clamp(44px,8vw,108px)/1 "Segoe UI",system-ui;letter-spacing:.02em}
+.nb-big small{display:block;font:600 22px/1.4 "Segoe UI",system-ui;margin-top:14px;letter-spacing:0}
+.nb-title{inset:0;display:grid;align-content:center;padding-left:8vw;background:linear-gradient(90deg,rgba(18,6,38,.78),rgba(18,6,38,.12) 62%,transparent);transition:opacity .6s}
+.nb-title h1{margin:0;font:italic 400 clamp(64px,11vw,150px)/.95 "Brush Script MT","Segoe Script",cursive;color:#ff8fc6;text-shadow:0 0 6px #ff4fa3,0 0 26px #ff2d8f,0 0 70px #b0126a}
+.nb-title h2{margin:10px 0 34px;font:600 22px/1.3 "Segoe UI",system-ui;color:#8ff0ff}
+.nb-title p{margin:0 0 26px;font-size:20px}.nb-keys{display:grid;grid-template-columns:auto auto;gap:5px 18px;width:max-content;font-weight:500;font-size:14.5px;opacity:.92}.nb-keys b{color:#ffd98a;font-weight:600}
+.nb-pause{inset:0;display:none;place-content:center;text-align:center;background:rgba(10,6,24,.62);font-size:30px}.nb-pause small{display:block;font-size:16px;font-weight:500;margin-top:8px}
+.nb-shop{left:50%;top:50%;transform:translate(-50%,-50%);display:none;min-width:400px;background:rgba(16,10,34,.93);border-radius:8px;padding:22px 26px}
+.nb-shop h3{margin:0 0 12px;font-size:24px;color:#ffc7e2}.nb-shop div{display:flex;gap:14px;padding:6px 0;font-weight:500}.nb-shop div span{flex:1}.nb-shop div.no{opacity:.4}.nb-shop p{margin:12px 0 0;font-size:13.5px;font-weight:500;opacity:.8}
+@keyframes nb-blink{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
+`
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint'], ['Space', 'Jump or handbrake'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 9, wheel', 'Choose a weapon'], ['R', 'Reload'], ['E', 'Talk, shop, start a mission'], ['T  H', 'Radio, horn'], ['Esc', 'Pause']]
+export interface Blip { x: number; z: number; color: string; letter?: string; big?: boolean }
+
+/** Everything drawn over the picture: health, money, stars, minimap, messages, shop and title. */
+export default class Hud extends Behaviour {
+  shopOpen = false
+  private root!: HTMLElement
+  private readonly el: Record<string, HTMLElement> = {}
+  private map!: CanvasRenderingContext2D
+  private shown: Record<string, string> = {}
+  private red = 0
+  private hitTime = 0
+  private bigTime = 0
+  private sayTime = 0
+  private paused = false
+
+  onStart() {
+    const host = this.scene.getEngine().getRenderingCanvas()?.parentElement
+    if (!host) return
+    const style = document.createElement('style')
+    style.textContent = CSS
+    this.root = document.createElement('div')
+    this.root.className = 'nb'
+    this.root.innerHTML = `
+      <div class="nb-hurt" data-k="hurt"></div>
+      <div class="nb-top"><div class="nb-clock" data-k="clock"></div><div class="nb-money" data-k="money"></div><div class="nb-stars" data-k="stars"></div><div class="nb-gun" data-k="gun"></div></div>
+      <div class="nb-map"><canvas width="464" height="336" data-k="map"></canvas><div class="nb-bars"><i><u data-k="health"></u></i><i><u data-k="armor"></u></i></div></div>
+      <div class="nb-speed" data-k="speed"></div><div class="nb-goal" data-k="goal"></div><div class="nb-say" data-k="say" role="status"></div>
+      <div class="nb-toast" data-k="toasts"></div><div class="nb-cross" data-k="cross"></div><div class="nb-hit" data-k="hit"></div>
+      <div class="nb-big" data-k="big"></div>
+      <div class="nb-shop" data-k="shop"></div>
+      <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small></div></div>
+      <div class="nb-title" data-k="title"><div><h1>Neon Bay</h1><h2>Miami, summer of 1980</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
+    for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.el[e.dataset.k!] = e
+    this.map = (this.el.map as HTMLCanvasElement).getContext('2d')!
+    host.append(style, this.root)
+    this.onCleanup(() => { style.remove(); this.root.remove() })
+    G.hud = this
+  }
+  onDestroy() { if (G.hud === this) G.hud = null }
+
+  // --- Messages ---------------------------------------------------------------------------------------------------------
+  toast(text: string) {
+    const span = document.createElement('span')
+    span.textContent = text
+    this.el.toasts!.append(span)
+    while (this.el.toasts!.childElementCount > 5) this.el.toasts!.firstElementChild!.remove()
+    setTimeout(() => { span.style.opacity = '0' }, 3600)
+    setTimeout(() => span.remove(), 4100)
+  }
+  /** Instruction at the bottom; empty to remove it. */
+  goal(text: string) { this.text('goal', text) }
+  /** A line of dialogue. */
+  say(who: string, line: string, seconds: number) {
+    const name = document.createElement('b')
+    name.textContent = who ? `${who}: ` : ''
+    this.el.say!.replaceChildren(name, line)
+    this.sayTime = seconds
+  }
+  big(text: string, color: string, seconds: number, below = '') {
+    const e = this.el.big!, small = document.createElement('small')
+    small.textContent = below
+    e.replaceChildren(text, small)
+    e.style.color = color
+    e.style.textShadow = `0 0 26px ${color}, 0 3px 10px #000`
+    e.style.opacity = '1'
+    this.bigTime = seconds
+  }
+  hurt(amount: number) { this.red = Math.min(1, this.red + 0.15 + amount / 60) }
+  hitMarker(head: boolean) { this.hitTime = 0.16; this.el.hit!.style.filter = head ? 'sepia(1) saturate(20) hue-rotate(-40deg)' : '' }
+  flashStars() { this.el.stars!.animate([{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], 400) }
+  setPaused(on: boolean) {
+    // Without a mouse lock (a gamepad, an embedded page) the game simply goes on.
+    if (on === this.paused || (on && !this.hadLock)) { this.hadLock ||= !on; return }
+    this.paused = on
+    this.hadLock = true
+    this.time.scale = on ? 0 : 1
+    Sound.quiet(on)
+    this.el.pause!.style.display = on ? 'grid' : 'none'
+  }
+  private hadLock = false
+
+  // --- Gun shop ---------------------------------------------------------------------------------------------------------
+  private readonly stock: WeaponId[] = WEAPON_ORDER.filter(id => WEAPONS[id].price > 0)
+  openShop() { this.shopOpen = true; this.drawShop(); this.el.shop!.style.display = 'block' }
+  private closeShop() { this.shopOpen = false; this.el.shop!.style.display = 'none' }
+  private drawShop() {
+    const money = G.player?.money ?? 0, rows = [...this.stock.map(id => [WEAPONS[id].name, `${WEAPONS[id].pack} rounds`, WEAPONS[id].price] as const), ['Body armour', '', 400] as const]
+    this.el.shop!.innerHTML = `<h3>Gun shop</h3>${rows.map(([n, info, p], i) => `<div class="${p > money ? 'no' : ''}"><b>${i + 1}</b><span>${n}</span><em>${info}</em><b>$${p}</b></div>`).join('')}<p>Number to buy, E to leave</p>`
+  }
+  private updateShop() {
+    const player = G.player
+    if (!player) return
+    if (this.input.pressed('KeyE') || this.input.pressed('KeyF') || player.state !== 'alive') { if (this.opened) this.closeShop(); this.opened = false; return }
+    this.opened = true
+    for (let i = 0; i <= this.stock.length; i++) if (this.input.pressed(`Digit${i + 1}`)) {
+      const id = this.stock[i], price = id ? WEAPONS[id].price : 400
+      if (player.money < price) { this.toast('Not enough money.'); return }
+      player.pay(-price)
+      if (id) player.give(id); else player.armor = 100
+      Sound.pickup()
+      this.drawShop()
+    }
+  }
+  private opened = false
+
+  // --- Every frame ------------------------------------------------------------------------------------------------------
+  private text(key: string, value: string) { if (this.shown[key] !== value) { this.shown[key] = value; this.el[key]!.textContent = value } }
+  private html(key: string, value: string) { if (this.shown[key] !== value) { this.shown[key] = value; this.el[key]!.innerHTML = value } }
+  private width(key: string, share: number) { this.el[key]!.style.transform = `scaleX(${clamp(share, 0, 1).toFixed(3)})` }
+
+  onUpdate(dt: number) {
+    const player = G.player
+    if (!this.root || !player) return
+    if (this.shopOpen) this.updateShop()
+    this.el.title!.style.opacity = G.started ? '0' : '1'
+    this.red = Math.max(0, this.red - dt * 1.4)
+    this.el.hurt!.style.opacity = String(Math.max(this.red, player.health < 25 ? 0.35 : 0))
+    this.hitTime -= dt
+    this.el.hit!.style.opacity = this.hitTime > 0 ? '1' : '0'
+    if (this.bigTime > 0 && (this.bigTime -= dt) <= 0) this.el.big!.style.opacity = '0'
+    if (this.sayTime > 0 && (this.sayTime -= dt) <= 0) this.el.say!.replaceChildren()
+
+    this.text('clock', G.day?.clock ?? '')
+    this.text('money', `$${player.money.toLocaleString('en-US')}`)
+    const stars = G.wanted?.stars ?? 0
+    this.html('stars', `<b>${'★'.repeat(stars)}</b>${'★'.repeat(5 - stars)}`)
+    this.el.stars!.classList.toggle('search', !!G.wanted?.searching)
+    const gun = WEAPONS[player.weapon], rounds = player.ammo.get(player.weapon)
+    this.html('gun', gun.magazine ? `${gun.name} <b>${player.reloading > 0 ? '--' : rounds?.loaded}</b> / ${rounds?.spare}` : gun.name)
+    this.width('health', player.health / 100)
+    this.width('armor', player.armor / 100)
+    const car = player.car
+    this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * 2.237)}</b> mph<small>${car.title}</small>` : '')
+    this.el.cross!.style.display = (!car && player.weapon !== 'fists') || (car && gun.driveBy) ? '' : 'none'
+    this.drawMap()
+  }
+
+  /** North turns with the camera; the hero stays in the middle. */
+  private drawMap() {
+    const g = this.map, w = 464, h = 336, player = G.player!, p = player.position, yaw = G.camera?.yaw ?? 0
+    const scale = player.car ? 1.5 - Math.min(0.6, player.speed * 0.014) : 2.1
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.fillStyle = '#2b8fa8'
+    g.fillRect(0, 0, w, h)
+    g.translate(w / 2, h * 0.6)
+    g.rotate(-yaw)
+    g.scale(scale, -scale)
+    g.translate(-p.x, -p.z)
+    g.fillStyle = '#d9c08c'
+    g.fillRect(-LAND, -LAND, LAND * 2, LAND * 2)
+    g.fillStyle = '#56505f'
+    const a = roadLine(0) - ROAD / 2, size = BLOCKS * PITCH + ROAD
+    g.fillRect(a, a, size, size)
+    g.fillStyle = '#c9b9c4'
+    for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) g.fillRect(roadLine(i) + ROAD / 2, roadLine(j) + ROAD / 2, PITCH - ROAD, PITCH - ROAD)
+
+    const blips: Blip[] = [...(Object.values(PLACES) as Place[]).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.missions?.blips ?? [])]
+    if (this.time.elapsed % 0.6 < 0.4) for (const c of G.wanted?.police ?? []) blips.push({ x: c.node.position.x, z: c.node.position.z, color: '#3f7bff' })
+    const cos = Math.cos(yaw), sin = Math.sin(yaw)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    for (const b of blips) {
+      const dx = (b.x - p.x) * scale, dz = (b.z - p.z) * scale
+      let x = w / 2 + dx * cos - dz * sin, y = h * 0.6 - (dx * sin + dz * cos)
+      const off = x < 16 || x > w - 16 || y < 16 || y > h - 16
+      if (off && !b.big && !b.letter) continue
+      x = clamp(x, 16, w - 16); y = clamp(y, 16, h - 16)
+      g.beginPath()
+      g.arc(x, y, b.letter ? 13 : b.big ? 11 : 8, 0, 7)
+      g.fillStyle = b.color; g.fill()
+      g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,8,20,.85)'; g.stroke()
+      if (b.letter) { g.fillStyle = '#14101f'; g.font = '800 17px "Segoe UI"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.letter, x, y + 1) }
+    }
+    g.translate(w / 2, h * 0.6)
+    g.rotate((player.car ? player.car.yaw : player.facing) - yaw)
+    g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath()
+    g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#14101f'; g.stroke()
+  }
+}

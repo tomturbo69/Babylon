@@ -1,0 +1,174 @@
+import { Vector3 } from '@babylonjs/core'
+import { Behaviour } from '@studio/runtime'
+import { roadLine } from './lib/layout'
+import { G } from './lib/state'
+import { angleDelta, cast, clamp, flatDistance } from './lib/util'
+import type Npc from './Npc'
+import type { Route } from './Traffic'
+import type Vehicle from './Vehicle'
+
+/** Heat needed for each star. */
+const STARS = [0, 14, 60, 140, 260, 430]
+interface Patrol { car: Vehicle; route: Route | null; crew: number; officers: Npc[]; stuck: number; back: number; look: number; sees: boolean }
+const a = new Vector3(), b = new Vector3()
+
+/** Crimes raise the heat, heat brings police, and staying out of sight cools it down. */
+export default class Wanted extends Behaviour {
+  /** Seconds out of sight before a star is lost. @range 3 60 1 */
+  patience = 13
+
+  stars = 0
+  private heat = 0
+  private unseen = 0
+  private grip = 0
+  private readonly patrols: Patrol[] = []
+  private building = false
+  private dispatch = 0
+
+  onStart() { G.wanted = this }
+  onDestroy() { if (G.wanted === this) G.wanted = null }
+
+  get searching(): boolean { return this.stars > 0 && this.unseen > 3 }
+  crime(heat: number) {
+    if (G.player?.state !== 'alive') return
+    // Small offences only count while somebody is around.
+    if (this.stars === 0 && heat < 10 && ![...G.npcs].some(n => !n.idle && !n.down && flatDistance(n.node.position, G.player!.position) < 30)) return
+    this.heat = Math.min(600, this.heat + heat)
+    this.unseen = 0
+    this.update()
+  }
+  /** At least this many stars, for missions. */
+  raise(stars: number) { this.heat = Math.max(this.heat, STARS[stars] ?? 0); this.unseen = 0; this.update() }
+  clear() { this.heat = 0; this.stars = 0; this.grip = 0; for (const p of this.patrols) this.standDown(p) }
+  spotted() { this.unseen = 0 }
+  private lastShot = -9
+  shotFired(at: Vector3) {
+    let heard = 0
+    for (const n of G.npcs) if (!n.idle && !n.down && flatDistance(n.node.position, at) < 45) { n.scare(at); heard++ }
+    if (heard && this.time.elapsed - this.lastShot > 1.2) { this.lastShot = this.time.elapsed; this.crime(3) }
+  }
+  /** An officer has a hand on the hero. */
+  arrest(dt: number) { if ((this.grip += dt * 1.6) > 1.7) { this.grip = 0; G.player?.end('busted') } }
+
+  private update() {
+    let s = 0
+    while (s < 5 && this.heat >= STARS[s + 1]!) s++
+    if (s > this.stars) G.hud?.flashStars()
+    this.stars = s
+  }
+
+  onUpdate(dt: number) {
+    const player = G.player
+    if (!player || dt <= 0) return
+    this.grip = Math.max(0, this.grip - dt * 0.6)
+    if (this.stars > 0) {
+      this.unseen += dt
+      if (this.unseen > this.patience + this.stars * 2) {
+        this.unseen = 5
+        this.heat = this.stars > 1 ? STARS[this.stars - 1]! : 0
+        this.stars--
+        if (this.stars === 0) { this.clear(); G.hud?.toast('You lost the police.') }
+      }
+    } else this.heat = Math.max(0, this.heat - dt * 1.5)
+
+    const wanted = [0, 1, 2, 4, 5, 6][this.stars]!
+    if (this.patrols.length < wanted && !this.building && (this.dispatch -= dt) < 0) void this.reinforce()
+    let active = 0
+    for (const p of this.patrols) {
+      const far = flatDistance(p.car.node.position, player.position)
+      const useless = p.car.wrecked || p.car.driver === 'player' || p.car.node.position.y < -3
+      if (this.stars > 0 && active < wanted && !useless) active++
+      if (this.stars > 0 && (useless ? far > 60 || p.car.node.position.y < -3 : far > 240) && p.car !== player.car) this.send(p)
+      if (!useless) this.chase(p, dt, far)
+    }
+  }
+  private async reinforce() {
+    this.building = true
+    this.dispatch = 2.5
+    try {
+      const car = await G.traffic?.create('Police')
+      if (!car) return
+      const p: Patrol = { car, route: null, crew: 0, officers: [], stuck: 0, back: 0, look: 0, sees: false }
+      this.patrols.push(p)
+      this.send(p)
+    } finally { this.building = false }
+  }
+  private send(p: Patrol) {
+    const at = G.traffic?.ambush(75, 170)
+    if (!at) return
+    for (const o of p.officers) if (!o.down) o.remove()
+    p.officers.length = 0
+    p.car.reset()
+    p.car.place(at.x, 0.15, at.z, at.yaw)
+    p.car.driver = 'cop'
+    p.car.handbrake = false
+    p.car.siren = true
+    p.crew = 2
+    p.route = null
+    p.stuck = p.back = 0
+  }
+  private standDown(p: Patrol) { p.car.siren = false }
+
+  private chase(p: Patrol, dt: number, far: number) {
+    const { car } = p, player = G.player!, target = player.position
+    // The crew is back on board.
+    for (const o of [...p.officers]) {
+      const lost = o.idle || o.down || o.role !== 'cop'
+      const home = !lost && (this.stars === 0 || far > 55) && flatDistance(o.node.position, car.node.position) < 4
+      if (home) { o.remove(); p.crew++ }
+      if (lost || home) p.officers.splice(p.officers.indexOf(o), 1)
+      else o.car = this.stars === 0 || far > 55 ? car : null
+    }
+    if (car.driver !== 'cop') { if (p.crew > 0 && car.driver === 'none' && this.stars > 0) car.driver = 'cop'; else return }
+    if (this.stars === 0) { car.throttle = car.speed > 1 ? -0.4 : 0; car.steer = 0; car.handbrake = car.speed < 1; return }
+
+    if ((p.look -= dt) < 0) {
+      p.look = 0.4
+      const q = car.node.position
+      const hit = far < 90 ? cast(this.scene, a.set(q.x, q.y + 1.7, q.z), b.set(target.x, target.y + 1.2, target.z), car.body) : null
+      p.sees = far < 90 && (!hit || !!G.targets.get(hit.id ?? ''))
+      if (p.sees) this.spotted()
+    }
+    const slow = player.speed < 4
+    if (far < (player.car ? 13 : 22) && slow && p.crew > 0) {
+      car.throttle = car.speed > 0.8 ? -1 : 0
+      car.handbrake = car.speed < 6
+      if (Math.abs(car.speed) < 2.5) {
+        for (const side of [-1, 1]) {
+          if (p.crew <= 0) break
+          const o = G.traffic?.recruit('cop', car.local(side * 1.7, 0.15, 0.3), this.stars >= 4 ? 'rifle' : this.stars >= 3 ? 'smg' : 'pistol')
+          if (o) { p.officers.push(o); p.crew-- }
+        }
+        if (p.crew === 0) car.driver = 'none'
+      }
+      return
+    }
+
+    let tx = target.x, tz = target.z, speed = 30
+    if (!p.sees || far > 60) {
+      const q = car.node.position
+      p.route ??= G.traffic!.chaseRoute(q, target)
+      const r = p.route, x = roadLine(r.i), z = roadLine(r.j)
+      if (Math.hypot(x - q.x, z - q.z) < 13) { r.way = G.traffic!.towards(r.i, r.j, target); r.i += r.way[0]; r.j += r.way[1] }
+      tx = roadLine(r.i); tz = roadLine(r.j)
+    } else {
+      p.route = null
+      const v = player.car?.body?.getLinearVelocity()
+      if (v) { tx += v.x * 0.5; tz += v.z * 0.5 }
+      if (!player.car) speed = clamp(far * 0.8, 5, 30)
+    }
+    const q = car.node.position, bend = angleDelta(car.yaw, Math.atan2(tx - q.x, tz - q.z))
+    if (Math.abs(bend) > 0.5) speed = Math.min(speed, 11)
+    p.stuck = Math.abs(car.speed) < 1 ? p.stuck + dt : 0
+    if (p.stuck > 1.6) { p.back = 1.3; p.stuck = 0 }
+    car.handbrake = false
+    if (p.back > 0) { p.back -= dt; car.throttle = -1; car.steer = clamp(-bend * 2, -1, 1); return }
+    car.steer = clamp(bend * 1.9, -1, 1)
+    car.throttle = clamp((speed - car.speed) * 0.4, -1, 1)
+  }
+
+  /** For the minimap. */
+  get police(): readonly { node: { position: Vector3 }; car: boolean }[] {
+    return [...this.patrols.filter(p => p.car.siren && !p.car.wrecked).map(p => ({ node: p.car.node, car: true })), ...this.patrols.flatMap(p => p.officers.filter(o => !o.down && !o.idle).map(o => ({ node: o.node, car: false })))]
+  }
+}

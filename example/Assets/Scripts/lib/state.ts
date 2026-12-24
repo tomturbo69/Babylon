@@ -1,0 +1,41 @@
+import type { TransformNode, Vector3 } from '@babylonjs/core'
+import type CameraRig from '../CameraRig'
+import type DayNight from '../DayNight'
+import type Effects from '../Effects'
+import type Game from '../Game'
+import type Helicopter from '../Helicopter'
+import type Hud from '../Hud'
+import type Missions from '../Missions'
+import type Npc from '../Npc'
+import type Player from '../Player'
+import type Traffic from '../Traffic'
+import type Vehicle from '../Vehicle'
+import type Wanted from '../Wanted'
+
+export type Attacker = 'player' | 'npc' | 'world'
+/** Anything bullets, cars and explosions can hurt. */
+export interface Target {
+  readonly node: TransformNode
+  readonly bleeds: boolean
+  damage(amount: number, by: Attacker, push?: Vector3): void
+}
+
+/** Where scripts find each other. Every script registers itself in onStart and leaves in onDestroy. */
+export const G = {
+  player: null as Player | null,
+  camera: null as CameraRig | null,
+  effects: null as Effects | null,
+  game: null as Game | null,
+  hud: null as Hud | null,
+  traffic: null as Traffic | null,
+  wanted: null as Wanted | null,
+  missions: null as Missions | null,
+  day: null as DayNight | null,
+  heli: null as Helicopter | null,
+  cars: new Set<Vehicle>(),
+  npcs: new Set<Npc>(),
+  /** By entity id. */
+  targets: new Map<string, Target>(),
+  /** Until the first click, the game shows the title and ignores the controls. */
+  started: false,
+}

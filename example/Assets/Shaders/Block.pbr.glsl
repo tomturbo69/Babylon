@@ -1,36 +1,77 @@
 // @name City block
-// Pavement around the edge, a filled yard inside.
-// @uniform color pavement = #a9a49a "Pavement"
-// @uniform color yard = #8b8a86 "Yard"
+// Pavement around the edge, a filled yard inside. The material's emissive red is the amount of night, set by DayNight.ts.
+// @texture walkColor "Pavement"
+// @texture walkDetail "Pavement normal and roughness"
+// @texture yardColor "Yard"
+// @texture yardDetail "Yard normal and roughness"
+// @uniform color tint = #ffffff "Yard tint"
+// @uniform float yardSize = 2.0 [0.5, 8] "Yard texture size"
 // @uniform float organic = 0.0 [0, 1] "Grass amount"
 
-float cellHash(vec2 p) {
+float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
   return fract(p.x * p.y);
 }
-float smoothNoise(vec2 p) {
+float valueNoise(vec2 p) {
   vec2 i = floor(p), f = fract(p);
   f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(cellHash(i), cellHash(i + vec2(1, 0)), f.x), mix(cellHash(i + vec2(0, 1)), cellHash(i + vec2(1, 1)), f.x), f.y);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
 }
-float joints(vec2 p, float size) {
-  vec2 g = abs(fract(p / size) - 0.5) * size, w = fwidth(p) + 0.012;
-  vec2 l = smoothstep(size * 0.5 - w - 0.02, vec2(size * 0.5), g);
-  return max(l.x, l.y) * clamp(1.0 - fwidth(p.x) * 4.0, 0.0, 1.0);
+// Sodium street lamps stand in the same places in every block, so their light is computed instead of using a light each.
+float lampAt(vec3 p, vec3 n, vec2 at) {
+  vec3 d = vec3(at.x, 6.3, at.y) - p;
+  float r2 = dot(d, d);
+  float cone = smoothstep(0.25, 0.75, d.y / sqrt(r2));
+  return max(dot(n, d), 0.0) / sqrt(r2) * cone * 26.0 / (r2 + 2.0);
+}
+vec3 lampLight(vec3 p, vec3 n) {
+  vec2 l = mod(p.xz + 315.0, 90.0) - 45.0, side = vec2(l.x < 0.0 ? -1.0 : 1.0, l.y < 0.0 ? -1.0 : 1.0);
+  vec3 q = vec3(l.x * side.x, p.y, l.y * side.y), m = vec3(n.x * side.x, n.y, n.z * side.y);
+  float sum = lampAt(q, m, vec2(38.4, 20.0)) + lampAt(q, m, vec2(20.0, 38.4)) + lampAt(q, m, vec2(51.6, 20.0)) + lampAt(q, m, vec2(20.0, 51.6));
+  return vec3(1.0, 0.56, 0.22) * sum;
+}
+// Gaps between slabs: x = darkness, yz = slope of the edges.
+vec3 joints(vec2 p, float size) {
+  vec2 g = (fract(p / size) - 0.5) * size, w = fwidth(p) + 0.006;
+  vec2 l = smoothstep(vec2(size * 0.5 - 0.012) - w, vec2(size * 0.5), abs(g));
+  float close = clamp(1.0 - fwidth(p.x) * 6.0, 0.0, 1.0);
+  return vec3(max(l.x, l.y), l * sign(g)) * close;
 }
 
 void surface(inout Surface s) {
-  vec2 p = s.worldPosition.xz;
-  vec2 local = abs(mod(p + 315.0, 90.0) - 45.0);
+  float night = clamp(s.emissive.r, 0.0, 1.0);
+  vec3 n = s.normal;
+  vec2 p = n.y > 0.5 ? s.worldPosition.xz : vec2(s.worldPosition.x + s.worldPosition.z, s.worldPosition.y);
+  vec2 local = abs(mod(s.worldPosition.xz + 315.0, 90.0) - 45.0);
   float d = max(local.x, local.y);
-  float soft = smoothNoise(p * 0.5) * 0.6 + smoothNoise(p * 4.0) * 0.4;
-  float tile = cellHash(floor(p / 1.5));
-  vec3 walk = pavement * (0.86 + 0.12 * tile + 0.1 * soft) * (1.0 - 0.35 * joints(p, 1.5));
-  vec3 inner = mix(yard * (0.85 + 0.2 * soft) * (1.0 - 0.2 * joints(p, 4.0)), yard * (0.55 + 0.75 * soft), organic);
-  vec3 kerb = vec3(0.62) * (0.9 + 0.15 * soft);
-  s.albedo = mix(inner, walk, smoothstep(32.9, 33.0, d));
-  s.albedo = mix(s.albedo, kerb, smoothstep(36.68, 36.72, d));
+  float broad = valueNoise(p * 0.11), soft = valueNoise(p * 0.9), fine = valueNoise(p * 5.0);
+
+  // Pavement slabs, each poured on another day, with gum and stains.
+  vec3 j = joints(p, 1.5);
+  float slab = hash21(floor(p / 1.5));
+  vec3 wd = texture(walkDetail, p / 2.1 + slab * 0.37).rgb;
+  vec3 walk = texture(walkColor, p / 2.1 + slab * 0.37).rgb * vec3(2.7, 2.6, 2.75) * (0.8 + 0.3 * slab) * (0.8 + 0.35 * soft);
+  float gum = smoothstep(0.035, 0.02, length(fract(p * 1.7) - 0.5 - 0.3 * (hash21(floor(p * 1.7)) - 0.5))) * step(0.72, hash21(floor(p * 1.7) + 9.0));
+  walk *= (1.0 - 0.55 * j.x) * (1.0 - 0.4 * gum);
+
+  vec2 a = p / yardSize, b = vec2(p.y, -p.x) / (yardSize * 2.7);
+  float blend = smoothstep(0.3, 0.7, valueNoise(p * 0.33));
+  vec3 yard = mix(texture(yardColor, a).rgb, texture(yardColor, b).rgb, blend) * tint;
+  vec3 yd = mix(texture(yardDetail, a).rgb, texture(yardDetail, b).rgb, blend);
+  yard *= mix(vec3(0.85 + 0.3 * soft), mix(vec3(0.62, 0.8, 0.5), vec3(1.2, 1.12, 0.8), broad) * (0.75 + 0.5 * fine), organic);
+
+  float isWalk = smoothstep(32.95, 33.0, d), isKerb = smoothstep(36.66, 36.7, d);
+  vec3 c = mix(yard, walk, isWalk);
+  vec3 det = mix(yd, wd, isWalk);
+  vec2 bump = (det.xy * 2.0 - 1.0) * mix(mix(0.6, 1.0, organic), 0.8, isWalk) + j.yz * 0.5 * isWalk * (1.0 - isKerb);
+  c = mix(c, vec3(0.36, 0.35, 0.33) * (0.7 + 0.5 * soft), isKerb);
+  // Dirt gathers where the slabs meet the yard and at the foot of the kerb.
+  c *= 1.0 - 0.3 * smoothstep(0.35, 0.0, abs(d - 33.0)) * (0.5 + 0.5 * fine);
+  if (n.y < 0.5) c *= 0.55 + 0.45 * smoothstep(0.0, 0.15, s.worldPosition.y);
+  s.albedo = c;
   s.metallic = 0.0;
-  s.roughness = 0.9;
+  s.roughness = clamp(mix(det.z, 0.8, isKerb), 0.3, 1.0);
+  if (n.y > 0.5) s.normal = normalize(vec3(bump.x, 1.1, bump.y));
+  s.emissive = c * lampLight(s.worldPosition, n) * night;
 }

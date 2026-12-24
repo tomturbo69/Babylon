@@ -6,5 +6,11 @@
   "clearCoat": 0,
   "alpha": 1,
   "shader": "Assets/Shaders/Street.pbr.glsl",
-  "shaderParams": {}
+  "shaderParams": {
+    "asphaltColor": "Assets/Textures/Asphalt_c.jpg",
+    "asphaltDetail": "Assets/Textures/Asphalt_n.jpg",
+    "sandColor": "Assets/Textures/Sand_c.jpg",
+    "sandDetail": "Assets/Textures/Sand_n.jpg",
+    "wet": 0.12
+  }
 }

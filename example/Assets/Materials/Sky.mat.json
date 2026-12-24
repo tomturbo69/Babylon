@@ -6,5 +6,9 @@
   "clearCoat": 0,
   "alpha": 1,
   "shader": "Assets/Shaders/Sky.pbr.glsl",
-  "shaderParams": {}
+  "shaderParams": {
+    "dayPhoto": "Assets/Textures/SkyDay.jpg",
+    "duskPhoto": "Assets/Textures/SkyDusk.jpg",
+    "latePhoto": "Assets/Textures/SkyLate.jpg"
+  }
 }

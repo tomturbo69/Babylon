@@ -1,20 +1,64 @@
 // @name Building facade
-// Windows, shop fronts and roofs from the world position, so one box is a whole building.
+// Windows with rooms behind them, shop fronts and roofs from the world position, so one box is a whole building.
 // The material's emissive red is the amount of night, set by DayNight.ts; lit windows depend on it.
+// @texture plasterColor "Plaster"
+// @texture plasterDetail "Plaster normal and roughness"
 // @uniform color wall = #c8b8a0 "Wall"
 // @uniform color trim = #7d7468 "Trim"
 // @uniform color glass = #26384a "Glass"
 // @uniform float bay = 3.2 [1.5, 8] "Window spacing"
 // @uniform float storey = 3.5 [2.5, 6] "Storey height"
 // @uniform float fill = 0.55 [0.2, 0.96] "Window size"
+// @uniform float bands = 0.0 [0, 1] "Coloured bands"
 // @uniform bool shops = true "Shop fronts"
 
+float hash21(vec2 p) {
+  p = fract(p * vec2(123.34, 456.21));
+  p += dot(p, p + 45.32);
+  return fract(p.x * p.y);
+}
+float valueNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+// Sodium street lamps stand in the same places in every block, so their light is computed instead of using a light each.
+float lampAt(vec3 p, vec3 n, vec2 at) {
+  vec3 d = vec3(at.x, 6.3, at.y) - p;
+  float r2 = dot(d, d);
+  float cone = smoothstep(0.25, 0.75, d.y / sqrt(r2));
+  return max(dot(n, d), 0.0) / sqrt(r2) * cone * 26.0 / (r2 + 2.0);
+}
+vec3 lampLight(vec3 p, vec3 n) {
+  vec2 l = mod(p.xz + 315.0, 90.0) - 45.0, side = vec2(l.x < 0.0 ? -1.0 : 1.0, l.y < 0.0 ? -1.0 : 1.0);
+  vec3 q = vec3(l.x * side.x, p.y, l.y * side.y), m = vec3(n.x * side.x, n.y, n.z * side.y);
+  float sum = lampAt(q, m, vec2(38.4, 20.0)) + lampAt(q, m, vec2(20.0, 38.4)) + lampAt(q, m, vec2(51.6, 20.0)) + lampAt(q, m, vec2(20.0, 51.6));
+  return vec3(1.0, 0.56, 0.22) * sum;
+}
 float cellNoise(vec3 p) {
   p = fract(p * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yxz + 33.33);
   return fract((p.x + p.y) * p.z);
 }
 float inBand(float v, float half_, float w) { return 1.0 - smoothstep(half_ - w, half_ + w, abs(v)); }
+// What is seen of a room of the given half size behind the window, by following the view through a box.
+vec3 room(vec2 at, vec3 ray, vec2 size, float deep, float rnd) {
+  vec3 r = vec3(abs(ray.x) < 1e-3 ? 1e-3 : ray.x, abs(ray.y) < 1e-3 ? 1e-3 : ray.y, max(ray.z, 1e-3));
+  vec2 t2 = (sign(r.xy) * size - at) / r.xy;
+  float tz = deep / r.z, t = min(min(t2.x, t2.y), tz);
+  vec3 hit = vec3(at, 0.0) + r * t;
+  vec3 paint = mix(vec3(0.78, 0.68, 0.55), mix(vec3(0.75, 0.45, 0.42), vec3(0.42, 0.60, 0.62), step(0.5, fract(rnd * 7.0))), step(0.45, fract(rnd * 3.0)));
+  vec3 c = paint;
+  if (t == t2.y) c = r.y < 0.0 ? vec3(0.26, 0.16, 0.10) : vec3(0.82);
+  else if (t == tz) {
+    // Furniture as dark shapes against the back wall, and a picture.
+    float low = step(hit.y, -size.y * (0.15 + 0.4 * fract(rnd * 11.0))) * step(abs(hit.x - size.x * (rnd - 0.5)), size.x * 0.6);
+    float picture = step(abs(hit.x + size.x * 0.4), 0.45) * step(abs(hit.y - 0.3), 0.35);
+    c = mix(mix(c, vec3(0.13, 0.09, 0.07), low), vec3(0.2, 0.3, 0.4), picture);
+  }
+  // Light from the ceiling and shadow in the corners.
+  return c * (0.45 + 0.55 * smoothstep(-size.y, size.y, hit.y)) * mix(1.0, 0.45, hit.z / deep);
+}
 
 void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0);
@@ -22,39 +66,73 @@ void surface(inout Surface s) {
   s.emissive = vec3(0.0);
   s.metallic = 0.0;
   if (n.y > 0.5) {
-    s.albedo = trim * (0.75 + 0.25 * cellNoise(floor(p * 1.3)));
+    vec3 d = texture(plasterDetail, p.xz / 3.0).rgb;
+    s.albedo = vec3(0.34, 0.33, 0.31) * texture(plasterColor, p.xz / 3.0).r * 1.4 * (0.6 + 0.6 * valueNoise(p.xz * 0.4));
     s.roughness = 0.95;
+    s.normal = normalize(vec3(d.x * 2.0 - 1.0, 1.0, d.y * 2.0 - 1.0));
     return;
   }
   bool alongZ = abs(n.x) > 0.5;
+  vec3 tangent = alongZ ? vec3(0, 0, 1) : vec3(1, 0, 0);
   float u = alongZ ? p.z : p.x, side = alongZ ? p.x : p.z;
   float y = p.y - 0.15;
   bool ground = shops && y < 4.2;
-  float cellW = ground ? 5.5 : bay, cellH = ground ? 4.2 : storey;
-  float v = ground ? y : (shops ? y - 4.2 : y);
-  vec2 cell = floor(vec2(u / cellW, v / cellH));
-  vec2 q = fract(vec2(u / cellW, v / cellH)) - 0.5;
-  vec2 w = max(fwidth(vec2(u / cellW, v / cellH)), vec2(0.004));
-  float size = ground ? 0.86 : fill;
+  vec2 cellSize = ground ? vec2(5.5, 4.2) : vec2(bay, storey);
+  vec2 at = vec2(u, ground ? y : (shops ? y - 4.2 : y)) / cellSize;
+  vec2 cell = floor(at), q = fract(at) - 0.5;
+  vec2 w = max(fwidth(vec2(u, y)) / cellSize, vec2(0.002));
   // Far away the pattern melts into its average instead of flickering.
   float blur = clamp(max(w.x, w.y) * 1.6 - 0.25, 0.0, 1.0);
-  float pane = inBand(q.x, size * 0.5, w.x) * inBand(q.y + (ground ? 0.06 : 0.0), (ground ? 0.72 : mix(0.62, 0.9, fill)) * 0.5, w.y);
-  pane = mix(pane, size * 0.65, blur);
-  float mullion = inBand(q.x, 0.012, w.x) * (1.0 - blur);
+  vec2 halfPane = ground ? vec2(0.45, 0.37) : vec2(fill * 0.5, mix(0.30, 0.45, fill));
+  vec2 c0 = q + vec2(0.0, ground ? 0.03 : 0.02);
+  float opening = inBand(c0.x, halfPane.x, w.x) * inBand(c0.y, halfPane.y, w.y);
+  vec2 frame = vec2(0.055) / cellSize;
+  float inner = inBand(c0.x, halfPane.x - frame.x, w.x) * inBand(c0.y, halfPane.y - frame.y, w.y);
+  float bars = max(inBand(c0.x, frame.x * 0.45, w.x), ground ? 0.0 : inBand(c0.y - halfPane.y * 0.25, frame.y * 0.45, w.y));
+  float pane = inner * (1.0 - bars);
   float rnd = cellNoise(vec3(cell, floor(side) + 7.0));
 
-  vec3 wallColor = wall * (0.92 + 0.08 * cellNoise(floor(vec3(u * 2.0, y * 4.0, side))));
-  wallColor *= 1.0 - 0.18 * inBand(q.y - 0.5, 0.04, w.y) * (1.0 - blur);
-  wallColor *= mix(0.72, 1.0, smoothstep(0.0, 2.5, y));
-  if (ground) wallColor = trim * 0.8;
-  vec3 paneColor = glass * (0.7 + 0.6 * rnd);
-  s.albedo = mix(wallColor, mix(paneColor, trim, mullion), pane);
-  s.roughness = mix(0.88, 0.08, pane * (1.0 - mullion));
-  s.metallic = mix(0.0, 0.55, pane * (1.0 - mullion));
+  // Stucco: scanned grain, sun-bleached at the top, streaks under the sills, grime near the pavement.
+  vec2 st = vec2(u, p.y) / 2.4;
+  vec3 det = texture(plasterDetail, st).rgb;
+  float grain = texture(plasterColor, st).r * 1.38, large = texture(plasterColor, st * 0.17).r * 1.38;
+  vec3 paint = mix(wall, trim, bands * step(0.5, fract(cell.y * 0.5)) * 0.75);
+  float streak = smoothstep(0.35, 0.95, valueNoise(vec2(u * 3.1, p.y * 0.16))) * smoothstep(-0.05, -0.5, c0.y);
+  vec3 wallColor = paint * grain * mix(0.8, 1.08, large) * (1.0 - 0.28 * streak);
+  wallColor *= mix(vec3(0.55, 0.52, 0.48), vec3(1.0), smoothstep(0.0, 1.6, y + 0.5 * valueNoise(vec2(u * 0.8, 3.0))));
+  // The sill and the shade the window head throws give the opening its depth.
+  float sill = inBand(c0.x, halfPane.x + 0.03, w.x) * inBand(c0.y + halfPane.y + 0.02, 0.018, w.y) * (1.0 - blur);
+  wallColor = mix(wallColor, trim * 1.15, sill * (ground ? 0.0 : 1.0));
+  if (ground) wallColor = mix(trim * grain, vec3(0.05), inBand(q.y + 0.47, 0.03, w.y));
+  vec3 frameColor = ground ? vec3(0.30, 0.29, 0.28) : mix(vec3(0.62, 0.60, 0.56), trim, 0.25);
 
-  float lit = step(ground ? 0.25 : 0.62, rnd);
-  vec3 warm = mix(vec3(1.0, 0.62, 0.25), vec3(0.65, 0.82, 1.0), step(0.86, fract(rnd * 17.0)));
-  if (ground) warm = mix(vec3(1.0, 0.25, 0.65), vec3(0.2, 0.85, 1.0), fract(rnd * 9.0));
-  float glow = mix(lit, 0.38, blur) * pane * (1.0 - mullion * 0.8);
-  s.emissive = warm * glow * night * (ground ? 1.1 : 0.75) * (0.5 + 0.7 * fract(rnd * 31.0));
+  vec3 ray = -s.viewDirection;
+  vec3 into = vec3(dot(ray, tangent), ray.y, -dot(ray, n));
+  vec3 inside = blur > 0.98 ? vec3(0.35) : mix(room(q * cellSize, into, cellSize * 0.5, ground ? 7.0 : 4.5, rnd), vec3(0.35), blur);
+  // Curtains and blinds behind some of the panes.
+  float drawn = step(0.62, fract(rnd * 13.0)) * (ground ? 0.0 : 1.0);
+  float cover = drawn * step(1.0 - 1.5 * fract(rnd * 5.0), abs(c0.x) / halfPane.x + 0.35);
+  float folds = 0.75 + 0.25 * sin(u * 34.0);
+  vec3 cloth = mix(vec3(0.72, 0.66, 0.55), wall, 0.35) * mix(folds, 0.85, blur);
+  inside = mix(inside, cloth, cover);
+
+  float shade = 1.0 - 0.75 * smoothstep(halfPane.y - 0.10, halfPane.y, c0.y) * opening * (1.0 - blur);
+  vec3 dayPane = glass * 0.16 + inside * 0.10;
+  s.albedo = mix(wallColor, mix(frameColor, dayPane, mix(pane, 0.85, blur)), opening) * mix(1.0, shade, opening);
+  float isGlass = opening * mix(pane, 0.85, blur);
+  s.roughness = mix(clamp(det.z, 0.6, 1.0), 0.04, isGlass);
+  s.metallic = 0.0;
+  // No two panes hang quite straight, which breaks up what they reflect.
+  vec2 tilt = (vec2(rnd, fract(rnd * 23.0)) - 0.5) * 0.035 + 0.004 * vec2(sin(u * 2.1 + rnd * 9.0), cos(p.y * 1.7));
+  vec2 bump = mix((det.xy * 2.0 - 1.0) * 0.55, tilt, isGlass) * (1.0 - blur * 0.8);
+  bump.y += (inBand(c0.y - halfPane.y, 0.012, w.y) - inBand(c0.y + halfPane.y, 0.012, w.y)) * 0.6 * opening * (1.0 - blur);
+  s.normal = normalize(n + tangent * bump.x + vec3(0.0, bump.y, 0.0));
+  // Glass mirrors more of the sky than plain paint would; metallic with a bright tint does that.
+  s.metallic = isGlass * 0.35;
+
+  float lit = step(ground ? 0.2 : 0.58, fract(rnd * 3.7));
+  vec3 bulb = mix(vec3(1.0, 0.60, 0.26), vec3(0.72, 0.86, 1.0), step(0.84, fract(rnd * 17.0)));
+  if (ground) bulb = mix(vec3(1.0, 0.42, 0.62), vec3(0.45, 0.85, 1.0), fract(rnd * 9.0));
+  s.emissive = inside * bulb * mix(lit, 0.42, blur) * isGlass * night * (ground ? 2.4 : 1.5) * (0.4 + 0.8 * fract(rnd * 31.0));
+  s.emissive += s.albedo * lampLight(p, n) * night * (1.0 - isGlass);
 }

@@ -39,7 +39,16 @@
           "restitution": 0.1,
           "linearDamping": 0.02,
           "angularDamping": 0.4
-        }
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Police"
+            }
+          }
+        ]
       }
     }
   ]

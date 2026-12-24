@@ -1,0 +1,209 @@
+import { Color3, MeshBuilder, PBRMaterial, Quaternion, Vector3 } from '@babylonjs/core'
+import type { Mesh, TransformNode } from '@babylonjs/core'
+import { Behaviour, type Entity } from '@studio/runtime'
+import { CURB, PLACES } from './lib/layout'
+import { Sound } from './lib/sound'
+import { G } from './lib/state'
+import { flatDistance, rand } from './lib/util'
+import { WEAPONS, type WeaponId } from './lib/weapons'
+
+type Goods = 'cash' | 'health' | 'armor' | WeaponId
+interface Pickup { goods: Goods; amount: number; mesh: Mesh; /** Seconds until it returns; Infinity = once only. */ again: number; wait: number; life: number }
+interface Prop { entity: Entity; node: TransformNode; home: Vector3; turn: Quaternion; state: 'up' | 'flying' | 'gone'; velocity: Vector3; axis: Vector3; angle: number; spin: number; time: number }
+
+const COLORS: Record<string, string> = { cash: '#3ddc6a', health: '#ff4058', armor: '#3f9cff' }
+const CELL = 12
+
+/** Things without a brain: street furniture that can be knocked over, traffic lights, pickups and shops. */
+export default class Game extends Behaviour {
+  private readonly pickups: Pickup[] = []
+  private readonly grid = new Map<string, Prop[]>()
+  private readonly loose = new Set<Prop>()
+  private readonly signals: { red: TransformNode; green: TransformNode; ns: boolean }[] = []
+  private readonly materials = new Map<string, PBRMaterial>()
+  private phase = -1
+
+  onStart() {
+    G.game = this
+    Sound.open()
+    const start = () => { Sound.unlock(); if (!G.started) { G.started = true; this.input.lockPointer() } }
+    const canvas = this.scene.getEngine().getRenderingCanvas()
+    canvas?.addEventListener('pointerdown', start)
+    window.addEventListener('keydown', start)
+    const lock = () => { if (G.started) G.hud?.setPaused(!document.pointerLockElement) }
+    document.addEventListener('pointerlockchange', lock)
+    this.onCleanup(() => {
+      canvas?.removeEventListener('pointerdown', start)
+      window.removeEventListener('keydown', start)
+      document.removeEventListener('pointerlockchange', lock)
+      Sound.close()
+      G.started = false
+      if (G.game === this) G.game = null
+    })
+
+    for (const e of this.findByTag('breakable')) {
+      const { node } = e, turn = Quaternion.FromEulerVector(node.rotation)
+      node.rotationQuaternion = turn.clone()
+      const prop: Prop = { entity: e, node, home: node.position.clone(), turn, state: 'up', velocity: new Vector3(), axis: new Vector3(1, 0, 0), angle: 0, spin: 0, time: 0 }
+      const key = this.key(node.position.x, node.position.z)
+      const cell = this.grid.get(key)
+      if (cell) cell.push(prop); else this.grid.set(key, [prop])
+      if (e.tags.some(t => t.startsWith('signal'))) {
+        const nodes = node.getChildTransformNodes(false), red = nodes.find(n => n.name === 'Red'), green = nodes.find(n => n.name === 'Green')
+        if (red && green) this.signals.push({ red, green, ns: e.hasTag('signal-ns') })
+      }
+    }
+
+    const at = (goods: Goods, x: number, z: number, amount = 0) => this.drop(goods, new Vector3(x, CURB, z), amount, 90)
+    const near = (p: { x: number; z: number }, dx: number) => [p.x + dx, p.z] as const
+    at('health', ...near(PLACES.hospital, 4)); at('armor', ...near(PLACES.police, 5)); at('pistol', ...near(PLACES.start, -5))
+    at('smg', PLACES.docks.x - 34, PLACES.docks.z); at('shotgun', PLACES.start.x + 34, PLACES.start.z + 96); at('rifle', PLACES.docks.x, PLACES.docks.z - 90)
+    at('launcher', 0, PLACES.start.z + 226); at('health', -270, 270); at('armor', 90, 270); at('health', 34, -270); at('armor', -180, -124)
+  }
+
+  // --- Pickups and shops ------------------------------------------------------------------------------------------------
+  private material(color: string): PBRMaterial {
+    let m = this.materials.get(color)
+    if (!m) {
+      m = new PBRMaterial(`pickup ${color}`, this.scene)
+      m.albedoColor = Color3.FromHexString(color).toLinearSpace()
+      m.emissiveColor = m.albedoColor.scale(0.7)
+      m.metallic = 0.2
+      m.roughness = 0.35
+      this.materials.set(color, m)
+    }
+    return m
+  }
+  drop(goods: Goods, at: Vector3, amount: number, again = Infinity) {
+    const { scene } = this, material = this.material(COLORS[goods] ?? '#ffb020')
+    const mesh = goods === 'cash' ? MeshBuilder.CreateBox('cash', { width: 0.34, height: 0.1, depth: 0.18 }, scene)
+      : goods === 'health' ? MeshBuilder.CreateBox('health', { width: 0.5, height: 0.17, depth: 0.17 }, scene)
+      : goods === 'armor' ? MeshBuilder.CreateCylinder('armor', { height: 0.5, diameterTop: 0.5, diameterBottom: 0.24, tessellation: 5 }, scene)
+      : MeshBuilder.CreateBox('weapon', { width: 0.62, height: 0.26, depth: 0.3 }, scene)
+    if (goods === 'health') { const bar = MeshBuilder.CreateBox('health', { width: 0.17, height: 0.5, depth: 0.17 }, scene); bar.parent = mesh; bar.material = material }
+    mesh.material = material
+    mesh.position.set(at.x, at.y + (goods === 'cash' ? 0.35 : 0.8), at.z)
+    this.pickups.push({ goods, amount, mesh, again, wait: 0, life: again === Infinity ? 40 : Infinity })
+  }
+  private take(p: Pickup): boolean {
+    const player = G.player!, { goods } = p
+    if (goods === 'cash') { player.pay(p.amount); G.hud?.toast(`+$${p.amount}`) }
+    else if (goods === 'health') { if (player.health >= 100) return false; player.health = 100; G.hud?.toast('Health restored') }
+    else if (goods === 'armor') { if (player.armor >= 100) return false; player.armor = 100; G.hud?.toast('Body armour') }
+    else { player.give(goods); G.hud?.toast(`${WEAPONS[goods].name} +${WEAPONS[goods].pack}`) }
+    Sound.pickup()
+    return true
+  }
+  /** E or F at a shop. False when there is nothing to do here. */
+  interact(_talk: boolean): boolean {
+    const player = G.player
+    if (!player || player.car) return false
+    if (flatDistance(player.position, PLACES.guns) < 4) { G.hud?.openShop(); return true }
+    return false
+  }
+  private garageWait = 0
+  private updateGarage(dt: number) {
+    const player = G.player, car = player?.car
+    this.garageWait -= dt
+    if (!player || !car || this.garageWait > 0 || flatDistance(player.position, PLACES.garage) > 7 || Math.abs(car.speed) > 3) return
+    this.garageWait = 12
+    if (player.money < 200) { G.hud?.toast('A respray costs $200.'); return }
+    player.pay(-200)
+    car.repair()
+    G.wanted?.clear()
+    Sound.reload()
+    G.hud?.toast('Repaired and resprayed. The police lost your trail.')
+  }
+
+  // --- Street furniture -------------------------------------------------------------------------------------------------
+  private key(x: number, z: number): string { return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}` }
+  private *around(x: number, z: number, reach: number): Iterable<Prop> {
+    for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++) for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++) {
+      const cell = this.grid.get(`${i},${j}`)
+      if (cell) for (const p of cell) if (p.state === 'up') yield p
+    }
+  }
+  /** Keeps people from walking through posts and trees. */
+  pushOut(p: Vector3, radius: number) {
+    for (const t of this.around(p.x, p.z, 1)) {
+      const dx = p.x - t.home.x, dz = p.z - t.home.z, d = Math.hypot(dx, dz), reach = radius + 0.16
+      if (d < reach && d > 0.001) { p.x += dx / d * (reach - d); p.z += dz / d * (reach - d) }
+    }
+  }
+  private knock(t: Prop, vx: number, vz: number) {
+    const v = Math.hypot(vx, vz) || 1
+    t.entity.static = false
+    t.state = 'flying'
+    t.time = 0
+    t.angle = 0
+    t.velocity.set(vx * 0.55, Math.min(7, 1.5 + v * 0.2), vz * 0.55)
+    t.axis.set(vz / v, 0, -vx / v)
+    t.spin = rand(1.5, 3) + v * 0.06
+    this.loose.add(t)
+    if (G.camera) Sound.crash(0.5 * Sound.falloff(Vector3.Distance(G.camera.node.position, t.home), 90))
+    G.effects?.puff('spark', t.home.add(new Vector3(0, 0.6, 0)), 6)
+  }
+  knockAround(at: Vector3, radius: number) {
+    for (const t of [...this.around(at.x, at.z, radius)]) if (Math.hypot(t.home.x - at.x, t.home.z - at.z) < radius) this.knock(t, (t.home.x - at.x) * 2.5, (t.home.z - at.z) * 2.5)
+  }
+
+  onUpdate(dt: number) {
+    const player = G.player
+    if (!player || dt <= 0) return
+    const t = this.time.elapsed
+    for (let i = this.pickups.length - 1; i >= 0; i--) {
+      const p = this.pickups[i]!
+      if (p.wait > 0) { if ((p.wait -= dt) <= 0) p.mesh.setEnabled(true); continue }
+      p.mesh.rotation.y = t * 2 + i
+      p.life -= dt
+      const close = player.state === 'alive' && flatDistance(player.position, p.mesh.position) < 1.3 && Math.abs(player.position.y - p.mesh.position.y) < 2
+      if ((close && this.take(p)) || p.life <= 0) {
+        if (p.again === Infinity) { p.mesh.dispose(); this.pickups.splice(i, 1) } else { p.wait = p.again; p.mesh.setEnabled(false) }
+      }
+    }
+    this.updateGarage(dt)
+
+    for (const car of G.cars) {
+      if (Math.abs(car.speed) < 2.5) continue
+      const p = car.node.position, yaw = car.yaw, s = Math.sin(yaw), c = Math.cos(yaw), [w, , l] = car.spec.size
+      if (p.y > 4) continue
+      for (const prop of this.around(p.x, p.z, 4)) {
+        const dx = prop.home.x - p.x, dz = prop.home.z - p.z
+        if (Math.abs(dx * c - dz * s) < w / 2 + 0.15 && Math.abs(dx * s + dz * c) < l / 2 + 0.25) {
+          this.knock(prop, s * car.speed, c * car.speed)
+          const v = car.body?.getLinearVelocity()
+          if (v) car.body!.setLinearVelocity(v.scaleInPlace(0.94))
+          if (car === player.car) G.camera?.shake(0.25)
+        }
+      }
+    }
+    for (const prop of this.loose) {
+      prop.time += dt
+      if (prop.state === 'flying') {
+        const { node } = prop
+        prop.velocity.y -= 9.81 * dt
+        node.position.addInPlace(prop.velocity.scale(dt))
+        prop.angle = Math.min(Math.PI / 2, prop.angle + prop.spin * dt)
+        if (node.position.y < prop.home.y + 0.05) { node.position.y = prop.home.y + 0.05; prop.velocity.x *= 0.9; prop.velocity.z *= 0.9; prop.velocity.y = Math.abs(prop.velocity.y) * 0.25 }
+        node.rotationQuaternion = Quaternion.RotationAxis(prop.axis, prop.angle).multiply(prop.turn)
+        if (prop.time > 9) { prop.state = 'gone'; node.setEnabled(false) }
+      } else if (prop.time > 60 && flatDistance(player.position, prop.home) > 130) {
+        prop.state = 'up'
+        prop.entity.static = true
+        prop.node.position.copyFrom(prop.home)
+        prop.node.rotationQuaternion = prop.turn.clone()
+        prop.node.setEnabled(true)
+        this.loose.delete(prop)
+      }
+    }
+
+    const phase = this.signalPhase()
+    if (phase !== this.phase) {
+      this.phase = phase
+      for (const s of this.signals) { const go = phase === (s.ns ? 0 : 2); s.green.setEnabled(go); s.red.setEnabled(!go) }
+    }
+  }
+  /** 0 = north-south may go, 2 = east-west may go, 1 and 3 = everyone waits. */
+  private signalPhase(): number { const t = this.time.elapsed % 24; return t < 9 ? 0 : t < 12 ? 1 : t < 21 ? 2 : 3 }
+  mayGo(northSouth: boolean): boolean { return this.signalPhase() === (northSouth ? 0 : 2) }
+}

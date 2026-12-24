@@ -39,7 +39,13 @@
           "restitution": 0,
           "linearDamping": 0,
           "angularDamping": 0.6
-        }
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Npc.ts",
+            "enabled": true
+          }
+        ]
       }
     }
   ]

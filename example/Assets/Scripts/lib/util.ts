@@ -1,0 +1,68 @@
+import { Color3, PBRMaterial, PhysicsRaycastResult, PhysicsShapeCapsule, Quaternion, Vector3 } from '@babylonjs/core'
+import type { AbstractMesh, PhysicsBody, Scene } from '@babylonjs/core'
+import { HALF, LAND } from './layout'
+
+export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
+export const rand = (a: number, b: number): number => a + Math.random() * (b - a)
+export const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() * list.length)]!
+/** Moves towards a value at the same speed at any frame rate. */
+export const damp = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt))
+export const angleDelta = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
+export const flatDistance = (a: Vector3, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
+export const inCity = (p: Vector3): boolean => Math.abs(p.x) < HALF + 8 && Math.abs(p.z) < HALF + 8
+export const onLand = (p: Vector3): boolean => Math.abs(p.x) < LAND && Math.abs(p.z) < LAND
+
+/** Turns a direction by a rotation without allocating. */
+export function turn(q: Quaternion, x: number, y: number, z: number, out: Vector3): Vector3 {
+  const ix = q.w * x + q.y * z - q.z * y, iy = q.w * y + q.z * x - q.x * z, iz = q.w * z + q.x * y - q.y * x, iw = -q.x * x - q.y * y - q.z * z
+  return out.set(ix * q.w - iw * q.x - iy * q.z + iz * q.y, iy * q.w - iw * q.y - iz * q.x + ix * q.z, iz * q.w - iw * q.z - ix * q.y + iy * q.x)
+}
+
+export interface Hit { point: Vector3; normal: Vector3; distance: number; /** Entity that was hit. */ id: string | undefined }
+interface Caster { raycastToRef(from: Vector3, to: Vector3, result: PhysicsRaycastResult, query?: { ignoreBody?: PhysicsBody }): void }
+const result = new PhysicsRaycastResult()
+/** First physics body between two points. The returned object is reused by the next call. */
+const shared: Hit = { point: new Vector3(), normal: new Vector3(), distance: 0, id: undefined }
+export function cast(scene: Scene, from: Vector3, to: Vector3, ignore?: PhysicsBody | null): Hit | null {
+  const engine = scene.getPhysicsEngine() as unknown as Caster | null
+  if (!engine) return null
+  result.reset()
+  engine.raycastToRef(from, to, result, ignore ? { ignoreBody: ignore } : {})
+  if (!result.hasHit) return null
+  shared.point.copyFrom(result.hitPointWorld)
+  shared.normal.copyFrom(result.hitNormalWorld)
+  shared.distance = Vector3.Distance(from, shared.point)
+  shared.id = (result.body?.transformNode.metadata as { entityId?: string } | null)?.entityId
+  return shared
+}
+
+/** People are upright capsules with their origin at the feet. `rigid` = cannot tip over. */
+export function personBody(body: PhysicsBody, scene: Scene, rigid: boolean): void {
+  const old = body.shape
+  const shape = new PhysicsShapeCapsule(new Vector3(0, 0.33, 0), new Vector3(0, 1.45, 0), 0.32, scene)
+  shape.material = { friction: rigid ? 0 : 0.8, restitution: 0 }
+  body.shape = shape
+  if (old && owned.has(old)) old.dispose()
+  owned.add(shape)
+  body.setMassProperties({ mass: 80, centerOfMass: new Vector3(0, 0.9, 0), inertia: rigid ? Vector3.Zero() : new Vector3(18, 4, 18), inertiaOrientation: Quaternion.Identity() })
+}
+const owned = new WeakSet<object>()
+
+const tints = new WeakMap<Scene, Map<string, PBRMaterial>>()
+/** Recolours one mesh of a model. Equal colours share a material, so the meshes are still drawn together. */
+export function tint(mesh: AbstractMesh, hex: string): void {
+  const scene = mesh.getScene(), current = mesh.material
+  if (!(current instanceof PBRMaterial)) return
+  const base = (current.metadata as { tintOf?: PBRMaterial } | null)?.tintOf ?? current
+  let cache = tints.get(scene)
+  if (!cache) tints.set(scene, cache = new Map())
+  const key = `${base.uniqueId}${hex}`
+  let material = cache.get(key)
+  if (!material) {
+    material = base.clone(`${base.name} ${hex}`)!
+    material.albedoColor = Color3.FromHexString(hex).toLinearSpace()
+    material.metadata = { tintOf: base }
+    cache.set(key, material)
+  }
+  mesh.material = material
+}
