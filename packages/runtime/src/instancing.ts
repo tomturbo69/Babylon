@@ -16,6 +16,8 @@ export interface MeshLook { material: InlineMaterial | StudioMaterial | null; ca
 
 /** Metres. Static meshes share a batch only within such a square, so that most of a large scene can be culled. */
 const CELL = 160
+/** More meshes than this are looked at in turns while they rest. */
+const MANY = 1000, TURNS = 4
 const DEFAULT_LAYERS = 0x0fffffff
 /** Relative; below it the axes count as perpendicular. */
 const SHEAR = 1e-4
@@ -200,6 +202,8 @@ export class Batcher {
   private readonly users = new Map<InlineMaterial, Set<Item>>()
   private readonly candidates: { data: AbstractMesh[]; length: number } = { data: [], length: 0 }
   private candidatesDirty = true
+  /** Meshes without anything to draw, such as the root of every model file. Babylon need not see them until that changes. */
+  private hollow: AbstractMesh[] = []
   private readonly byMesh = new Map<AbstractMesh, Batch>()
   private readonly stale = new Set<Group>()
   private flushing: Promise<void> | null = null
@@ -207,6 +211,7 @@ export class Batcher {
   private inspecting = false
   private readonly subMeshMaterial: SubMesh['getMaterial']
   private disposed = false
+  private turn = 0
 
   constructor(private readonly scene: Scene, private readonly mode: 'edit' | 'play', private readonly materials: MaterialLibrary, private readonly shadows: ShadowController) {
     const changed = () => { this.candidatesDirty = true }
@@ -313,9 +318,13 @@ export class Batcher {
       if (batch.waiting !== waiting) this.candidatesDirty = true
     }
     const lit = this.selectivelyLit()
+    // In a large scene the resting meshes take turns, so a change made to one behind the engine's back shows a few frames later.
+    const turns = this.items.size > MANY ? TURNS : 1, turn = (this.turn = (this.turn + 1) % turns)
+    let n = 0
     for (const item of this.items.values()) {
       const { mesh } = item
       if (item.resting) {
+        if (n++ % turns !== turn) continue
         const { batch } = item
         if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && getMaterial(mesh) === item.material && !lit?.has(mesh)) continue
         item.resting = false
@@ -566,9 +575,15 @@ export class Batcher {
   }
 
   private listCandidates(): { data: AbstractMesh[]; length: number } {
+    if (!this.candidatesDirty) for (const m of this.hollow) if (m.subMeshes?.length) { this.candidatesDirty = true; break }
     if (this.candidatesDirty) {
       this.candidatesDirty = false
-      const data = this.scene.meshes.filter(m => !this.batched.has(m) && !this.byMesh.get(m)?.waiting)
+      const data: AbstractMesh[] = [], hollow: AbstractMesh[] = this.hollow = []
+      for (const m of this.scene.meshes) {
+        if (this.batched.has(m) || this.byMesh.get(m)?.waiting) continue
+        // Clones and lines have sub-meshes of their own; an instance or a mesh with triggers has to be evaluated in any case.
+        if (m.subMeshes?.length || m.isAnInstance || m.actionManager) data.push(m); else hollow.push(m)
+      }
       this.candidates.data = data
       this.candidates.length = data.length
     }

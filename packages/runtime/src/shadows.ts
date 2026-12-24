@@ -11,6 +11,8 @@ import type { LogFn } from './log'
 type ShadowCastingLight = DirectionalLight | PointLight | SpotLight
 /** Each map takes one or two of the 16 texture units a WebGL2 fragment shader has. */
 const MAX_SHADOW_LIGHTS = 4
+/** Radius of the smallest shadow worth drawing, where 1 is half the width of a cascade. */
+const SPECK = 0.0025
 
 /**
  * Babylon draws every caster into every cascade. The cascades look along the light, so a caster matters only if it lies within the
@@ -27,6 +29,8 @@ function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
     for (let i = 0; i < length; i++) {
       const mesh = list[i]!, { centerWorld: c, radiusWorld: r } = mesh.getBoundingInfo().boundingSphere
       const x = c.x * m[0]! + c.y * m[4]! + c.z * m[8]! + m[12]!, y = c.x * m[1]! + c.y * m[5]! + c.z * m[9]! + m[13]!
+      // Smaller than two or three texels: its shadow would only shimmer.
+      if (r * Math.max(w, h) < SPECK) continue
       if (Math.abs(x) <= 1 + r * w && Math.abs(y) <= 1 + r * h) visible.push(mesh)
     }
     return visible

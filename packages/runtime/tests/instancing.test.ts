@@ -4,6 +4,7 @@ import { Ray } from '@babylonjs/core/Culling/ray'
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine'
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { CreateBoxVertexData } from '@babylonjs/core/Meshes/Builders/boxBuilder'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { PrecisionDate } from '@babylonjs/core/Misc/precisionDate'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -191,6 +192,23 @@ describe('instancing', () => {
     node('a').setEnabled(true)
     world.tick()
     expect(drawn()).toEqual([1, 2, 3])
+  })
+  it('leaves meshes without geometry out until they get some', async () => {
+    await create('edit', doc(box('a')))
+    const late = new Mesh('late', world.scene), seen = () => { const c = world.scene.getActiveMeshCandidates(); return c.data.slice(0, c.length).includes(late) }
+    world.tick()
+    expect(seen()).toBe(false)
+    CreateBoxVertexData({ size: 1 }).applyToMesh(late)
+    world.tick()
+    expect(seen()).toBe(true)
+  })
+  it('notices within a few frames that a resting mesh of a large scene was hidden', async () => {
+    const at = (x: number) => ({ position: { x, y: 0, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } })
+    await create('play', doc(...Array.from({ length: 1100 }, (_, i) => box(`s${i}`, mat(), { static: true, transform: at(i % 100) }))))
+    expect(drawn()).toEqual([1100])
+    node('s7').setEnabled(false)
+    for (let i = 0; i < 5; i++) world.tick()
+    expect(drawn()).toEqual([1099])
   })
   it('ignores the static flag while editing', async () => {
     await create('edit', doc(box('a', mat(), { static: true }), box('b')))
