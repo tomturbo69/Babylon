@@ -38,6 +38,8 @@ export default class Vehicle extends Behaviour implements Target {
   /** Belongs to this place and comes back to it. Set for the vehicles that stand in the scene. */
   parked = false
   readonly bleeds = false
+  /** Still figure at the wheel, shown while someone other than the hero drives. */
+  figure: AbstractMesh | null = null
 
   private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number }[] = []
   private lights: TransformNode[] = []
@@ -239,6 +241,10 @@ export default class Vehicle extends Behaviour implements Target {
       w.node.position.y = damp(w.node.position.y, w.rest.y - clamp(w.drop, -0.12, DROOP), 25, dt)
     }
     const p = this.node.position, fx = G.effects
+    if (this.figure) {
+      const on = !this.wrecked && (this.driver === 'traffic' || this.driver === 'cop')
+      if (on !== this.figure.isEnabled(false)) this.figure.setEnabled(on)
+    }
     if (this.siren) {
       const on = this.time.elapsed * 5 % 2 < 1
       this.lights[0]?.setEnabled(on); this.lights[1]?.setEnabled(!on)

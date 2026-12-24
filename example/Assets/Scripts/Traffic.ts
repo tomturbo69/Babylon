@@ -1,4 +1,4 @@
-import { Vector3 } from '@babylonjs/core'
+import { Vector3, type Mesh } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { BLOCKS, CURB, LANES, PITCH, blockCenter, roadLine } from './lib/layout'
 import { G } from './lib/state'
@@ -53,6 +53,30 @@ export default class Traffic extends Behaviour {
       if (n < this.people) { await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); const p = this.crowd.at(-1); if (p) this.placePerson(p, 8) }
       const part = RESERVE[n]
       if (part) await person(this.pool, part, anyone(part))
+    }
+  }
+  /** People who only ever sit in cars. */
+  private readonly figures: { mesh: Mesh; cop: boolean }[] = []
+  private figureWait = 3
+  private seatDrivers() {
+    if (!this.figures.length) {
+      if (--this.figureWait > 0) return
+      const seen = new Set<string>()
+      for (const n of [...this.crowd, ...this.pool]) {
+        if (seen.has(n.look) || (n.part !== 'citizen' && n.part !== 'cop') || seen.size > 6) continue
+        seen.add(n.look)
+        const mesh = n.statue()
+        if (mesh) this.figures.push({ mesh, cop: n.part === 'cop' })
+      }
+    }
+    for (const c of G.cars) {
+      if (c.figure || (c.driver !== 'traffic' && c.driver !== 'cop') || c.spec.mode === 'tank') continue
+      const f = pick(this.figures.filter(x => x.cop === (c.driver === 'cop')))
+      if (!f) continue
+      const seat = c.figure = f.mesh.createInstance('driver')
+      seat.isPickable = false
+      seat.parent = c.node
+      seat.position.set(...c.spec.seat)
     }
   }
   onDestroy() { if (G.traffic === this) G.traffic = null }
@@ -150,6 +174,7 @@ export default class Traffic extends Behaviour {
     }
     if ((this.check -= dt) > 0) return
     this.check = 0.4
+    this.seatDrivers()
     for (const [list, place] of [[this.fleet, this.placeCar], [this.standing, this.park]] as const) for (const c of list) {
       if (c.keep || c === player.car) continue
       const d = flatDistance(c.node.position, player.position), used = list === this.standing || c.driver === 'traffic'

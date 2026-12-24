@@ -74,7 +74,9 @@ export default class Missions extends Behaviour {
     const player = G.player
     if (!player || !G.started || dt <= 0) return
     if (!this.loaded) this.load()
-    this.glow.alpha = 0.34 + 0.1 * Math.sin(this.time.elapsed * 4)
+    // The colour pulses, not the alpha, because Babylon walks through the whole scene when a material's alpha changes.
+    const pulse = 1 + 0.25 * Math.sin(this.time.elapsed * 4)
+    this.glow.emissiveColor.set(1.6 * pulse, 0.42 * pulse, 0.75 * pulse)
     this.clean()
     if (this.job) { this.job.update(dt); this.blips = this.job?.blips ?? []; return }
     this.rest -= dt

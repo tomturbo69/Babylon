@@ -1,4 +1,4 @@
-import { Color3, MeshBuilder, PBRMaterial, Vector3 } from '@babylonjs/core'
+import { Color3, DynamicTexture, MeshBuilder, PBRMaterial, Vector3 } from '@babylonjs/core'
 import type { Mesh, Scene } from '@babylonjs/core'
 import type { Blip } from '../Hud'
 import type Npc from '../Npc'
@@ -188,9 +188,17 @@ export class Job {
 export function beaconMaterial(scene: Scene): PBRMaterial {
   const m = new PBRMaterial('beacon', scene)
   m.albedoColor = Color3.Black()
-  m.emissiveColor = new Color3(1, 0.62, 0.12)
-  m.unlit = false
-  m.alpha = 0.42
+  m.emissiveColor = new Color3(1.6, 0.42, 0.75)
+  // Bright at the ground, gone at the top.
+  const fade = new DynamicTexture('beacon fade', { width: 4, height: 128 }, scene, true), g = fade.getContext() as CanvasRenderingContext2D, ramp = g.createLinearGradient(0, 0, 0, 128)
+  ramp.addColorStop(0, 'rgba(255,255,255,0)'); ramp.addColorStop(0.55, 'rgba(255,255,255,.16)'); ramp.addColorStop(0.95, 'rgba(255,255,255,.75)'); ramp.addColorStop(1, 'rgba(255,255,255,1)')
+  g.fillStyle = ramp
+  g.fillRect(0, 0, 4, 128)
+  fade.hasAlpha = true
+  fade.wrapV = 0
+  fade.update()
+  m.opacityTexture = fade
+  m.alpha = 0.7
   m.metallic = 0
   m.roughness = 1
   m.backFaceCulling = false
@@ -198,7 +206,7 @@ export function beaconMaterial(scene: Scene): PBRMaterial {
   return m
 }
 export function beacon(scene: Scene, material: PBRMaterial): Mesh {
-  const m = MeshBuilder.CreateCylinder('beacon', { height: 3.2, diameter: 2, tessellation: 28, cap: 0 }, scene)
+  const m = MeshBuilder.CreateCylinder('beacon', { height: 3.2, diameter: 2, tessellation: 40, cap: 0 }, scene)
   m.material = material
   m.isPickable = false
   return m

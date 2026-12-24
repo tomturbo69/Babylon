@@ -41,7 +41,7 @@ export const SPECS = {
   PoliceHeli: { title: 'Police helicopter', mode: 'heli', power: 8, top: 50, grip: 1.2, health: 900, size: [2.3, 2.6, 6.5], colors: ['#16243f'], seat: [-0.3, 1.1, 0.72], balance: 1, view: 12, armed: true },
   Skyhopper: { title: 'Skyhopper', mode: 'plane', power: 7.5, top: 62, grip: 0.9, health: 700, size: [1.3, 2.2, 7], colors: ['#f0eee6', '#e9d9b0', '#a9c9d2'], seat: [-0.26, 1.36, 0.33], feet: [[-0.3, 1.95], [0.3, 1.95], [-1.2, -0.18], [1.2, -0.18]], balance: 1, view: 13, armed: true },
   Caribe: { title: 'Caribe twin', mode: 'plane', power: 8.5, top: 82, grip: 0.9, health: 1300, size: [1.8, 2.6, 11], colors: ['#f2f0ea'], seat: [-0.32, 1.63, 3.03], feet: [[-0.4, 4], [0.4, 4], [-2.45, 0.1], [2.45, 0.1]], balance: 1.2, view: 21 },
-  Speedboat: { title: 'Scarlet', mode: 'boat', power: 9, top: 40, grip: 1, health: 700, size: [2.4, 1.1, 9.4], colors: ['#f0eee6', '#7fb8b4', '#d98a86'], seat: [0.42, 1.22, -1.62], balance: 0.3, view: 11 },
+  Speedboat: { title: 'Scarlet', mode: 'boat', power: 9, top: 40, grip: 1, health: 700, size: [2.4, 1.1, 9.4], colors: ['#f0eee6', '#7fb8b4', '#d98a86'], seat: [0.42, 1.06, -1.5], balance: 0.3, view: 11 },
 } satisfies Record<string, Spec>
 export type Kind = keyof typeof SPECS
 export const specOf = (kind: string): Spec => (SPECS as Record<string, Spec>)[kind] ?? SPECS.Sedan

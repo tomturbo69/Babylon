@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from '@babylonjs/core'
+import { Matrix, Mesh, Quaternion, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
 import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import type { Entity } from '@studio/runtime'
 import { CLIPS, JOINTS, PARENTS, type Clip } from './clips'
@@ -130,6 +130,36 @@ export class HumanRig {
     this.shown = on
     for (const m of this.meshes) m.setEnabled(on)
     this.hold(this.weapon)
+  }
+  /** A copy of this person sitting at a wheel, as one still mesh with the hips at its origin. Drivers of passing cars need no more. */
+  statue(): Mesh | null {
+    const { node } = this.entity, skin = this.meshes.find((m): m is Mesh => m instanceof Mesh && !!m.skeleton)
+    if (!skin?.skeleton) return null
+    const { yaw } = this
+    this.yaw = 0
+    for (let k = 0; k < 30; k++) this.update(0.05, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: true })
+    this.yaw = yaw
+    node.computeWorldMatrix(true)
+    for (const n of node.getDescendants(false)) (n as TransformNode).computeWorldMatrix(true)
+    skin.skeleton.prepare(true)
+    const world = skin.getWorldMatrix().multiply(node.getWorldMatrix().clone().invert()).multiply(Matrix.Translation(0, -this.hips, 0))
+    const data = new VertexData(), positions = [...skin.getPositionData(true, true)!], normals = [...skin.getNormalsData(true, true)!]
+    const p = new Vector3()
+    for (let i = 0; i < positions.length; i += 3) {
+      Vector3.TransformCoordinatesFromFloatsToRef(positions[i]!, positions[i + 1]!, positions[i + 2]!, world, p); positions[i] = p.x; positions[i + 1] = p.y; positions[i + 2] = p.z
+      Vector3.TransformNormalFromFloatsToRef(normals[i]!, normals[i + 1]!, normals[i + 2]!, world, p); p.normalize(); normals[i] = p.x; normals[i + 1] = p.y; normals[i + 2] = p.z
+    }
+    data.positions = positions
+    data.normals = normals
+    data.uvs = [...skin.getVerticesData(VertexBuffer.UVKind)!]
+    data.indices = [...skin.getIndices()!]
+    const mesh = new Mesh('driver', skin.getScene())
+    data.applyToMesh(mesh)
+    mesh.material = skin.material
+    mesh.sideOrientation = world.determinant() < 0 ? 1 - skin.sideOrientation! : skin.sideOrientation!
+    mesh.isPickable = false
+    mesh.isVisible = false
+    return mesh
   }
   punch(): void { this.swing = 1 }
   recoil(): void { this.kick = 1 }

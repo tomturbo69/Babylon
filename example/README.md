@@ -1,0 +1,35 @@
+# Neon Bay
+
+An open-world action game set in Miami in the summer of 1980, made with BabylonUnity Studio. Open this folder as a project, open `Assets/Scenes/City.scene.json` and press Play.
+
+Rico comes home after eight years in prison. Twelve missions, from a stolen sports car to a helicopter duel, take the city back from Victor Salazar. Progress, money and weapons are saved after each mission. Everything in the city can also be driven, flown or blown up without any mission.
+
+## Controls
+
+| Key | On foot | In a vehicle |
+| --- | --- | --- |
+| W A S D | Walk | Drive, steer, throttle |
+| Mouse | Look and aim | Look; steers aircraft and the tank's turret |
+| Left button, right button | Fire, aim | Fire, rockets or cannon |
+| Space | Jump | Handbrake; helicopters climb |
+| Shift | Sprint | Helicopters descend |
+| F | Get in | Get out |
+| E | Gun shop | |
+| 1 to 0, minus, wheel | Choose a weapon | Choose a weapon |
+| R, G | Reload, set off plastic explosive | |
+| T, H | | Radio, horn |
+
+Gamepads work as well.
+
+## What is where
+
+- `Assets/Scripts`: one script per part of the game (`Player`, `Vehicle` with `Tank`, `Aircraft` and `Boat`, `Traffic`, `Wanted`, `Effects`, `Missions`, `Hud`, `DayNight`).
+- `Assets/Scripts/lib/story.ts`: the missions, each a short script that reads from top to bottom.
+- `Assets/Scripts/lib/vehicles.ts` and `weapons.ts`: the numbers behind every vehicle and weapon.
+- `Assets/Scripts/lib/layout.ts`: the street grid and the places on the map. The world generator and the game both read it.
+- `tools`: everything that made the assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
+  - `vehicles/*.py`, `nature/trees.py` run in Blender; `nature/leaves.py`, `signs.py` paint textures; `people/` converts the characters.
+
+For testing, the browser console has `neonBay`: `neonBay.missions.jump(8)` goes to the ninth mission, `neonBay.missions.restart()` forgets the saved story, `neonBay.day.hour = 21` makes it night.
+
+Sources and licences are in [CREDITS.md](CREDITS.md).

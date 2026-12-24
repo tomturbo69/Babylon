@@ -10,8 +10,8 @@ export type Puff = 'spark' | 'smoke' | 'fire' | 'blood' | 'dust' | 'spray'
 interface Style { colors: [Color4, Color4, Color4]; size: [number, number]; grow: number; life: [number, number]; speed: number; up: number; gravity: number; glow: boolean }
 const STYLES: Record<Puff, Style> = {
   spark: { colors: [new Color4(1, 0.85, 0.4, 1), new Color4(1, 0.5, 0.1, 1), new Color4(0.4, 0.1, 0, 0)], size: [0.05, 0.11], grow: 0.4, life: [0.15, 0.5], speed: 5, up: 1.5, gravity: -12, glow: true },
-  smoke: { colors: [new Color4(0.16, 0.15, 0.15, 0.55), new Color4(0.28, 0.27, 0.27, 0.4), new Color4(0.4, 0.4, 0.4, 0)], size: [0.5, 1], grow: 3.2, life: [1.2, 2.8], speed: 0.6, up: 1.9, gravity: 0.4, glow: false },
-  fire: { colors: [new Color4(1, 0.7, 0.25, 0.9), new Color4(1, 0.35, 0.05, 0.8), new Color4(0.25, 0.04, 0, 0)], size: [0.35, 0.9], grow: 1.6, life: [0.25, 0.75], speed: 1.4, up: 2.2, gravity: 1, glow: true },
+  smoke: { colors: [new Color4(0.07, 0.065, 0.06, 0.6), new Color4(0.17, 0.16, 0.155, 0.45), new Color4(0.4, 0.4, 0.4, 0)], size: [0.5, 1], grow: 3.2, life: [1.2, 2.8], speed: 0.6, up: 1.9, gravity: 0.4, glow: false },
+  fire: { colors: [new Color4(2.6, 1.25, 0.36, 0.75), new Color4(2.2, 0.62, 0.1, 0.65), new Color4(0.4, 0.05, 0, 0)], size: [0.7, 1.35], grow: 0.45, life: [0.35, 0.95], speed: 1, up: 2.3, gravity: 1.6, glow: true },
   blood: { colors: [new Color4(0.45, 0.01, 0.01, 0.95), new Color4(0.35, 0, 0, 0.9), new Color4(0.2, 0, 0, 0)], size: [0.05, 0.13], grow: 1.2, life: [0.25, 0.55], speed: 2, up: 1, gravity: -9, glow: false },
   dust: { colors: [new Color4(0.75, 0.73, 0.7, 0.3), new Color4(0.7, 0.68, 0.65, 0.22), new Color4(0.7, 0.7, 0.7, 0)], size: [0.25, 0.6], grow: 3, life: [0.4, 1.1], speed: 0.7, up: 0.6, gravity: 0.2, glow: false },
   spray: { colors: [new Color4(0.95, 0.97, 1, 0.5), new Color4(0.85, 0.92, 0.96, 0.35), new Color4(0.8, 0.9, 0.95, 0)], size: [0.3, 0.8], grow: 2.4, life: [0.4, 1], speed: 1.6, up: 2.2, gravity: -6, glow: false },
@@ -41,9 +41,23 @@ export default class Effects extends Behaviour {
     g.fillRect(0, 0, 64, 64)
     texture.hasAlpha = true
     texture.update()
+    // Ragged clouds for flames and smoke, so that they don't look like bubbles.
+    const cloud = new DynamicTexture('cloud', 128, scene, true), c = cloud.getContext() as CanvasRenderingContext2D
+    for (let k = 0; k < 70; k++) {
+      const a = rand(0, 6.28), d = Math.sqrt(Math.random()) * 40, r = rand(7, 22) * (1.25 - d / 50), x = 64 + Math.cos(a) * d, y = 64 + Math.sin(a) * d
+      const soft = c.createRadialGradient(x, y, 0, x, y, r), light = Math.round(rand(150, 255))
+      soft.addColorStop(0, `rgba(${light},${light},${light},.34)`); soft.addColorStop(1, `rgba(${light},${light},${light},0)`)
+      c.fillStyle = soft
+      c.fillRect(0, 0, 128, 128)
+    }
+    cloud.hasAlpha = true
+    cloud.update()
     for (const [name, s] of Object.entries(STYLES) as [Puff, Style][]) {
       const system = new ParticleSystem(name, 700, scene), entry = { system, queue: [] as Vector3[], boost: 1 }
-      system.particleTexture = texture
+      system.particleTexture = name === 'fire' || name === 'smoke' ? cloud : texture
+      system.maxInitialRotation = Math.PI * 2
+      system.minAngularSpeed = -1.4
+      system.maxAngularSpeed = 1.4
       system.blendMode = s.glow ? ParticleSystem.BLENDMODE_ADD : ParticleSystem.BLENDMODE_STANDARD
       ;[system.color1, system.color2, system.colorDead] = s.colors
       ;[system.minSize, system.maxSize] = s.size
@@ -190,7 +204,7 @@ export default class Effects extends Behaviour {
       const r = f.radius * Math.min(1, f.left / 2)
       if ((f.tick -= dt) > 0) continue
       f.tick = 0.05
-      for (let k = 0; k < 3; k++) { const a = rand(0, 6.28), d = Math.sqrt(Math.random()) * r; spot.set(f.at.x + Math.cos(a) * d, f.at.y + 0.1, f.at.z + Math.sin(a) * d); this.puff('fire', spot, 1, 0.1, 0.4) }
+      for (let k = 0; k < 9; k++) { const a = rand(0, 6.28), d = Math.sqrt(Math.random()) * r; spot.set(f.at.x + Math.cos(a) * d, f.at.y + 0.1, f.at.z + Math.sin(a) * d); this.puff('fire', spot, 1, 0.1, 0.4) }
       if (Math.random() < 0.3) this.puff('smoke', f.at, 1, r * 0.5, 0.6)
       for (const t of G.targets.values()) if (t.node.isEnabled() && Math.abs(t.node.position.y - f.at.y) < 2 && Math.hypot(t.node.position.x - f.at.x, t.node.position.z - f.at.z) < r + (t.bleeds ? 0.3 : 1.2)) t.damage(t.bleeds ? 1.6 : 7, f.by)
     }

@@ -117,7 +117,8 @@ void surface(inout Surface s) {
   inside = mix(inside, cloth, cover);
 
   float shade = 1.0 - 0.75 * smoothstep(halfPane.y - 0.10, halfPane.y, c0.y) * opening * (1.0 - blur);
-  vec3 dayPane = glass * 0.16 + inside * 0.10;
+  // Shops keep their lights on by day; upstairs only what the sky lets in, and the curtains right behind the glass.
+  vec3 dayPane = glass * 0.22 + inside * (ground ? 0.42 : mix(0.15, 0.42, cover));
   s.albedo = mix(wallColor, mix(frameColor, dayPane, mix(pane, 0.85, blur)), opening) * mix(1.0, shade, opening);
   float isGlass = opening * mix(pane, 0.85, blur);
   s.roughness = mix(clamp(det.z, 0.6, 1.0), 0.04, isGlass);
@@ -128,7 +129,7 @@ void surface(inout Surface s) {
   bump.y += (inBand(c0.y - halfPane.y, 0.012, w.y) - inBand(c0.y + halfPane.y, 0.012, w.y)) * 0.6 * opening * (1.0 - blur);
   s.normal = normalize(n + tangent * bump.x + vec3(0.0, bump.y, 0.0));
   // Glass mirrors more of the sky than plain paint would; metallic with a bright tint does that.
-  s.metallic = isGlass * 0.35;
+  s.metallic = isGlass * (ground ? 0.2 : 0.4);
 
   float lit = step(ground ? 0.2 : 0.58, fract(rnd * 3.7));
   vec3 bulb = mix(vec3(1.0, 0.60, 0.26), vec3(0.72, 0.86, 1.0), step(0.84, fract(rnd * 17.0)));
