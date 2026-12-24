@@ -1,4 +1,4 @@
-import { Color3, HDRCubeTexture, PBRMaterial, Vector3, type TransformNode } from '@babylonjs/core'
+import { Color3, PBRMaterial, Vector3, type HDRCubeTexture, type TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
@@ -48,8 +48,8 @@ export default class DayNight extends Behaviour {
 
   /** Turns the photograph in the reflections until its sun stands where the game's sun stands. */
   private turnReflections(sun: number) {
-    const photo = this.scene.environmentTexture
-    if (!(photo instanceof HDRCubeTexture)) return
+    const photo = this.scene.environmentTexture as HDRCubeTexture | null
+    if (photo?.getClassName() !== 'HDRCubeTexture') return
     const light = photo.sphericalPolynomial
     if (!light) return
     const { x, z } = light, turn = Math.atan2(x.x + x.y + x.z, z.x + z.y + z.z) - sun
