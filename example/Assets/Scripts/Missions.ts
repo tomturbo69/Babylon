@@ -3,6 +3,7 @@ import { Behaviour } from '@studio/runtime'
 import type { Blip } from './Hud'
 import Npc from './Npc'
 import type Vehicle from './Vehicle'
+import { EXTRAS, driveTaxi } from './lib/extras'
 import { Failed, Job, beacon, beaconMaterial, blip } from './lib/job'
 import { CURB } from './lib/layout'
 import { personFile } from './lib/people'
@@ -26,6 +27,8 @@ export default class Missions extends Behaviour {
   private job: Job | null = null
   private glow!: PBRMaterial
   private marker!: Mesh
+  private extraGlow!: PBRMaterial
+  private extras: { mesh: Mesh; rest: number }[] = []
   private loaded = false
   private rest = 2
   private readonly left: Vehicle[] = []
@@ -36,6 +39,14 @@ export default class Missions extends Behaviour {
     this.glow = beaconMaterial(this.scene)
     this.marker = beacon(this.scene, this.glow)
     this.marker.setEnabled(false)
+    this.extraGlow = beaconMaterial(this.scene)
+    this.extraGlow.emissiveColor.set(1.7, 0.85, 0.2)
+    this.extras = EXTRAS.map(e => {
+      const mesh = beacon(this.scene, this.extraGlow)
+      mesh.position.set(e.at.x, 1.7, e.at.z)
+      mesh.scaling.set(1.6, 1, 1.6)
+      return { mesh, rest: 0 }
+    })
     for (const [name, look] of [['Carmen', 'Violet'], ['Duke', 'Denim']] as const) {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
       if (n) this.givers.set(name, n)
@@ -45,7 +56,7 @@ export default class Missions extends Behaviour {
 
   get busy(): boolean { return !!this.job }
   fail(reason: string) { this.job?.fail(reason) }
-  enteredCar(_car: Vehicle) {}
+  enteredCar(car: Vehicle) { if (car.kind === 'Taxi' && !this.job) G.hud?.toast('Press E to pick up passengers.') }
   carDestroyed(_car: Vehicle, _by: Attacker) {}
 
   // --- Saved game -------------------------------------------------------------------------------------------------------
@@ -78,12 +89,16 @@ export default class Missions extends Behaviour {
     const pulse = 1 + 0.25 * Math.sin(this.time.elapsed * 4)
     this.glow.emissiveColor.set(1.6 * pulse, 0.42 * pulse, 0.75 * pulse)
     this.clean()
+    const free = !this.job && player.state === 'alive'
+    this.extras.forEach((e, k) => { e.rest -= dt; e.mesh.setEnabled(free && e.rest < 0 && flatDistance(EXTRAS[k]!.at as never, player.position) < 220) })
     if (this.job) { this.job.update(dt); this.blips = this.job?.blips ?? []; return }
     this.rest -= dt
     const next = STORY[this.done]
     const open = !!next && this.rest < 0 && player.state === 'alive'
     this.marker.setEnabled(open)
-    this.blips = open ? [blip(next.at, '#ff8fd0')] : []
+    this.blips = free ? this.extras.flatMap((e, k) => e.rest < 0 ? [{ ...blip(EXTRAS[k]!.at, '#ffa23c'), big: false }] : []) : []
+    if (open) this.blips.unshift(blip(next.at, '#ff8fd0'))
+    if (free && this.startExtra(player.position)) return
     if (!open) return
     this.marker.position.set(next.at.x, 1.7, next.at.z)
     this.marker.scaling.set(1.6, 1, 1.6)
@@ -98,6 +113,40 @@ export default class Missions extends Behaviour {
       if ((G.wanted?.stars ?? 0) > 0) { G.hud?.goal('Lose the police first'); this.rest = 1; return }
       void this.play()
     }
+  }
+
+  /** Starts what the hero stands in, if it is one of the side jobs. */
+  private startExtra(at: { x: number; z: number }): boolean {
+    const player = G.player!, k = EXTRAS.findIndex((e, n) => this.extras[n]!.rest < 0 && flatDistance(at as never, e.at as never) < 2.6), extra = EXTRAS[k]
+    if (!extra || player.speed > 7) return false
+    if (extra.driving && player.car?.spec.mode !== 'car') { G.hud?.toast('Come back with a car.'); this.extras[k]!.rest = 5; return false }
+    if ((G.wanted?.stars ?? 0) > 0) { G.hud?.toast('Lose the police first.'); this.extras[k]!.rest = 5; return false }
+    void this.playExtra(extra.title, extra.about, extra.reward, job => extra.run(job)).then(() => { this.extras[k]!.rest = 60 })
+    return true
+  }
+  /** E at the wheel of a taxi. */
+  taxi(): boolean {
+    const car = G.player?.car
+    if (this.job || car?.kind !== 'Taxi') return false
+    void this.playExtra('Neon Cab', 'Get out to end the shift', 0, job => driveTaxi(job, car))
+    return true
+  }
+  private async playExtra(title: string, about: string, reward: number, run: (job: Job) => Promise<void>) {
+    const job = this.job = new Job(this.scene, this.glow)
+    this.marker.setEnabled(false)
+    G.hud?.big(title, '#ffa23c', 3, about)
+    let reason: string | null = null
+    try { await run(job) } catch (e) {
+      if (!(e instanceof Failed)) console.error(e)
+      reason = e instanceof Failed ? e.message : 'Something went wrong.'
+    }
+    this.left.push(...job.close())
+    this.job = null
+    this.blips = []
+    this.rest = Math.max(this.rest, 3)
+    if (G.missions !== this) return
+    if (reason === null) { G.player!.pay(reward); Sound.passed(); G.hud?.big('WELL DONE', '#8dffb0', 4, `+$${reward.toLocaleString('en-US')}`) }
+    else if (reason && G.player?.state === 'alive') { Sound.failed(); G.hud?.big('TOO BAD', '#ff4058', 3, reason) }
   }
 
   private async play() {

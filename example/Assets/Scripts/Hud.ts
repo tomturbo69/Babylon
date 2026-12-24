@@ -40,7 +40,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop'], ['T  H', 'Radio, horn'], ['Esc', 'Pause']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['Esc', 'Pause']]
 export interface Blip { x: number; z: number; color: string; letter?: string; big?: boolean }
 
 /** Everything drawn over the picture: health, money, stars, minimap, messages, shop and title. */

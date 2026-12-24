@@ -96,9 +96,10 @@ export default class Game extends Behaviour {
     return true
   }
   /** E or F at a shop. False when there is nothing to do here. */
-  interact(_talk: boolean): boolean {
+  interact(talk: boolean): boolean {
     const player = G.player
-    if (!player || player.car) return false
+    if (!player) return false
+    if (player.car) return talk && (G.missions?.taxi() ?? false)
     if (flatDistance(player.position, PLACES.guns) < 4) { G.hud?.openShop(); return true }
     return false
   }
