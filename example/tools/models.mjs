@@ -6,7 +6,6 @@ const MATERIALS = {
   Paint: { color: '#c0392b', metallic: 0.35, roughness: 0.35, coat: 1 },
   Glass: { color: '#10161d', metallic: 0.6, roughness: 0.06 },
   Trim: { roughness: 0.6, metallic: 0.2 },
-  Pane: { color: '#9fb6bd', metallic: 0.3, roughness: 0.05, alpha: 0.28 },
   Rubber: { color: '#15161a', roughness: 0.95 },
   Rim: { color: '#b9bec6', metallic: 0.9, roughness: 0.3 },
   HeadLight: { color: '#fff6dd', emissive: '#fff1cc', roughness: 0.2 },
@@ -142,9 +141,10 @@ const phoneBooth = () => {
   const s = S().box([0, 0.05, 0], [0.92, 0.1, 0.92], '#6f7276').box([0, 2.28, 0], [0.96, 0.26, 0.96], blue).box([0, 2.28, 0.485], [0.7, 0.13, 0.01], '#f4f4f0').box([0, 2.28, -0.485], [0.7, 0.13, 0.01], '#f4f4f0')
   for (const x of [-0.43, 0.43]) for (const z of [-0.43, 0.43]) s.box([x, 1.15, z], [0.06, 2.1, 0.06], steel)
   for (const y of [0.14, 1.0]) { s.box([0, y, -0.43], [0.82, 0.05, 0.04], steel); for (const x of [-0.43, 0.43]) s.box([x, y, 0], [0.04, 0.05, 0.82], steel) }
+  for (const x of [-0.43, 0.43]) s.box([x, 0.56, 0], [0.02, 0.78, 0.8], blue)
+  s.box([0, 0.56, -0.43], [0.8, 0.78, 0.02], blue).box([0, 1.6, -0.44], [0.8, 1.1, 0.015], '#8fa3ab')
   return s.box([0, 1.35, -0.34], [0.34, 0.6, 0.14], '#2a2c30').box([0.05, 1.5, -0.262], [0.16, 0.18, 0.02], steel).bar([-0.13, 1.2, -0.24], [-0.13, 1.5, -0.24], 0.05, '#101113').box([0, 0.94, -0.3], [0.5, 0.03, 0.22], steel)
 }
-const phoneGlass = () => { const s = S().box([0, 1.12, -0.44], [0.8, 1.95, 0.01], '#ffffff'); for (const x of [-0.44, 0.44]) s.box([x, 1.12, 0], [0.01, 1.95, 0.8], '#ffffff'); return s }
 const newsBox = c => S().box([0, 0.2, 0], [0.3, 0.4, 0.28], '#3a3d42').box([0, 0.72, 0], [0.44, 0.66, 0.4], c, { top: [1, 0.86] }).box([0, 0.82, 0.19], [0.34, 0.32, 0.015], '#e9e6da').box([0, 0.86, 0.199], [0.3, 0.05, 0.005], '#25272b').box([-0.07, 0.77, 0.199], [0.14, 0.09, 0.005], '#77736a').box([0, 0.57, 0.205], [0.2, 0.03, 0.03], '#c9ccd0').box([0.15, 1.06, 0.02], [0.08, 0.08, 0.12], '#c9ccd0')
 const meter = () => S().lathe([[0.035, 0], [0.028, 1.12]], '#8c9197', { sides: 8 }).box([0, 1.24, 0], [0.17, 0.24, 0.11], '#5d6369').lathe([[0.085, -0.055], [0.085, 0.055]], '#5d6369', { axis: 'z', sides: 12, at: [0, 1.36, 0] }).lathe([[0.066, 0.05], [0.066, 0.06]], '#dfe6e6', { axis: 'z', sides: 12, at: [0, 1.36, 0] }).box([0, 1.2, 0.058], [0.06, 0.05, 0.01], '#c9ccd0')
 const mailBox = () => S().box([0, 0.65, 0], [0.52, 0.9, 0.5], '#23488f').lathe([[0.26, -0.25], [0.26, 0.25]], '#23488f', { axis: 'z', sides: 16, at: [0, 1.1, 0] }).box([0, 1.13, 0.26], [0.34, 0.05, 0.03], '#c9ccd0').box([0, 0.8, 0.255], [0.3, 0.16, 0.01], '#f2f2ee').box([-0.2, 0.1, 0], [0.06, 0.2, 0.44], '#1c3a73').box([0.2, 0.1, 0], [0.06, 0.2, 0.44], '#1c3a73')
@@ -154,9 +154,9 @@ const shelter = () => {
   s.box([0, 2.46, 0.05], [4.1, 0.12, 1.6], teal).box([0, 2.36, 0.83], [4.1, 0.2, 0.05], '#f4efe2').box([0, 0.3, -0.56], [3.6, 0.06, 0.05], post).box([0, 2.0, -0.56], [3.6, 0.06, 0.05], post)
   for (let k = 0; k < 3; k++) s.box([0, 0.48, -0.42 + k * 0.13], [2.6, 0.04, 0.11], '#8a5a33')
   for (const x of [-1.1, 1.1]) s.box([x, 0.23, -0.29], [0.06, 0.46, 0.34], '#30343a')
+  s.box([0, 1.15, -0.58], [3.5, 1.6, 0.02], '#9db2b8').box([-0.95, 1.18, -0.56], [1.1, 1.45, 0.02], '#f0b429').box([-0.95, 1.35, -0.545], [0.9, 0.5, 0.01], '#e4572e').box([0.95, 1.18, -0.56], [1.1, 1.45, 0.02], '#e8518f').box([0.95, 1.0, -0.545], [0.9, 0.4, 0.01], '#1fa39c')
   return s.lathe([[0.04, 0], [0.04, 2.9]], post, { sides: 8, at: [2.4, 0, 0.6] }).box([2.4, 2.75, 0.6], [0.5, 0.5, 0.04], teal).box([2.4, 2.75, 0.625], [0.34, 0.14, 0.01], '#f4f4f0')
 }
-const shelterGlass = () => { const s = S().box([0, 1.15, -0.56], [3.5, 1.6, 0.015], '#ffffff'); for (const x of [-1.8, 1.8]) s.box([x, 1.15, -0.03], [0.015, 1.6, 0.9], '#ffffff'); return s }
 const dumpster = () => S().box([0, 0.72, 0], [1.9, 1.1, 1.05], '#2f5a3c', { top: [1.04, 1.12] }).box([-0.48, 1.33, -0.02], [0.94, 0.06, 1.2], '#23272a').box([0.48, 1.33, -0.02], [0.94, 0.06, 1.2], '#23272a').box([0, 0.95, 0.56], [1.96, 0.08, 0.06], '#284d33').box([0, 0.5, 0.545], [1.92, 0.08, 0.05], '#284d33').box([-0.8, 0.09, 0], [0.12, 0.18, 0.8], '#17191b').box([0.8, 0.09, 0], [0.12, 0.18, 0.8], '#17191b')
 const cafe = c => {
   const s = S().lathe([[0.24, 0], [0.24, 0.03], [0.03, 0.05], [0.03, 0.71]], '#e8e2d4', { sides: 12 }).lathe([[0.42, 0.71], [0.43, 0.725], [0.42, 0.74]], '#f4f1e8', { sides: 18 })
@@ -195,8 +195,8 @@ export function writeModels(dir) {
   for (const [name, a, b] of [['ParasolPink', '#e8518f', '#f6efe2'], ['ParasolTeal', '#1fa39c', '#f6efe2'], ['ParasolYellow', '#f0b429', '#e4572e']]) out(name, [{ name: 'Parasol', mats: { Solid: parasol(a, b) } }])
   for (const [name, towel] of [['LoungerRed', '#d8433b'], ['LoungerBlue', '#2f6fb0']]) out(name, [{ name: 'Lounger', mats: { Solid: lounger(towel) } }])
   for (const [name, ...c] of [['GuardHutPink', '#f29bb4', '#58c4bb', '#f3d36b'], ['GuardHutTeal', '#7ed0c8', '#f08a5d', '#f4a6bd'], ['GuardHutYellow', '#f5d576', '#5aa9d6', '#e97f8f']]) out(name, [{ name: 'GuardHut', mats: { Solid: guardHut(...c) } }])
-  out('PhoneBooth', [{ name: 'PhoneBooth', mats: { Solid: phoneBooth(), Pane: phoneGlass() } }])
-  out('Shelter', [{ name: 'Shelter', mats: { Solid: shelter(), Pane: shelterGlass() } }])
+  out('PhoneBooth', [{ name: 'PhoneBooth', mats: { Solid: phoneBooth() } }])
+  out('Shelter', [{ name: 'Shelter', mats: { Solid: shelter() } }])
   for (const [name, c] of [['NewsBoxRed', '#c23a2c'], ['NewsBoxBlue', '#2f63b0'], ['NewsBoxYellow', '#e0b02e']]) out(name, [{ name: 'NewsBox', mats: { Solid: newsBox(c) } }])
   for (const [name, c] of [['CafePink', '#ee7fa8'], ['CafeTeal', '#3fb5ab']]) out(name, [{ name: 'Cafe', mats: { Solid: cafe(c) } }])
   out('Planter', [{ name: 'Planter', mats: { Solid: planter(), Leaves: hedge() } }])

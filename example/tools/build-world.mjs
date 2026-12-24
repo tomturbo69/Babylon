@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { AIRFIELD, BLOCKS, CURB, FLOODS, HALF, LAND, PIER_LAMPS, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
 import { SPECS } from '../Assets/Scripts/lib/vehicles.ts'
+import { Shape, writeGlb } from './glb.mjs'
 import { writeModels } from './models.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -68,7 +69,12 @@ function entity(name, parent, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 
 }
 const FIXED = { body: 'static', shape: 'box', mass: 1, friction: 0.7, restitution: 0.05 }
 const shape = (kind, castShadows = true) => ({ kind: 'primitive', shape: kind, castShadows, receiveShadows: true })
-const model = (name, castShadows = true) => ({ kind: 'model', src: `Assets/Models/${name}.glb`, castShadows, receiveShadows: true })
+/** Metres beyond which things are only a few pixels high and not worth drawing. */
+const FAR = {
+  Meter: 80, NewsBoxRed: 90, NewsBoxBlue: 90, NewsBoxYellow: 90, MailBox: 120, Hydrant: 90, Bin: 110, Bench: 130, PhoneBooth: 170, CafePink: 130, CafeTeal: 130, LoungerRed: 140, LoungerBlue: 140, Planter: 140, Dumpster: 140, Pallets: 170, Drums: 150, Cargo: 190,
+  ParasolPink: 260, ParasolTeal: 260, ParasolYellow: 260, Shelter: 260, AwningRed: 280, AwningTeal: 280, AwningNavy: 280, Signal: 260, Lamp: 380, RoofA: 380, RoofB: 380, BoardRoof: 420,
+}
+const model = (name, castShadows = true) => ({ kind: 'model', src: `Assets/Models/${name}.glb`, castShadows, receiveShadows: true, ...(FAR[name] ? { drawDistance: FAR[name] } : {}) })
 const scripts = (...list) => { const found = list.map(s => (typeof s === 'string' ? { src: s } : s)).filter(s => existsSync(ROOT + `Assets/Scripts/${s.src}.ts`)).map(s => ({ src: `Assets/Scripts/${s.src}.ts`, enabled: true, ...(s.props ? { props: s.props } : {}) })); return found.length ? { scripts: found } : {} }
 
 entity('Camera', null, {
@@ -99,17 +105,31 @@ const building = (name, mat, x, z, w, h, d, parent = city) => {
   if (name !== 'Tower' && Math.min(w, d) > 11) entity('Roof plant', parent, { at: [x + range(-1, 1), CURB + h - 0.05, z], rot: [0, pick([0, 180]), 0], mesh: model(pick(['RoofA', 'RoofB'])) })
 }
 
-/** Metres beyond which small things are only a few pixels high and not worth drawing. */
-const FAR = { Meter: 80, NewsBoxRed: 90, NewsBoxBlue: 90, NewsBoxYellow: 90, MailBox: 120, Hydrant: 90, Bin: 110, Bench: 130, PhoneBooth: 170, CafePink: 130, CafeTeal: 130, LoungerRed: 140, LoungerBlue: 140, Planter: 140, Dumpster: 140, Pallets: 170, Drums: 150, Cargo: 190, ParasolPink: 260, ParasolTeal: 260, ParasolYellow: 260 }
 const THIN = new Set(['Meter', 'NewsBoxRed', 'NewsBoxBlue', 'NewsBoxYellow'])
-const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: { ...model(file, !THIN.has(file)), ...(FAR[file] ? { drawDistance: FAR[file] } : {}) } })
+const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: model(file, !THIN.has(file)) })
 const SIGNS = ['Flamingo', 'HOTEL OCEANA', 'ARCADE', 'Tropicana', 'THE PALMS', 'Cafe Sol', 'VIDEO', 'Moonlight', 'RECORDS', 'DISCO', 'Pizza', 'LIQUOR', 'HOTEL CORAL', 'Rumba', 'ELECTRONICS', 'Sunset', 'CINEMA', 'PAWN', 'Coconut', 'AEROBICS', 'bank', 'police', 'hospital', 'guns', 'garage', 'airport', 'DINER', 'marina', 'LAUNDROMAT', 'TAPES', 'Bikini', 'HOTEL AZUL']
-const signs = SIGNS.map((_, cell) => shaded(`Neon_${cell}`, 'Neon', { atlas: scan('Neon'), cell }))
+/** Boards with a picture from an atlas. All of a district become one mesh, so that they take one draw call. */
+const boards = { Neon: [], Ads: [] }
 /** A neon sign from the atlas, four times as wide as it is high. */
-const neon = (name, x, y, z, w, yaw = 0) => entity('Neon sign', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, w / 4, 0.24], mesh: shape('box', false), material: signs[SIGNS.indexOf(name)] })
+const neon = (name, x, y, z, w, yaw = 0) => {
+  const cell = SIGNS.indexOf(name), u = cell % 4 / 4, v = 1 - Math.floor(cell / 4) / 8
+  boards.Neon.push({ at: [x, y, z], size: [w, w / 4, 0.24], yaw, rect: [u + 0.001, v - 0.1245, u + 0.249, v - 0.0005] })
+}
+const hangBoards = () => {
+  for (const [kind, material, castShadows] of [['Neon', shaded('Neon', 'Neon', { atlas: scan('Neon') }), false], ['Ads', shaded('Billboard_Ads', 'Billboard', { atlas: scan('Ads') }), true]]) {
+    const districts = new Map()
+    for (const b of boards[kind]) { const key = [b.at[0], b.at[2]].map(c => Math.floor((c + HALF) / 180)).join('_'); if (!districts.has(key)) districts.set(key, []); districts.get(key).push(b) }
+    for (const [key, list] of districts) {
+      const [x, z] = key.split('_').map(c => (Number(c) + 0.5) * 180 - HALF), s = new Shape()
+      for (const b of list) s.board([b.at[0] - x, b.at[1], b.at[2] - z], b.size, b.yaw, b.rect)
+      writeGlb(`${ROOT}Assets/Models/Boards/${kind}_${key.replace(/-/g, 'm')}.glb`, [{ name: kind, mats: { Board: s } }], {})
+      entity(kind === 'Neon' ? 'Neon signs' : 'Billboards', city, { at: [x, 0, z], mesh: { ...model(`Boards/${kind}_${key.replace(/-/g, 'm')}`), castShadows }, material })
+    }
+  }
+}
 const SHOPS = SIGNS.filter(n => n !== n.toLowerCase() && !n.startsWith('HOTEL')), HOTELS = ['HOTEL OCEANA', 'HOTEL CORAL', 'HOTEL AZUL', 'THE PALMS', 'Flamingo', 'Tropicana', 'Bikini', 'Sunset']
 /** Plain glowing tube or panel. */
-const sign = (x, y, z, w, h, color, yaw = 0) => entity('Neon tube', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, h, 0.12], mesh: shape('box', false), material: { ...base, color, emissive: color, emissiveIntensity: 1.6 } })
+const sign = (x, y, z, w, h, color, yaw = 0) => entity('Neon tube', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, h, 0.12], mesh: { ...shape('box', false), drawDistance: 420 }, material: { ...base, color, emissive: color, emissiveIntensity: 1.6 } })
 let nextShop = 0, nextHotel = 0
 const NEON = ['#ff3d9a', '#2de2ff', '#ffd23f', '#9b5cff', '#52ff9a']
 
@@ -152,7 +172,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
           // Streamline hotels: shades over the windows, a fin in the middle, tubes under the shades.
           const white = { ...base, color: '#f3efe6' }, sea = z + 12, glow = pick(['#ff3d9a', '#2de2ff', '#52ff9a', '#ffb03d'])
           for (let f = 1; f * 3.4 + 4.3 < h - 1; f++) for (const [at, s] of [[sea, -1], [face, 1]]) {
-            entity('Shade', city, { at: [cx, 4.35 + f * 3.4 - 0.25, at + s * 0.32], scale: [w - 1.6, 0.14, 0.72], mesh: shape('box'), material: white })
+            entity('Shade', city, { at: [cx, 4.35 + f * 3.4 - 0.25, at + s * 0.32], scale: [w - 1.6, 0.14, 0.72], mesh: { ...shape('box'), drawDistance: 420 }, material: white })
             if (f % 2) sign(cx, 4.35 + f * 3.4 - 0.36, at + s * 0.64, w - 2, 0.06, glow)
           }
           for (const [at, s] of [[sea, -1], [face, 1]]) {
@@ -291,12 +311,12 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
 
 // --- Street life --------------------------------------------------------------------------------------------------------
 {
-  const ads = Array.from({ length: 8 }, (_, cell) => shaded(`Billboard_${cell}`, 'Billboard', { atlas: scan('Ads'), cell }))
   let nextAd = 0
   const billboard = (x, y, z, yaw, roof) => {
     const a = yaw * Math.PI / 180, lift = roof ? 1.4 : 5.5
     entity('Billboard frame', city, { at: [x, y + lift, z], rot: [0, yaw, 0], mesh: model(roof ? 'BoardRoof' : 'BoardPole'), ...(roof ? {} : { physics: { ...FIXED, shape: 'mesh' } }) })
-    entity('Billboard', city, { at: [x - Math.sin(a) * 0.08, y + lift + 2.5, z - Math.cos(a) * 0.08], rot: [0, yaw, 0], scale: [10, 5, 0.2], mesh: shape('box'), material: ads[nextAd++ % ads.length] })
+const cell = nextAd++ % 8, u = cell % 2 / 2, v = 1 - Math.floor(cell / 2) / 4
+    boards.Ads.push({ at: [x - Math.sin(a) * 0.08, y + lift + 2.5, z - Math.cos(a) * 0.08], size: [10, 5, 0.2], yaw, rect: [u + 0.001, v - 0.2495, u + 0.499, v - 0.0005] })
   }
   for (let k = 2; k < roofs.length; k += 5) {
     const { x, z, w, h, d } = roofs[k], out = Math.sign(z - blockCenter(Math.floor((z + HALF) / 90))) || 1
@@ -340,6 +360,8 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
 for (const [x, z] of FLOODS) entity('Floodlight', city, { at: [x, 0, z], rot: [0, 90, 0], mesh: model('Floodlight'), physics: { ...FIXED, shape: 'mesh' } })
 // The arm of a lamp post reaches 2.2 m along its +Z.
 for (const [x, z] of PIER_LAMPS) breakable('Lamp post', 'Lamp', x, z + 2.2, 180, 1, 0)
+
+hangBoards()
 
 // --- Player and prefabs -------------------------------------------------------------------------------------------------
 const person = name => ({ mesh: model(`People/${name}`), physics: { body: 'dynamic', shape: 'capsule', mass: 80, friction: 0, restitution: 0, linearDamping: 0, angularDamping: 0.6 } })

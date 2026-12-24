@@ -9,7 +9,25 @@ const unit = a => { const l = Math.hypot(...a) || 1; return [a[0] / l, a[1] / l,
 export const linear = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) ** 2.2)
 
 export class Shape {
-  positions = []; normals = []; colors = []
+  positions = []; normals = []; colors = []; uvs = []
+  /**
+   * A flat box turned by `yaw`, showing the rectangle [left, bottom, right, top] of a texture on both broad faces.
+   * The narrow faces get texture coordinates below 0. Shapes with boards must consist of nothing else.
+   */
+  board([x, y, z], [w, h, d], yaw, [left, bottom, right, top]) {
+    const a = yaw * Math.PI / 180, X = [Math.cos(a), 0, -Math.sin(a)], Y = [0, 1, 0], Z = [Math.sin(a), 0, Math.cos(a)]
+    const quad = (n, u, v, hu, hv, depth, rect) => {
+      const at = (i, j) => [0, 1, 2].map(k => [x, y, z][k] + n[k] * depth + u[k] * hu * i + v[k] * hv * j)
+      const corners = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => ({ p: at(i, j), t: rect ? [i < 0 ? rect[0] : rect[2], j < 0 ? rect[1] : rect[3]] : [-1, -1] }))
+      if (dot(cross(sub(corners[1].p, corners[0].p), sub(corners[2].p, corners[0].p)), n) < 0) corners.reverse()
+      for (const i of [0, 2, 1, 0, 3, 2]) { const { p, t } = corners[i]; this.positions.push(-p[0], p[1], p[2]); this.normals.push(-n[0], n[1], n[2]); this.colors.push(1, 1, 1); this.uvs.push(...t) }
+    }
+    const minus = v => v.map(k => -k), rect = [left, bottom, right, top]
+    // Right as seen by someone who stands in front of the face.
+    quad(Z, minus(X), Y, w / 2, h / 2, d / 2, rect); quad(minus(Z), X, Y, w / 2, h / 2, d / 2, rect)
+    quad(X, Z, Y, d / 2, h / 2, w / 2); quad(minus(X), Z, Y, d / 2, h / 2, w / 2); quad(Y, X, Z, w / 2, d / 2, h / 2); quad(minus(Y), X, Z, w / 2, d / 2, h / 2)
+    return this
+  }
   /** Adds a closed, roughly convex piece. Faces are turned outwards automatically; edges flatter than `crease` degrees are smoothed. */
   piece(faces, color = '#ffffff', { crease = 40, rot, at } = {}) {
     const c = linear(color)
@@ -96,7 +114,7 @@ export function writeGlb(path, nodes, materials) {
     const data = Buffer.from(array.buffer, array.byteOffset, array.byteLength)
     json.bufferViews.push({ buffer: 0, byteOffset: bytes, byteLength: data.length })
     chunks.push(data); bytes += data.length
-    const size = type === 'VEC3' ? 3 : 1, a = { bufferView: json.bufferViews.length - 1, componentType: array instanceof Uint32Array ? 5125 : 5126, count: array.length / size, type }
+    const size = { VEC3: 3, VEC2: 2, SCALAR: 1 }[type], a = { bufferView: json.bufferViews.length - 1, componentType: array instanceof Uint32Array ? 5125 : 5126, count: array.length / size, type }
     if (bounds) { a.min = [0, 1, 2].map(k => { let m = Infinity; for (let i = k; i < array.length; i += 3) m = Math.min(m, array[i]); return m }); a.max = [0, 1, 2].map(k => { let m = -Infinity; for (let i = k; i < array.length; i += 3) m = Math.max(m, array[i]); return m }) }
     json.accessors.push(a)
     return json.accessors.length - 1
@@ -106,8 +124,7 @@ export function writeGlb(path, nodes, materials) {
       const m = materials[name] ?? {}
       names.push(name)
       json.materials.push({
-        name, pbrMetallicRoughness: { baseColorFactor: [...linear(m.color ?? '#ffffff'), m.alpha ?? 1], metallicFactor: m.metallic ?? 0, roughnessFactor: m.roughness ?? 0.8 },
-        ...(m.alpha ? { alphaMode: 'BLEND' } : {}),
+        name, pbrMetallicRoughness: { baseColorFactor: [...linear(m.color ?? '#ffffff'), 1], metallicFactor: m.metallic ?? 0, roughnessFactor: m.roughness ?? 0.8 },
         ...(m.emissive ? { emissiveFactor: linear(m.emissive) } : {}),
         ...(m.coat ? { extensions: { KHR_materials_clearcoat: { clearcoatFactor: m.coat, clearcoatRoughnessFactor: 0.05 } } } : {}),
       })
@@ -122,7 +139,7 @@ export function writeGlb(path, nodes, materials) {
     for (const [name, s] of Object.entries(n.mats ?? {})) {
       if (!s.positions.length) continue
       const count = s.positions.length / 3
-      json.meshes.push({ name: `${n.name}:${name}`, primitives: [{ attributes: { POSITION: accessor(new Float32Array(s.positions), 'VEC3', true), NORMAL: accessor(new Float32Array(s.normals), 'VEC3'), COLOR_0: accessor(new Float32Array(s.colors), 'VEC3') }, indices: accessor(Uint32Array.from({ length: count }, (_, i) => i), 'SCALAR'), material: material(name) }] })
+      json.meshes.push({ name: `${n.name}:${name}`, primitives: [{ attributes: { POSITION: accessor(new Float32Array(s.positions), 'VEC3', true), NORMAL: accessor(new Float32Array(s.normals), 'VEC3'), COLOR_0: accessor(new Float32Array(s.colors), 'VEC3'), ...(s.uvs.length ? { TEXCOORD_0: accessor(new Float32Array(s.uvs), 'VEC2') } : {}) }, indices: accessor(Uint32Array.from({ length: count }, (_, i) => i), 'SCALAR'), material: material(name) }] })
       children.push(json.nodes.push({ name: `${n.name}:${name}`, mesh: json.meshes.length - 1 }) - 1)
     }
     for (const c of n.children ?? []) children.push(add(c))
