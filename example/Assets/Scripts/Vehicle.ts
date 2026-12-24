@@ -3,6 +3,7 @@ import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { Sound, type Loop } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
+import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
 import { cast, clamp, damp, pick, tint, turn } from './lib/util'
 import { specOf, type Spec } from './lib/vehicles'
 
@@ -43,6 +44,8 @@ export default class Vehicle extends Behaviour implements Target {
 
   private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number }[] = []
   private lights: TransformNode[] = []
+  private lamps: Lamps = {}
+  private beam: AbstractMesh | null = null
   private meshes: readonly AbstractMesh[] = []
   private angle = 0
   private roll = 0
@@ -73,6 +76,8 @@ export default class Vehicle extends Behaviour implements Target {
     }
     for (const [x, z] of this.spec.feet ?? []) this.wheels.push({ node: null, rest: new Vector3(x, 0.4, z), radius: 0.4, drop: 0 })
     this.lights = ['SirenL', 'SirenR'].flatMap(n => nodes.find(x => x.name === n) ?? [])
+    const parts = this.meshes.find(m => m.material?.name.startsWith('Parts') && m.getTotalVertices() > 0 && !WHEELS.some(w => m.name.startsWith(w) || m.parent?.name === w))
+    if (parts && this.spec.mode === 'car') { this.lamps = fitLamps(this.kind, parts); this.beam = fitBeam(this.node, this.spec.size[2] / 2) }
     this.node.rotationQuaternion ??= Quaternion.FromEulerVector(this.node.rotation)
     this.home.copyFrom(this.node.position)
     this.homeTurn.copyFrom(this.node.rotationQuaternion)
@@ -108,6 +113,10 @@ export default class Vehicle extends Behaviour implements Target {
     this.driver = 'none'
     this.paint(color)
     this.setBody()
+  }
+  private shine(lamp: Lamp, on: boolean) {
+    const mesh = this.lamps[lamp]
+    if (mesh && mesh.isEnabled(false) !== on) mesh.setEnabled(on)
   }
   repair() {
     this.health = this.spec.health
@@ -249,6 +258,14 @@ export default class Vehicle extends Behaviour implements Target {
       const on = this.time.elapsed * 5 % 2 < 1
       this.lights[0]?.setEnabled(on); this.lights[1]?.setEnabled(!on)
     } else for (const l of this.lights) if (!l.isEnabled(false)) l.setEnabled(true)
+
+    const live = !this.wrecked && this.driver !== 'none', dark = live && (G.day?.night ?? 0) > 0.35
+    const braking = live && (this.handbrake || this.throttle * this.speed < -0.2 || (this.driver !== 'player' && Math.abs(this.speed) < 0.4))
+    this.shine('brake', braking)
+    this.shine('tail', dark && !braking)
+    this.shine('head', dark)
+    const beam = dark && this.driver !== 'player' && this.grounded > 1
+    if (this.beam && this.beam.isEnabled(false) !== beam) this.beam.setEnabled(beam)
 
     turn(this.node.rotationQuaternion!, 0, 1, 0, up)
     this.flipped = up.y < 0.35 && Math.abs(this.speed) < 3 ? this.flipped + dt : 0
