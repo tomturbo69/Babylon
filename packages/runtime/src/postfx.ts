@@ -1,4 +1,5 @@
 import type { Camera } from '@babylonjs/core/Cameras/camera'
+import { Constants } from '@babylonjs/core/Engines/constants'
 import { DepthOfFieldEffectBlurLevel } from '@babylonjs/core/PostProcesses/depthOfFieldEffect'
 import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imageProcessingConfiguration'
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
@@ -27,6 +28,18 @@ export class PostFxController {
   /** Cheap when nothing changed; called every frame. `key` must change whenever `fx` does. */
   update(camera: Camera | null, fx: PostFx, key: string): void {
     if (!this.supported || (camera === this.camera && key === this.applied)) return
+    // Every setting below would make Babylon search all meshes once for each material. Once at the end is enough.
+    const scene = this.scene as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = scene._blockMaterialDirtyMechanism
+    scene._blockMaterialDirtyMechanism = true
+    try { this.apply(camera, fx, key) } finally {
+      scene._blockMaterialDirtyMechanism = blocked
+      // While the scene loads, its end marks everything anyway.
+      if (!blocked) this.scene.markAllMaterialsAsDirty(Constants.MATERIAL_ImageProcessingDirtyFlag | Constants.MATERIAL_PrePassDirtyFlag)
+    }
+    void this.updateSsao(fx.ssao)
+  }
+
+  private apply(camera: Camera | null, fx: PostFx, key: string): void {
     if (camera !== this.camera) {
       this.clear()
       this.camera = camera
@@ -61,7 +74,6 @@ export class PostFxController {
       p.depthOfField.focalLength = 50
       p.depthOfField.fStop = 1.4
     }
-    void this.updateSsao(fx.ssao)
   }
 
   private async updateSsao(enabled: boolean): Promise<void> {
