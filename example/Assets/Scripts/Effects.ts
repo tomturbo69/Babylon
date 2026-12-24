@@ -1,12 +1,12 @@
 import { Color3, Color4, DynamicTexture, MeshBuilder, ParticleSystem, PBRMaterial, PointLight, SpotLight, Vector3 } from '@babylonjs/core'
-import type { Mesh, PhysicsBody } from '@babylonjs/core'
+import type { Mesh, PhysicsBody, TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { Sound } from './lib/sound'
 import { G, type Attacker } from './lib/state'
 import { cast, rand } from './lib/util'
 import type Vehicle from './Vehicle'
 
-export type Puff = 'spark' | 'smoke' | 'fire' | 'blood' | 'dust'
+export type Puff = 'spark' | 'smoke' | 'fire' | 'blood' | 'dust' | 'spray'
 interface Style { colors: [Color4, Color4, Color4]; size: [number, number]; grow: number; life: [number, number]; speed: number; up: number; gravity: number; glow: boolean }
 const STYLES: Record<Puff, Style> = {
   spark: { colors: [new Color4(1, 0.85, 0.4, 1), new Color4(1, 0.5, 0.1, 1), new Color4(0.4, 0.1, 0, 0)], size: [0.05, 0.11], grow: 0.4, life: [0.15, 0.5], speed: 5, up: 1.5, gravity: -12, glow: true },
@@ -14,8 +14,10 @@ const STYLES: Record<Puff, Style> = {
   fire: { colors: [new Color4(1, 0.7, 0.25, 0.9), new Color4(1, 0.35, 0.05, 0.8), new Color4(0.25, 0.04, 0, 0)], size: [0.35, 0.9], grow: 1.6, life: [0.25, 0.75], speed: 1.4, up: 2.2, gravity: 1, glow: true },
   blood: { colors: [new Color4(0.45, 0.01, 0.01, 0.95), new Color4(0.35, 0, 0, 0.9), new Color4(0.2, 0, 0, 0)], size: [0.05, 0.13], grow: 1.2, life: [0.25, 0.55], speed: 2, up: 1, gravity: -9, glow: false },
   dust: { colors: [new Color4(0.75, 0.73, 0.7, 0.3), new Color4(0.7, 0.68, 0.65, 0.22), new Color4(0.7, 0.7, 0.7, 0)], size: [0.25, 0.6], grow: 3, life: [0.4, 1.1], speed: 0.7, up: 0.6, gravity: 0.2, glow: false },
+  spray: { colors: [new Color4(0.95, 0.97, 1, 0.5), new Color4(0.85, 0.92, 0.96, 0.35), new Color4(0.8, 0.9, 0.95, 0)], size: [0.3, 0.8], grow: 2.4, life: [0.4, 1], speed: 1.6, up: 2.2, gravity: -6, glow: false },
 }
-interface Rocket { mesh: Mesh; direction: Vector3; by: Attacker; ignore: PhysicsBody | null | undefined; life: number }
+interface Rocket { mesh: Mesh; direction: Vector3; by: Attacker; ignore: PhysicsBody | null | undefined; life: number; speed: number; radius: number }
+interface Bomb { kind: 'grenade' | 'molotov' | 'c4'; mesh: Mesh; velocity: Vector3; by: Attacker; fuse: number; stuck: boolean; to: TransformNode | null; offset: Vector3 }
 
 /** Bullets, tracers, explosions, particles and the few real lights that move. */
 export default class Effects extends Behaviour {
@@ -23,6 +25,8 @@ export default class Effects extends Behaviour {
   private readonly tracers: { mesh: Mesh; life: number }[] = []
   private readonly blasts: { mesh: Mesh; life: number }[] = []
   private readonly rockets: Rocket[] = []
+  private readonly bombs: Bomb[] = []
+  private readonly fires: { at: Vector3; radius: number; left: number; by: Attacker; tick: number }[] = []
   private readonly flashes: { mesh: Mesh; life: number }[] = []
   private glow!: PBRMaterial
   private blastLight!: PointLight
@@ -125,11 +129,71 @@ export default class Effects extends Behaviour {
       if (Math.random() < 0.3) Sound.ricochet(this.loud(end, 60))
     }
   }
-  rocket(from: Vector3, direction: Vector3, by: Attacker, ignore?: PhysicsBody | null) {
+  rocket(from: Vector3, direction: Vector3, by: Attacker, ignore?: PhysicsBody | null, speed = 62, radius = 7.5) {
     const mesh = this.glowing(MeshBuilder.CreateCylinder('rocket', { height: 0.5, diameter: 0.13, tessellation: 8 }, this.scene))
     mesh.position.copyFrom(from)
     mesh.setEnabled(true)
-    this.rockets.push({ mesh, direction, by, ignore, life: 5 })
+    this.rockets.push({ mesh, direction, by, ignore, life: 5, speed, radius })
+  }
+  /** Grenades bounce, bottles break and plastic explosive sticks. */
+  toss(kind: Bomb['kind'], from: Vector3, velocity: Vector3, by: Attacker) {
+    const { scene } = this
+    const mesh = kind === 'grenade' ? MeshBuilder.CreateSphere('grenade', { diameterX: 0.09, diameterY: 0.12, diameterZ: 0.09, segments: 8 }, scene) : kind === 'c4' ? MeshBuilder.CreateBox('c4', { width: 0.2, height: 0.07, depth: 0.13 }, scene) : MeshBuilder.CreateCylinder('bottle', { height: 0.26, diameterTop: 0.03, diameterBottom: 0.08, tessellation: 10 }, scene)
+    let m = scene.getMaterialByName(`bomb ${kind}`) as PBRMaterial | null
+    if (!m) { m = new PBRMaterial(`bomb ${kind}`, scene); m.albedoColor = Color3.FromHexString(kind === 'grenade' ? '#3a4128' : kind === 'c4' ? '#b9a77a' : '#4d5a24').toLinearSpace(); m.metallic = 0; m.roughness = kind === 'molotov' ? 0.15 : 0.7 }
+    mesh.material = m
+    mesh.isPickable = false
+    mesh.position.copyFrom(from)
+    this.bombs.push({ kind, mesh, velocity, by, fuse: kind === 'grenade' ? 2.6 : Infinity, stuck: false, to: null, offset: new Vector3() })
+  }
+  get planted(): number { return this.bombs.filter(b => b.kind === 'c4').length }
+  detonate() {
+    let wait = 0
+    for (const b of this.bombs) if (b.kind === 'c4') { b.fuse = wait; wait += 0.12 }
+  }
+  /** A burning puddle. */
+  burn(at: Vector3, radius: number, seconds: number, by: Attacker) { this.fires.push({ at: at.clone(), radius, left: seconds, by, tick: 0 }) }
+  private updateBombs(dt: number) {
+    for (let i = this.bombs.length - 1; i >= 0; i--) {
+      const b = this.bombs[i]!, p = b.mesh.position
+      if (b.to) { b.to.rotationQuaternion ? b.offset.rotateByQuaternionToRef(b.to.rotationQuaternion, p) : p.copyFrom(b.offset); p.addInPlace(b.to.position) }
+      else if (!b.stuck) {
+        b.velocity.y -= 9.81 * dt
+        const next = p.add(b.velocity.scale(dt)), hit = cast(this.scene, p, next.add(b.velocity.scale(0.01)), G.player?.body)
+        b.mesh.rotation.x += dt * 9
+        if (b.kind === 'molotov') this.puff('fire', p, 1, 0.03, 0.2)
+        if (!hit) p.copyFrom(next)
+        else if (b.kind === 'molotov') b.fuse = 0
+        else if (b.kind === 'c4') {
+          b.stuck = true
+          p.copyFrom(hit.point).addInPlace(hit.normal.scale(0.04))
+          b.mesh.rotation.set(Math.abs(hit.normal.y) > 0.6 ? 0 : Math.PI / 2, Math.atan2(hit.normal.x, hit.normal.z), 0)
+          const target = G.targets.get(hit.id ?? '')
+          if (target) { b.to = target.node; p.subtractToRef(target.node.position, b.offset); if (target.node.rotationQuaternion) b.offset.rotateByQuaternionToRef(target.node.rotationQuaternion.conjugate(), b.offset) }
+          Sound.click()
+        } else {
+          const out = Vector3.Dot(b.velocity, hit.normal)
+          b.velocity.subtractInPlace(hit.normal.scale(out * 1.4)).scaleInPlace(0.62)
+          if (Math.abs(out) > 1.5) Sound.ricochet(0.4 * this.loud(p, 40))
+        }
+      }
+      if ((b.fuse -= dt) > 0 && p.y > -10) continue
+      this.bombs.splice(i, 1)
+      const at = p.clone()
+      b.mesh.dispose()
+      if (b.kind === 'molotov') { Sound.crash(0.5 * this.loud(at, 60)); this.burn(at, 3.4, 9, b.by); if (b.by === 'player') G.wanted?.crime(12) }
+      else this.explode(at.addInPlaceFromFloats(0, 0.3, 0), b.kind === 'c4' ? 10 : 7.5, b.by)
+    }
+    for (let i = this.fires.length - 1; i >= 0; i--) {
+      const f = this.fires[i]!
+      if ((f.left -= dt) <= 0) { this.fires.splice(i, 1); continue }
+      const r = f.radius * Math.min(1, f.left / 2)
+      if ((f.tick -= dt) > 0) continue
+      f.tick = 0.05
+      for (let k = 0; k < 3; k++) { const a = rand(0, 6.28), d = Math.sqrt(Math.random()) * r; spot.set(f.at.x + Math.cos(a) * d, f.at.y + 0.1, f.at.z + Math.sin(a) * d); this.puff('fire', spot, 1, 0.1, 0.4) }
+      if (Math.random() < 0.3) this.puff('smoke', f.at, 1, r * 0.5, 0.6)
+      for (const t of G.targets.values()) if (t.node.isEnabled() && Math.abs(t.node.position.y - f.at.y) < 2 && Math.hypot(t.node.position.x - f.at.x, t.node.position.z - f.at.z) < r + (t.bleeds ? 0.3 : 1.2)) t.damage(t.bleeds ? 1.6 : 7, f.by)
+    }
   }
   explode(at: Vector3, radius: number, by: Attacker, source?: Vehicle) {
     const centre = at.clone()
@@ -169,13 +233,14 @@ export default class Effects extends Behaviour {
       if (b.life <= 0) b.mesh.setEnabled(false)
     }
     this.blastLight.intensity = Math.max(0, this.blastLight.intensity - dt * 6500)
+    this.updateBombs(dt)
     for (let i = this.rockets.length - 1; i >= 0; i--) {
-      const r = this.rockets[i]!, next = r.mesh.position.add(r.direction.scale(62 * dt)), hit = cast(this.scene, r.mesh.position, next, r.ignore)
+      const r = this.rockets[i]!, next = r.mesh.position.add(r.direction.scale(r.speed * dt)), hit = cast(this.scene, r.mesh.position, next, r.ignore)
       this.puff('smoke', r.mesh.position, 1, 0.05, 0.3)
       this.puff('fire', r.mesh.position, 2, 0.05, 0.3)
       r.life -= dt
       if (hit || r.life <= 0) {
-        this.explode(hit ? hit.point : next, 7.5, r.by)
+        this.explode(hit ? hit.point : next, r.radius, r.by)
         r.mesh.dispose()
         this.rockets.splice(i, 1)
       } else r.mesh.position.copyFrom(next)
@@ -192,4 +257,4 @@ export default class Effects extends Behaviour {
     }
   }
 }
-const HIDDEN = new Vector3(0, -500, 0)
+const HIDDEN = new Vector3(0, -500, 0), spot = new Vector3()

@@ -56133,6 +56133,4116 @@
       }
     },
     {
+      "id": "vehicles",
+      "name": "Vehicles",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {}
+    },
+    {
+      "id": "airport_island",
+      "name": "Airport island",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -480,
+          "y": -5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 230,
+          "y": 10,
+          "z": 680
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Airfield.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "airport",
+      "name": "Airport",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {}
+    },
+    {
+      "id": "hangar",
+      "name": "Hangar",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -378,
+          "y": 5.5,
+          "z": -70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 34
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_2",
+      "name": "Hangar 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 5.5,
+          "z": -87
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 28,
+          "y": 11,
+          "z": 0.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_3",
+      "name": "Hangar 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 5.5,
+          "z": -53
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 28,
+          "y": 11,
+          "z": 0.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_roof",
+      "name": "Hangar roof",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 11.35,
+          "z": -70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 29.5,
+          "y": 0.7,
+          "z": 36
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_4",
+      "name": "Hangar 4",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 5.5,
+          "z": -85.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_5",
+      "name": "Hangar 5",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 5.5,
+          "z": -54.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_lintel",
+      "name": "Hangar lintel",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 9.9,
+          "z": -70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 2.2,
+          "z": 28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_6",
+      "name": "Hangar 6",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -378,
+          "y": 5.5,
+          "z": -118
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 34
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_7",
+      "name": "Hangar 7",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 5.5,
+          "z": -135
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 28,
+          "y": 11,
+          "z": 0.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_8",
+      "name": "Hangar 8",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 5.5,
+          "z": -101
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 28,
+          "y": 11,
+          "z": 0.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_roof_2",
+      "name": "Hangar roof 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 11.35,
+          "z": -118
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 29.5,
+          "y": 0.7,
+          "z": 36
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_9",
+      "name": "Hangar 9",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 5.5,
+          "z": -133.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_10",
+      "name": "Hangar 10",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 5.5,
+          "z": -102.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_lintel_2",
+      "name": "Hangar lintel 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 9.9,
+          "z": -118
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 2.2,
+          "z": 28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedRust.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_11",
+      "name": "Hangar 11",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -378,
+          "y": 5.5,
+          "z": 70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 34
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_12",
+      "name": "Hangar 12",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 5.5,
+          "z": 53
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 28,
+          "y": 11,
+          "z": 0.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_13",
+      "name": "Hangar 13",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 5.5,
+          "z": 87
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 28,
+          "y": 11,
+          "z": 0.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_roof_3",
+      "name": "Hangar roof 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -392,
+          "y": 11.35,
+          "z": 70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 29.5,
+          "y": 0.7,
+          "z": 36
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_14",
+      "name": "Hangar 14",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 5.5,
+          "z": 54.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_15",
+      "name": "Hangar 15",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 5.5,
+          "z": 85.4
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 11,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "hangar_lintel_3",
+      "name": "Hangar lintel 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -406,
+          "y": 9.9,
+          "z": 70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.6,
+          "y": 2.2,
+          "z": 28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_ShedBlue.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "terminal",
+      "name": "Terminal",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -388,
+          "y": 4.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 24,
+          "y": 9,
+          "z": 70
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_Pink.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "tower_29",
+      "name": "Tower 29",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -388,
+          "y": 12,
+          "z": 24
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 8,
+          "y": 24,
+          "z": 8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_Hospital.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "tower_cab",
+      "name": "Tower cab",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -388,
+          "y": 26,
+          "z": 24
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 11,
+          "y": 4,
+          "z": 11
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_Onyx.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "tower_roof",
+      "name": "Tower roof",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -388,
+          "y": 28.3,
+          "z": 24
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 12.5,
+          "y": 0.6,
+          "z": 12.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Building_Hospital.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "neon_sign_60",
+      "name": "Neon sign 60",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -400.2,
+          "y": 7,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 26,
+          "y": 1.8,
+          "z": 0.3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#2de2ff",
+          "emissive": "#2de2ff",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1,
+          "emissiveIntensity": 1.6
+        }
+      }
+    },
+    {
+      "id": "fence",
+      "name": "Fence",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -418,
+          "y": 1.5,
+          "z": 275
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 100,
+          "y": 3,
+          "z": 0.4
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5d6262",
+          "emissive": "#000000",
+          "metallic": 0.6,
+          "roughness": 0.6,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "fence_2",
+      "name": "Fence 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -468,
+          "y": 1.5,
+          "z": 235
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.4,
+          "y": 3,
+          "z": 80
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5d6262",
+          "emissive": "#000000",
+          "metallic": 0.6,
+          "roughness": 0.6,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "fence_3",
+      "name": "Fence 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -368,
+          "y": 1.5,
+          "z": 235
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.4,
+          "y": 3,
+          "z": 80
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5d6262",
+          "emissive": "#000000",
+          "metallic": 0.6,
+          "roughness": 0.6,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "fence_4",
+      "name": "Fence 4",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -447,
+          "y": 1.5,
+          "z": 195
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 42,
+          "y": 3,
+          "z": 0.4
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5d6262",
+          "emissive": "#000000",
+          "metallic": 0.6,
+          "roughness": 0.6,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "fence_5",
+      "name": "Fence 5",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -389,
+          "y": 1.5,
+          "z": 195
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 42,
+          "y": 3,
+          "z": 0.4
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5d6262",
+          "emissive": "#000000",
+          "metallic": 0.6,
+          "roughness": 0.6,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "barracks",
+      "name": "Barracks",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -446,
+          "y": 2.5,
+          "z": 257
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 20,
+          "y": 5,
+          "z": 12
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "barracks_roof",
+      "name": "Barracks roof",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -446,
+          "y": 5.6,
+          "z": 257
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 21.5,
+          "y": 1.4,
+          "z": 13.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#4a4d3b",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.95,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "barracks_2",
+      "name": "Barracks 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -418,
+          "y": 2.5,
+          "z": 257
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 20,
+          "y": 5,
+          "z": 12
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "barracks_roof_2",
+      "name": "Barracks roof 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -418,
+          "y": 5.6,
+          "z": 257
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 21.5,
+          "y": 1.4,
+          "z": 13.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#4a4d3b",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.95,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "barracks_3",
+      "name": "Barracks 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -390,
+          "y": 2.5,
+          "z": 257
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 20,
+          "y": 5,
+          "z": 12
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "barracks_roof_3",
+      "name": "Barracks roof 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -390,
+          "y": 5.6,
+          "z": 257
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 21.5,
+          "y": 1.4,
+          "z": 13.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#4a4d3b",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.95,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "watch_tower",
+      "name": "Watch tower",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -463,
+          "y": 4.5,
+          "z": 200
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 9,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "watch_tower_top",
+      "name": "Watch tower top",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -463,
+          "y": 10.3,
+          "z": 200
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4.6,
+          "y": 2.6,
+          "z": 4.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "watch_tower_2",
+      "name": "Watch tower 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -373,
+          "y": 4.5,
+          "z": 200
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 9,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "watch_tower_top_2",
+      "name": "Watch tower top 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -373,
+          "y": 10.3,
+          "z": 200
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4.6,
+          "y": 2.6,
+          "z": 4.6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#6f7257",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "crate",
+      "name": "Crate",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -382,
+          "y": 0.8,
+          "z": 237
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.6,
+          "z": 1.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5b5a3c",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "crate_2",
+      "name": "Crate 2",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -379.9,
+          "y": 0.8,
+          "z": 237
+        },
+        "rotation": {
+          "x": 0,
+          "y": 7,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.6,
+          "z": 1.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5b5a3c",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "crate_3",
+      "name": "Crate 3",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -377.8,
+          "y": 0.8,
+          "z": 237
+        },
+        "rotation": {
+          "x": 0,
+          "y": 14,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.6,
+          "z": 1.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5b5a3c",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "crate_4",
+      "name": "Crate 4",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -382,
+          "y": 2.4,
+          "z": 237
+        },
+        "rotation": {
+          "x": 0,
+          "y": 21,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.6,
+          "z": 1.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5b5a3c",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "crate_5",
+      "name": "Crate 5",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -379.9,
+          "y": 2.4,
+          "z": 237
+        },
+        "rotation": {
+          "x": 0,
+          "y": 28,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.6,
+          "z": 1.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5b5a3c",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "crate_6",
+      "name": "Crate 6",
+      "parent": "airport",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -377.8,
+          "y": 2.4,
+          "z": 237
+        },
+        "rotation": {
+          "x": 0,
+          "y": 35,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.8,
+          "y": 1.6,
+          "z": 1.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5b5a3c",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "m_60_battle_tank",
+      "name": "M-60 battle tank",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -438,
+          "y": 0.1,
+          "z": 229
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Tank.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 24000,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Tank.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Tank",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "m_60_battle_tank_2",
+      "name": "M-60 battle tank 2",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -426,
+          "y": 0.1,
+          "z": 229
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Tank.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 24000,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Tank.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Tank",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "police_helicopter",
+      "name": "Police helicopter",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -396,
+          "y": 0.1,
+          "z": 225
+        },
+        "rotation": {
+          "x": 0,
+          "y": 200,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/PoliceHeli.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1500,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "PoliceHeli",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "bridge",
+      "name": "Bridge",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -365,
+          "y": -0.45,
+          "z": -180
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 14,
+          "y": 1,
+          "z": 16
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#8f8b83",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "skyhopper",
+      "name": "Skyhopper",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -440,
+          "y": 0.1,
+          "z": -40
+        },
+        "rotation": {
+          "x": 0,
+          "y": 250,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Skyhopper.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1100,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Skyhopper",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "skyhopper_2",
+      "name": "Skyhopper 2",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -440,
+          "y": 0.1,
+          "z": 40
+        },
+        "rotation": {
+          "x": 0,
+          "y": 290,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Skyhopper.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1100,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Skyhopper",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "caribe_twin",
+      "name": "Caribe twin",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -446,
+          "y": 0.1,
+          "z": 100
+        },
+        "rotation": {
+          "x": 0,
+          "y": 270,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Caribe.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 4800,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Caribe",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "skyhopper_3",
+      "name": "Skyhopper 3",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -394,
+          "y": 0.1,
+          "z": -70
+        },
+        "rotation": {
+          "x": 0,
+          "y": 270,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Skyhopper.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1100,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Skyhopper",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "neon_air_helicopter",
+      "name": "Neon Air helicopter",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -438,
+          "y": 0.1,
+          "z": -92
+        },
+        "rotation": {
+          "x": 0,
+          "y": 250,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Helicopter.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1500,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Helicopter",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ambulance",
+      "name": "Ambulance",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -410,
+          "y": 0.1,
+          "z": 44
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Ambulance.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 2400,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Ambulance",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ranchero",
+      "name": "Ranchero",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -410,
+          "y": 0.1,
+          "z": -30
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Pickup.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1900,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Pickup",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "jetty",
+      "name": "Jetty",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -24,
+          "y": -0.15,
+          "z": -381
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 0.3,
+          "z": 34
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#8a7356",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "post",
+      "name": "Post",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -25.4,
+          "y": -1.2,
+          "z": -367
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_2",
+      "name": "Post 2",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -22.6,
+          "y": -1.2,
+          "z": -367
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_3",
+      "name": "Post 3",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -25.4,
+          "y": -1.2,
+          "z": -377
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_4",
+      "name": "Post 4",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -22.6,
+          "y": -1.2,
+          "z": -377
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_5",
+      "name": "Post 5",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -25.4,
+          "y": -1.2,
+          "z": -387
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_6",
+      "name": "Post 6",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -22.6,
+          "y": -1.2,
+          "z": -387
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_7",
+      "name": "Post 7",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -25.4,
+          "y": -1.2,
+          "z": -397
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_8",
+      "name": "Post 8",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -22.6,
+          "y": -1.2,
+          "z": -397
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "jetty_2",
+      "name": "Jetty 2",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.15,
+          "z": -381
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 0.3,
+          "z": 34
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#8a7356",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "post_9",
+      "name": "Post 9",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": -1.2,
+          "z": -367
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_10",
+      "name": "Post 10",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 1.4,
+          "y": -1.2,
+          "z": -367
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_11",
+      "name": "Post 11",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": -1.2,
+          "z": -377
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_12",
+      "name": "Post 12",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 1.4,
+          "y": -1.2,
+          "z": -377
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_13",
+      "name": "Post 13",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": -1.2,
+          "z": -387
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_14",
+      "name": "Post 14",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 1.4,
+          "y": -1.2,
+          "z": -387
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_15",
+      "name": "Post 15",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -1.4,
+          "y": -1.2,
+          "z": -397
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_16",
+      "name": "Post 16",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 1.4,
+          "y": -1.2,
+          "z": -397
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "jetty_3",
+      "name": "Jetty 3",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 24,
+          "y": -0.15,
+          "z": -381
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 0.3,
+          "z": 34
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#8a7356",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.9,
+          "clearCoat": 0,
+          "alpha": 1
+        },
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "post_17",
+      "name": "Post 17",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 22.6,
+          "y": -1.2,
+          "z": -367
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_18",
+      "name": "Post 18",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 25.4,
+          "y": -1.2,
+          "z": -367
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_19",
+      "name": "Post 19",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 22.6,
+          "y": -1.2,
+          "z": -377
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_20",
+      "name": "Post 20",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 25.4,
+          "y": -1.2,
+          "z": -377
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_21",
+      "name": "Post 21",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 22.6,
+          "y": -1.2,
+          "z": -387
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_22",
+      "name": "Post 22",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 25.4,
+          "y": -1.2,
+          "z": -387
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_23",
+      "name": "Post 23",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 22.6,
+          "y": -1.2,
+          "z": -397
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "post_24",
+      "name": "Post 24",
+      "parent": "world",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 25.4,
+          "y": -1.2,
+          "z": -397
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.28,
+          "y": 3.4,
+          "z": 0.28
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "cylinder",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#5a4a38",
+          "emissive": "#000000",
+          "metallic": 0,
+          "roughness": 0.85,
+          "clearCoat": 0,
+          "alpha": 1
+        }
+      }
+    },
+    {
+      "id": "scarlet",
+      "name": "Scarlet",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -18,
+          "y": -1.3,
+          "z": -383
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Speedboat.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 2600,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Boat.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Speedboat",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "scarlet_2",
+      "name": "Scarlet 2",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": -1.3,
+          "z": -383
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Speedboat.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 2600,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Boat.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Speedboat",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "scarlet_3",
+      "name": "Scarlet 3",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 30,
+          "y": -1.3,
+          "z": -383
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Speedboat.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 2600,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Boat.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Speedboat",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "neon_air_helicopter_2",
+      "name": "Neon Air helicopter 2",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -154,
+          "y": 0.2,
+          "z": -118
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Helicopter.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1500,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Helicopter",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "s_w_a_t_van",
+      "name": "S.W.A.T. van",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 156,
+          "y": 0.15,
+          "z": -41
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Swatvan.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 4200,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Swatvan",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "stiletto",
+      "name": "Stiletto",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 12,
+          "y": 0.15,
+          "z": -219.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Stiletto.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1250,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Stiletto",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "corsa_spider",
+      "name": "Corsa Spider",
+      "parent": "vehicles",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -12,
+          "y": 0.15,
+          "z": -219.5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/Spider.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 1150,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Spider",
+              "parked": true,
+              "keep": true
+            }
+          }
+        ]
+      }
+    },
+    {
       "id": "player",
       "name": "Player",
       "parent": null,

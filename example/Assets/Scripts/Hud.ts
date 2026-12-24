@@ -1,9 +1,9 @@
 import { Behaviour } from '@studio/runtime'
-import { BLOCKS, LAND, PITCH, PLACES, ROAD, roadLine, type Place } from './lib/layout'
+import { AIRFIELD, BLOCKS, LAND, PITCH, PLACES, ROAD, roadLine, type Place } from './lib/layout'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
-import { WEAPONS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
+import { WEAPONS, WEAPON_KEYS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
 
 const CSS = `
 .nb{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#fff;font:600 15px/1.3 "Segoe UI",system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8);user-select:none}
@@ -26,6 +26,7 @@ const CSS = `
 .nb-cross{left:50%;top:50%;width:26px;height:26px;margin:-13px;opacity:.9}
 .nb-cross:before{content:"";position:absolute;left:11px;top:11px;width:4px;height:4px;border-radius:2px;background:#fff;box-shadow:0 0 2px #000}
 .nb-hit{inset:0;margin:auto;width:26px;height:26px;opacity:0;background:linear-gradient(45deg,transparent 47%,#fff 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,#fff 47% 53%,transparent 53%)}
+.nb-scope{inset:0;display:none;background:radial-gradient(circle at center,transparent 0 37vh,#050505 37.6vh)}.nb-scope:before,.nb-scope:after{content:"";position:absolute;background:rgba(0,0,0,.8)}.nb-scope:before{left:50%;top:0;bottom:0;width:1.5px}.nb-scope:after{top:50%;left:0;right:0;height:1.5px}
 .nb-hurt{inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,0,20,.75))}
 .nb-big{inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;font:italic 900 clamp(44px,8vw,108px)/1 "Segoe UI",system-ui;letter-spacing:.02em}
 .nb-big small{display:block;font:600 22px/1.4 "Segoe UI",system-ui;margin-top:14px;letter-spacing:0}
@@ -39,7 +40,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint'], ['Space', 'Jump or handbrake'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 9, wheel', 'Choose a weapon'], ['R', 'Reload'], ['E', 'Talk, shop, start a mission'], ['T  H', 'Radio, horn'], ['Esc', 'Pause']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['R  G', 'Reload, set off charges'], ['E', 'Talk, shop, start a mission'], ['T  H', 'Radio, horn'], ['Esc', 'Pause']]
 export interface Blip { x: number; z: number; color: string; letter?: string; big?: boolean }
 
 /** Everything drawn over the picture: health, money, stars, minimap, messages, shop and title. */
@@ -63,7 +64,7 @@ export default class Hud extends Behaviour {
     this.root = document.createElement('div')
     this.root.className = 'nb'
     this.root.innerHTML = `
-      <div class="nb-hurt" data-k="hurt"></div>
+      <div class="nb-scope" data-k="scope"></div><div class="nb-hurt" data-k="hurt"></div>
       <div class="nb-top"><div class="nb-clock" data-k="clock"></div><div class="nb-money" data-k="money"></div><div class="nb-stars" data-k="stars"></div><div class="nb-gun" data-k="gun"></div></div>
       <div class="nb-map"><canvas width="464" height="336" data-k="map"></canvas><div class="nb-bars"><i><u data-k="health"></u></i><i><u data-k="armor"></u></i></div></div>
       <div class="nb-speed" data-k="speed"></div><div class="nb-goal" data-k="goal"></div><div class="nb-say" data-k="say" role="status"></div>
@@ -127,14 +128,14 @@ export default class Hud extends Behaviour {
   private closeShop() { this.shopOpen = false; this.el.shop!.style.display = 'none' }
   private drawShop() {
     const money = G.player?.money ?? 0, rows = [...this.stock.map(id => [WEAPONS[id].name, `${WEAPONS[id].pack} rounds`, WEAPONS[id].price] as const), ['Body armour', '', 400] as const]
-    this.el.shop!.innerHTML = `<h3>Gun shop</h3>${rows.map(([n, info, p], i) => `<div class="${p > money ? 'no' : ''}"><b>${i + 1}</b><span>${n}</span><em>${info}</em><b>$${p}</b></div>`).join('')}<p>Number to buy, E to leave</p>`
+    this.el.shop!.innerHTML = `<h3>Gun shop</h3>${rows.map(([n, info, p], i) => `<div class="${p > money ? 'no' : ''}"><b>${i === 9 ? 0 : i === 10 ? '-' : i + 1}</b><span>${n}</span><em>${info}</em><b>$${p}</b></div>`).join('')}<p>Number to buy, E to leave</p>`
   }
   private updateShop() {
     const player = G.player
     if (!player) return
     if (this.input.pressed('KeyE') || this.input.pressed('KeyF') || player.state !== 'alive') { if (this.opened) this.closeShop(); this.opened = false; return }
     this.opened = true
-    for (let i = 0; i <= this.stock.length; i++) if (this.input.pressed(`Digit${i + 1}`)) {
+    for (let i = 0; i <= this.stock.length; i++) if (this.input.pressed(WEAPON_KEYS[i]!)) {
       const id = this.stock[i], price = id ? WEAPONS[id].price : 400
       if (player.money < price) { this.toast('Not enough money.'); return }
       player.pay(-price)
@@ -168,19 +169,22 @@ export default class Hud extends Behaviour {
     this.html('stars', `<b>${'★'.repeat(stars)}</b>${'★'.repeat(5 - stars)}`)
     this.el.stars!.classList.toggle('search', !!G.wanted?.searching)
     const gun = WEAPONS[player.weapon], rounds = player.ammo.get(player.weapon)
-    this.html('gun', gun.magazine ? `${gun.name} <b>${player.reloading > 0 ? '--' : rounds?.loaded}</b> / ${rounds?.spare}` : gun.name)
+    const scoped = player.scoped > 0
+    this.el.scope!.style.display = scoped ? 'block' : 'none'
+    if (player.car?.spec.armed || player.car?.spec.mode === 'tank') this.html('gun', player.car.spec.mode === 'tank' ? 'Cannon, machine gun' : 'Machine gun, rockets')
+    else this.html('gun', gun.thrown ? `${gun.name} <b>${(rounds?.loaded ?? 0) + (rounds?.spare ?? 0)}</b>` : gun.magazine ? `${gun.name} <b>${player.reloading > 0 ? '--' : rounds?.loaded}</b> / ${rounds?.spare}` : gun.name)
     this.width('health', player.health / 100)
     this.width('armor', player.armor / 100)
     const car = player.car
-    this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * 2.237)}</b> mph<small>${car.title}</small>` : '')
-    this.el.cross!.style.display = (!car && player.weapon !== 'fists') || (car && gun.driveBy) ? '' : 'none'
+    this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * 2.237)}</b> mph<small>${car.spec.mode === 'heli' || car.spec.mode === 'plane' ? `${Math.max(0, Math.round(car.node.position.y * 3.281))} ft, ` : ''}${car.title}</small>` : '')
+    this.el.cross!.style.display = !scoped && ((!car && player.weapon !== 'fists') || (car && (gun.driveBy || car.spec.armed || car.spec.mode === 'tank'))) ? '' : 'none'
     this.drawMap()
   }
 
   /** North turns with the camera; the hero stays in the middle. */
   private drawMap() {
     const g = this.map, w = 464, h = 336, player = G.player!, p = player.position, yaw = G.camera?.yaw ?? 0
-    const scale = player.car ? 1.5 - Math.min(0.6, player.speed * 0.014) : 2.1
+    const scale = player.car ? 1.5 - Math.min(0.9, player.speed * 0.014) : 2.1
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = '#2b8fa8'
     g.fillRect(0, 0, w, h)
@@ -190,7 +194,10 @@ export default class Hud extends Behaviour {
     g.translate(-p.x, -p.z)
     g.fillStyle = '#d9c08c'
     g.fillRect(-LAND, -LAND, LAND * 2, LAND * 2)
+    g.fillStyle = '#8f9a6d'
+    g.fillRect(AIRFIELD.x - AIRFIELD.w / 2, AIRFIELD.z - AIRFIELD.l / 2, AIRFIELD.w, AIRFIELD.l)
     g.fillStyle = '#56505f'
+    g.fillRect(AIRFIELD.runway - 15, AIRFIELD.z - AIRFIELD.l / 2 + 15, 30, AIRFIELD.l - 30)
     const a = roadLine(0) - ROAD / 2, size = BLOCKS * PITCH + ROAD
     g.fillRect(a, a, size, size)
     g.fillStyle = '#c9b9c4'

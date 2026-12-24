@@ -6,14 +6,11 @@ import { CAST, anyone, personFile, type Part } from './lib/people'
 import { angleDelta, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
 import Vehicle from './Vehicle'
+import { vehicleFile } from './lib/vehicles'
 import type { WeaponId } from './lib/weapons'
 
 type Way = readonly [dx: number, dz: number]
 const WAYS: readonly Way[] = [[0, 1], [1, 0], [0, -1], [-1, 0]]
-const PREFABS: Record<string, string> = {
-  Sedan: 'Assets/Prefabs/Sedan.prefab.json', Taxi: 'Assets/Prefabs/Taxi.prefab.json', Police: 'Assets/Prefabs/Police.prefab.json', Sports: 'Assets/Prefabs/Sports.prefab.json',
-  Suv: 'Assets/Prefabs/Suv.prefab.json', Pickup: 'Assets/Prefabs/Pickup.prefab.json', Van: 'Assets/Prefabs/Van.prefab.json',
-}
 /** Kept ready for police, gangs and missions. */
 const RESERVE: readonly Part[] = ['cop', 'gang', 'cop', 'swat', 'citizen', 'cop', 'gang', 'swat', 'soldier', 'gang', 'cop', 'gang', 'swat', 'citizen', 'soldier', 'cop', 'gang', 'swat', 'gang', 'cop']
 /** Follows the right-hand lane from crossing to crossing. */
@@ -42,7 +39,7 @@ export default class Traffic extends Behaviour {
 
   async onStart() {
     G.traffic = this
-    const kinds = ['Sedan', 'Taxi', 'Suv', 'Sedan', 'Van', 'Pickup', 'Sports', 'Sedan', 'Suv', 'Taxi']
+    const kinds = ['Sedan', 'Taxi', 'Coupe', 'Hatch', 'Suv', 'Van', 'Muscle', 'Pickup', 'Sedan', 'Coupe', 'Spider', 'Taxi', 'Limo', 'Hatch', 'Ambulance', 'Suv']
     const person = async (list: Npc[], part: Part, look: string) => {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
       if (!n) return
@@ -52,7 +49,7 @@ export default class Traffic extends Behaviour {
     }
     for (let n = 0; n < Math.max(this.cars, this.people, this.parked, RESERVE.length); n++) {
       if (n < this.cars) { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }
-      if (n < this.parked) { const c = await this.create(pick(['Sedan', 'Sports', 'Suv', 'Pickup', 'Sedan'])); if (c) { this.standing.push(c); this.park(c, 12) } }
+      if (n < this.parked) { const c = await this.create(['Coupe', 'Stiletto', 'Sedan', 'Hatch', 'Muscle', 'Suv', 'Spider', 'Pickup', 'Sedan'][n % 9]!); if (c) { this.standing.push(c); this.park(c, 12) } }
       if (n < this.people) { await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); const p = this.crowd.at(-1); if (p) this.placePerson(p, 8) }
       const part = RESERVE[n]
       if (part) await person(this.pool, part, anyone(part))
@@ -62,7 +59,7 @@ export default class Traffic extends Behaviour {
 
   /** A new car, far below the map until someone places it. */
   async create(kind: string): Promise<Vehicle | null> {
-    const e = await this.instantiate(PREFABS[kind] ?? PREFABS.Sedan!, { x: rand(-300, 300), y: -11, z: rand(-300, 300) })
+    const e = await this.instantiate(vehicleFile(kind), { x: rand(-300, 300), y: -11, z: rand(-300, 300) })
     return e.get(Vehicle)
   }
   /** Borrows someone from the reserve. */

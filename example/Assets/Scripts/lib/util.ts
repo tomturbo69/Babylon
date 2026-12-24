@@ -1,6 +1,6 @@
 import { Color3, PBRMaterial, PhysicsRaycastResult, PhysicsShapeCapsule, Quaternion, Vector3 } from '@babylonjs/core'
 import type { AbstractMesh, PhysicsBody, Scene } from '@babylonjs/core'
-import { HALF, LAND } from './layout'
+import { AIRFIELD, HALF, LAND } from './layout'
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 export const rand = (a: number, b: number): number => a + Math.random() * (b - a)
@@ -10,7 +10,7 @@ export const damp = (from: number, to: number, rate: number, dt: number): number
 export const angleDelta = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const flatDistance = (a: Vector3, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
 export const inCity = (p: Vector3): boolean => Math.abs(p.x) < HALF + 8 && Math.abs(p.z) < HALF + 8
-export const onLand = (p: Vector3): boolean => Math.abs(p.x) < LAND && Math.abs(p.z) < LAND
+export const onLand = (p: Vector3): boolean => (Math.abs(p.x) < LAND && Math.abs(p.z) < LAND) || (Math.abs(p.x - AIRFIELD.x) < AIRFIELD.w / 2 && Math.abs(p.z) < AIRFIELD.l / 2)
 
 /** Turns a direction by a rotation without allocating. */
 export function turn(q: Quaternion, x: number, y: number, z: number, out: Vector3): Vector3 {
@@ -44,7 +44,7 @@ export function personBody(body: PhysicsBody, scene: Scene, rigid: boolean): voi
   body.shape = shape
   if (old && owned.has(old)) old.dispose()
   owned.add(shape)
-  body.setMassProperties({ mass: 80, centerOfMass: new Vector3(0, 0.9, 0), inertia: rigid ? Vector3.Zero() : new Vector3(18, 4, 18), inertiaOrientation: Quaternion.Identity() })
+  body.setMassProperties({ mass: 80, centerOfMass: new Vector3(0, 0.9, 0), inertia: rigid ? Vector3.Zero() : new Vector3(0.24, 0.05, 0.24), inertiaOrientation: Quaternion.Identity() })
 }
 const owned = new WeakSet<object>()
 

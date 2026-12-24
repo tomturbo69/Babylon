@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "name": "Taxi",
+  "name": "Suv",
   "entities": [
     {
-      "id": "taxi",
-      "name": "Taxi",
+      "id": "suv",
+      "name": "Suv",
       "parent": null,
       "enabled": true,
       "transform": {
@@ -27,14 +27,14 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Taxi.glb",
+          "src": "Assets/Models/Vehicles/Suv.glb",
           "castShadows": true,
           "receiveShadows": true
         },
         "physics": {
           "body": "dynamic",
           "shape": "box",
-          "mass": 1350,
+          "mass": 1900,
           "friction": 0.3,
           "restitution": 0.1,
           "linearDamping": 0.02,
@@ -45,7 +45,7 @@
             "src": "Assets/Scripts/Vehicle.ts",
             "enabled": true,
             "props": {
-              "kind": "Taxi"
+              "kind": "Suv"
             }
           }
         ]

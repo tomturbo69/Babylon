@@ -3,6 +3,7 @@ import { Behaviour } from '@studio/runtime'
 import { roadLine } from './lib/layout'
 import { G } from './lib/state'
 import { angleDelta, cast, clamp, flatDistance } from './lib/util'
+import Aircraft from './Aircraft'
 import type Npc from './Npc'
 import type { Route } from './Traffic'
 import type Vehicle from './Vehicle'
@@ -71,6 +72,7 @@ export default class Wanted extends Behaviour {
       }
     } else this.heat = Math.max(0, this.heat - dt * 1.5)
 
+    this.updateHeli(dt)
     const wanted = [0, 1, 2, 4, 5, 6][this.stars]!
     if (this.patrols.length < wanted && !this.building && (this.dispatch -= dt) < 0) void this.reinforce()
     let active = 0
@@ -86,7 +88,7 @@ export default class Wanted extends Behaviour {
     this.building = true
     this.dispatch = 2.5
     try {
-      const car = await G.traffic?.create('Police')
+      const car = await G.traffic?.create(this.stars >= 5 && !this.patrols.some(q => q.car.kind === 'Tank') ? 'Tank' : this.stars >= 4 && !this.patrols.some(q => q.car.kind === 'Swatvan') ? 'Swatvan' : 'Police')
       if (!car) return
       const p: Patrol = { car, route: null, crew: 0, officers: [], stuck: 0, back: 0, look: 0, sees: false }
       this.patrols.push(p)
@@ -103,11 +105,51 @@ export default class Wanted extends Behaviour {
     p.car.driver = 'cop'
     p.car.handbrake = false
     p.car.siren = true
-    p.crew = 2
+    p.crew = p.car.kind === 'Tank' ? 0 : p.car.kind === 'Swatvan' ? 4 : 2
     p.route = null
     p.stuck = p.back = 0
   }
   private standDown(p: Patrol) { p.car.siren = false }
+
+  // --- Police helicopter, from four stars ---------------------------------------------------------------------------------
+  private heli: Aircraft | null = null
+  private heliBusy = false
+  private heliWait = 0
+  private circle = 0
+  private salvo = 0
+  private async callHeli() {
+    this.heliBusy = true
+    try {
+      this.heli ??= (await G.traffic?.create('PoliceHeli')) as Aircraft | null
+      const p = G.player?.position, h = this.heli
+      if (!p || !h) return
+      const a = Math.random() * 6.28
+      h.reset()
+      h.place(p.x + Math.sin(a) * 210, 70, p.z + Math.cos(a) * 210, a + Math.PI)
+      h.driver = 'cop'
+      h.revs = 1
+    } finally { this.heliBusy = false }
+  }
+  private updateHeli(dt: number) {
+    const h = this.heli, player = G.player!
+    this.heliWait -= dt
+    if (this.stars >= 4 && !this.heliBusy && this.heliWait < 0 && (!h || h.wrecked || h.driver !== 'cop' || h.node.position.y < -3) && h !== player.car) { this.heliWait = 45; void this.callHeli() }
+    if (!h || h.wrecked || h.driver !== 'cop') return
+    const p = player.position
+    if (this.stars < 4) { h.steerTo(p.x + 600, 120, p.z + 600, p.x + 600, p.z + 600); if (flatDistance(h.node.position, p) > 400) { h.driver = 'none'; h.place(0, -40, 0, 0) } return }
+    this.circle += dt * 0.22
+    const x = p.x + Math.sin(this.circle) * 34, z = p.z + Math.cos(this.circle) * 34, q = h.node.position
+    // Rooftops first, then come down to the street.
+    const roof = cast(this.scene, a.set(q.x, q.y - 3, q.z), b.set(q.x, 0, q.z), h.body)
+    h.steerTo(x, Math.max(p.y + 24, (roof && roof.point.y > 3 ? roof.point.y + 14 : 0)), z, p.x, p.z)
+    if (flatDistance(q, p) > 95) return
+    const hit = cast(this.scene, a.set(q.x, q.y - 1, q.z), b.set(p.x, p.y + 1.1, p.z), h.body)
+    if (hit && !G.targets.get(hit.id ?? '')) return
+    this.spotted()
+    this.salvo -= dt
+    if (this.salvo < 0) this.salvo = 4.5
+    if (this.salvo > 3.2) h.shoot('npc', b.set(p.x, p.y + 1, p.z), 0.022 + player.speed * 0.002)
+  }
 
   private chase(p: Patrol, dt: number, far: number) {
     const { car } = p, player = G.player!, target = player.position
@@ -136,10 +178,10 @@ export default class Wanted extends Behaviour {
       if (Math.abs(car.speed) < 2.5) {
         for (const side of [-1, 1]) {
           if (p.crew <= 0) break
-          const o = G.traffic?.recruit('cop', car.local(side * 1.7, 0.15, 0.3), this.stars >= 4 ? 'rifle' : this.stars >= 3 ? 'smg' : 'pistol')
+          const o = G.traffic?.recruit('cop', car.local(side * 1.7, 0.15, p.crew > 2 ? -1 : 0.6), car.kind === 'Swatvan' || this.stars >= 4 ? 'rifle' : this.stars >= 3 ? 'smg' : 'pistol', car.kind === 'Swatvan' ? 'swat' : 'cop')
           if (o) { p.officers.push(o); p.crew-- }
         }
-        if (p.crew === 0) car.driver = 'none'
+        if (p.crew === 0 && car.kind !== 'Tank') car.driver = 'none'
       }
       return
     }
@@ -169,6 +211,6 @@ export default class Wanted extends Behaviour {
 
   /** For the minimap. */
   get police(): readonly { node: { position: Vector3 }; car: boolean }[] {
-    return [...this.patrols.filter(p => p.car.siren && !p.car.wrecked).map(p => ({ node: p.car.node, car: true })), ...this.patrols.flatMap(p => p.officers.filter(o => !o.down && !o.idle).map(o => ({ node: o.node, car: false })))]
+    return [...(this.heli && this.heli.driver === 'cop' && !this.heli.wrecked && this.stars > 0 ? [{ node: this.heli.node, car: true }] : []), ...this.patrols.filter(p => p.car.siren && !p.car.wrecked).map(p => ({ node: p.car.node, car: true })), ...this.patrols.flatMap(p => p.officers.filter(o => !o.down && !o.idle).map(o => ({ node: o.node, car: false })))]
   }
 }

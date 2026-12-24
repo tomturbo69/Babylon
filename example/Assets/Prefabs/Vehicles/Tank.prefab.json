@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "name": "Pickup",
+  "name": "Tank",
   "entities": [
     {
-      "id": "pickup",
-      "name": "Pickup",
+      "id": "tank",
+      "name": "Tank",
       "parent": null,
       "enabled": true,
       "transform": {
@@ -27,14 +27,14 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Pickup.glb",
+          "src": "Assets/Models/Vehicles/Tank.glb",
           "castShadows": true,
           "receiveShadows": true
         },
         "physics": {
           "body": "dynamic",
           "shape": "box",
-          "mass": 1800,
+          "mass": 24000,
           "friction": 0.3,
           "restitution": 0.1,
           "linearDamping": 0.02,
@@ -42,10 +42,10 @@
         },
         "scripts": [
           {
-            "src": "Assets/Scripts/Vehicle.ts",
+            "src": "Assets/Scripts/Tank.ts",
             "enabled": true,
             "props": {
-              "kind": "Pickup"
+              "kind": "Tank"
             }
           }
         ]

@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "name": "Sports",
+  "name": "Caribe",
   "entities": [
     {
-      "id": "sports",
-      "name": "Sports",
+      "id": "caribe",
+      "name": "Caribe",
       "parent": null,
       "enabled": true,
       "transform": {
@@ -27,14 +27,14 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Sports.glb",
+          "src": "Assets/Models/Vehicles/Caribe.glb",
           "castShadows": true,
           "receiveShadows": true
         },
         "physics": {
           "body": "dynamic",
           "shape": "box",
-          "mass": 1200,
+          "mass": 4800,
           "friction": 0.3,
           "restitution": 0.1,
           "linearDamping": 0.02,
@@ -42,10 +42,10 @@
         },
         "scripts": [
           {
-            "src": "Assets/Scripts/Vehicle.ts",
+            "src": "Assets/Scripts/Aircraft.ts",
             "enabled": true,
             "props": {
-              "kind": "Sports"
+              "kind": "Caribe"
             }
           }
         ]

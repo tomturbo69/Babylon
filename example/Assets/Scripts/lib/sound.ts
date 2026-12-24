@@ -52,7 +52,7 @@ export const Sound = {
   shot(weapon: string, volume: number): void {
     const c = ready()
     if (!c) return
-    const heavy = weapon === 'shotgun' ? 1.5 : weapon === 'rifle' ? 1.2 : weapon === 'smg' ? 0.8 : 1
+    const heavy = weapon === 'shotgun' ? 1.5 : weapon === 'sniper' ? 1.7 : weapon === 'magnum' ? 1.4 : weapon === 'rifle' ? 1.2 : weapon === 'smg' ? 0.8 : 1
     if (weapon === 'launcher') { burst(c, { volume: volume * 0.9, length: 0.9, from: 2600, to: 160 }); return }
     burst(c, { volume: volume * heavy * 0.8, length: 0.16 * heavy, from: 5200, to: 300 })
     burst(c, { volume: volume * 0.3, length: 0.5, from: 900, to: 120, delay: 0.02 })
@@ -126,6 +126,20 @@ export const Sound = {
     lfo.connect(depth).connect(chop.gain); source.connect(filter).connect(chop).connect(gain).connect(master)
     source.start(); lfo.start()
     return { set(volume) { gain.gain.setTargetAtTime(volume, c.currentTime, 0.1) }, stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.1); source.stop(c.currentTime + 0.5); lfo.stop(c.currentTime + 0.5) } }
+  },
+
+  propeller(): Loop {
+    const c = ready()
+    if (!c) return SILENT
+    const a = c.createOscillator(), b = c.createOscillator(), source = c.createBufferSource(), filter = c.createBiquadFilter(), air = c.createGain(), gain = c.createGain()
+    a.type = 'sawtooth'; b.type = 'sawtooth'; source.buffer = noise; source.loop = true
+    filter.type = 'lowpass'; filter.frequency.value = 700; air.gain.value = 0.5; gain.gain.value = 0
+    a.connect(filter); b.connect(filter); source.connect(air).connect(filter); filter.connect(gain).connect(master)
+    a.start(); b.start(); source.start()
+    return {
+      set(volume, pitch) { const t = c.currentTime; a.frequency.setTargetAtTime(74 * pitch, t, 0.1); b.frequency.setTargetAtTime(75.7 * pitch, t, 0.1); filter.frequency.setTargetAtTime(420 + 420 * pitch, t, 0.1); gain.gain.setTargetAtTime(volume * 0.6, t, 0.1) },
+      stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.1); for (const n of [a, b, source]) n.stop(c.currentTime + 0.5) },
+    }
   },
 
   /** Car radio: a synthwave loop. Returns a function that switches it off. */

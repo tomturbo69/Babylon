@@ -2,7 +2,8 @@
 // Overwrites Assets/Scenes/City.scene.json, so hand edits to that scene belong in here, or stop running this.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { BLOCKS, CURB, HALF, LAND, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
+import { AIRFIELD, BLOCKS, CURB, HALF, LAND, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
+import { SPECS } from '../Assets/Scripts/lib/vehicles.ts'
 import { writeModels } from './models.mjs'
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
@@ -188,6 +189,50 @@ for (const [x, z, yaw, length, height] of [[roadLine(3), blockCenter(0) - 5, 0, 
   entity('Ramp', city, { at: [x, height / 2 - 0.18, z], rot: [-slope, yaw, 0], scale: [6.5, 0.4, Math.hypot(length, height)], mesh: shape('box'), material: { ...base, color: '#e07b1f', roughness: 0.6 }, physics: FIXED })
 }
 
+// --- Airport island, army base and marina ------------------------------------------------------------------------------
+const MASS = { Limo: 2100, Stiletto: 1250, Spider: 1150, Hatch: 900, Suv: 1900, Pickup: 1900, Van: 2100, Ambulance: 2400, Swatvan: 4200, Tank: 24000, Helicopter: 1500, PoliceHeli: 1500, Skyhopper: 1100, Caribe: 4800, Speedboat: 2600 }
+const FLIES = { heli: 'Aircraft', plane: 'Aircraft', tank: 'Tank', boat: 'Boat', car: 'Vehicle' }
+function vehicle(name, props = {}) {
+  return { mesh: model(`Vehicles/${name}`), physics: { body: 'dynamic', shape: 'box', mass: MASS[name] ?? 1500, friction: 0.3, restitution: 0.1, linearDamping: 0.02, angularDamping: 0.4 }, ...scripts({ src: FLIES[SPECS[name].mode], props: { kind: name, ...props } }) }
+}
+const fleet = entity('Vehicles', null)
+const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x, y, z], rot: [0, yaw, 0], ...vehicle(name, { parked: true, keep: true }) })
+{
+  const { x, w, l, runway } = AIRFIELD, apron = x + 5
+  entity('Airport island', world, { at: [x, -5, 0], scale: [w, 10, l], mesh: shape('box', false), material: shaded('Airfield', 'Airfield', { asphaltColor: scan('Asphalt_c'), asphaltDetail: scan('Asphalt_n'), grassColor: scan('Grass_c'), grassDetail: scan('Grass_n'), runway, taxiway: runway + 45, apron }), physics: FIXED })
+  const field = entity('Airport', null)
+  FIXED_ROOTS.add(field)
+  const wall = (name, mat, px, pz, sx, sy, sz, y = 0) => entity(name, field, { at: [px, y + sy / 2, pz], scale: [sx, sy, sz], mesh: shape('box'), material: mat, physics: FIXED })
+  // Hangars are open towards the apron.
+  const hangar = (px, pz, mat) => {
+    wall('Hangar', mat, px + 14, pz, 0.6, 11, 34); wall('Hangar', mat, px, pz - 17, 28, 11, 0.6); wall('Hangar', mat, px, pz + 17, 28, 11, 0.6); wall('Hangar roof', mat, px, pz, 29.5, 0.7, 36, 11)
+    wall('Hangar', mat, px - 14, pz - 15.4, 0.6, 11, 3); wall('Hangar', mat, px - 14, pz + 15.4, 0.6, 11, 3); wall('Hangar lintel', mat, px - 14, pz, 0.6, 2.2, 28, 8.8)
+  }
+  hangar(x + 88, -70, M.shed[0]); hangar(x + 88, -118, M.shed[1 % M.shed.length]); hangar(x + 88, 70, M.shed[0])
+  wall('Terminal', M.deco[0], x + 92, 0, 24, 9, 70); wall('Tower', M.white, x + 92, 24, 8, 24, 8); wall('Tower cab', M.towers[1], x + 92, 24, 11, 4, 11, 24); wall('Tower roof', M.white, x + 92, 24, 12.5, 0.6, 12.5, 28)
+  sign(x + 79.8, 7, -8, 26, 1.8, '#2de2ff', 90)
+  // Fort Neon, fenced, in the north.
+  const olive = { ...base, color: '#6f7257', roughness: 0.9 }, fence = { ...base, color: '#5d6262', metallic: 0.6, roughness: 0.6 }, fx = x + 62, fz = 235
+  for (const [px, pz, sx, sz] of [[fx, fz + 40, 100, 0.4], [fx - 50, fz, 0.4, 80], [fx + 50, fz, 0.4, 80], [fx - 29, fz - 40, 42, 0.4], [fx + 29, fz - 40, 42, 0.4]]) wall('Fence', fence, px, pz, sx, 3, sz)
+  for (const [px, pz] of [[-28, 22], [0, 22], [28, 22]]) { wall('Barracks', olive, fx + px, fz + pz, 20, 5, 12); entity('Barracks roof', field, { at: [fx + px, 5.6, fz + pz], rot: [0, 0, 0], scale: [21.5, 1.4, 13.5], mesh: shape('box'), material: { ...base, color: '#4a4d3b', roughness: 0.95 } }) }
+  for (const s of [-1, 1]) { wall('Watch tower', olive, fx + s * 45, fz - 35, 3, 9, 3); wall('Watch tower top', olive, fx + s * 45, fz - 35, 4.6, 2.6, 4.6, 9) }
+  for (let k = 0; k < 6; k++) entity('Crate', field, { at: [fx + 36 + (k % 3) * 2.1, 0.8 + Math.floor(k / 3) * 1.6, fz + 2], rot: [0, k * 7, 0], scale: [1.8, 1.6, 1.8], mesh: shape('box'), material: { ...base, color: '#5b5a3c' }, physics: FIXED })
+  parked('Tank', fx - 20, 0.1, fz - 6, 180); parked('Tank', fx - 8, 0.1, fz - 6, 180); parked('PoliceHeli', fx + 22, 0.1, fz - 10, 200)
+  // Bridge to the city.
+  entity('Bridge', world, { at: [-LAND, -0.45, -180], scale: [14, 1, 16], mesh: shape('box', false), material: { ...base, color: '#8f8b83' }, physics: FIXED })
+  parked('Skyhopper', x + 40, 0.1, -40, 250); parked('Skyhopper', x + 40, 0.1, 40, 290); parked('Caribe', x + 34, 0.1, 100, 270); parked('Skyhopper', x + 86, 0.1, -70, 270); parked('Helicopter', x + 42, 0.1, -92, 250)
+  parked('Ambulance', x + 70, 0.1, 44, 180); parked('Pickup', x + 70, 0.1, -30, 0)
+  // Marina: three jetties in the south.
+  const plank = { ...base, color: '#8a7356', roughness: 0.9 }
+  for (const k of [-24, 0, 24]) {
+    entity('Jetty', world, { at: [k, -0.15, -LAND - 16], scale: [3, 0.3, 34], mesh: shape('box'), material: plank, physics: FIXED })
+    for (const z of [2, 12, 22, 32]) for (const s of [-1.4, 1.4]) entity('Post', world, { at: [k + s, -1.2, -LAND - z], scale: [0.28, 3.4, 0.28], mesh: shape('cylinder'), material: { ...base, color: '#5a4a38' } })
+  }
+  parked('Speedboat', -18, -1.3, -LAND - 18, 180); parked('Speedboat', 6, -1.3, -LAND - 18, 180); parked('Speedboat', 30, -1.3, -LAND - 18, 180)
+  parked('Helicopter', PLACES.hospital.x + 26, CURB + 0.05, PLACES.hospital.z + 6, 180); parked('Swatvan', PLACES.police.x - 24, 0.15, PLACES.police.z - 7, 90)
+  parked('Stiletto', PLACES.start.x + 12, 0.15, PLACES.start.z - 4.5, 90); parked('Spider', PLACES.start.x - 12, 0.15, PLACES.start.z - 4.5, 90)
+}
+
 // --- Player and prefabs -------------------------------------------------------------------------------------------------
 const person = name => ({ mesh: model(`People/${name}`), physics: { body: 'dynamic', shape: 'capsule', mass: 80, friction: 0, restitution: 0, linearDamping: 0, angularDamping: 0.6 } })
 entity('Player', null, { at: [PLACES.start.x, CURB + 0.05, PLACES.start.z], tags: ['player'], ...person('Hero'), ...scripts('Player') })
@@ -198,9 +243,7 @@ for (const file of readdirSync(new URL('../Assets/Models/People/', import.meta.u
   if (name !== 'Hero') prefab(`People/${name}`, { ...person(name), ...scripts({ src: 'Npc', props: { look: name } }) })
 }
 prefab('Guns', { mesh: model('Guns') })
-const CARS = { Sedan: 1300, Taxi: 1350, Police: 1600, Sports: 1200, Suv: 1800, Pickup: 1800, Van: 2100 }
-for (const [name, mass] of Object.entries(CARS)) prefab(name, { mesh: model(name), physics: { body: 'dynamic', shape: 'box', mass, friction: 0.3, restitution: 0.1, linearDamping: 0.02, angularDamping: 0.4 }, ...scripts({ src: 'Vehicle', props: { kind: name } }) })
-prefab('Helicopter', { mesh: model('Helicopter'), physics: { body: 'kinematic', shape: 'box', mass: 2000, friction: 0.3, restitution: 0.1 }, ...scripts('Helicopter') })
+for (const [name, spec] of Object.entries(SPECS)) prefab(`Vehicles/${name}`, vehicle(name))
 
 write('Assets/Scenes/City.scene.json', {
   formatVersion: 1, name: 'City',

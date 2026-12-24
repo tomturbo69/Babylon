@@ -1,32 +1,15 @@
 import { PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Vector3 } from '@babylonjs/core'
 import type { AbstractMesh, TransformNode } from '@babylonjs/core'
-import { Behaviour, type CollisionInfo, type Entity } from '@studio/runtime'
+import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { Sound, type Loop } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
 import { cast, clamp, damp, pick, tint, turn } from './lib/util'
+import { specOf, type Spec } from './lib/vehicles'
 
-interface Spec {
-  /** Full-throttle acceleration in m/s² and top speed in m/s. */
-  power: number; top: number
-  /** Tyre friction. */
-  grip: number
-  health: number; size: [width: number, height: number, length: number]; colors: readonly string[]
-}
-const COLORS = ['#b3261e', '#1d4e89', '#e8e8e4', '#22252a', '#2e7d5b', '#d69a1f', '#8c96a3', '#6b2f7a', '#3a8fb7'] as const
-export const SPECS: Record<string, Spec> = {
-  Sedan: { power: 7.5, top: 38, grip: 1.25, health: 700, size: [1.86, 1.43, 4.6], colors: COLORS },
-  Taxi: { power: 7.5, top: 38, grip: 1.25, health: 700, size: [1.86, 1.43, 4.6], colors: ['#f2b705'] },
-  Police: { power: 10.5, top: 48, grip: 1.5, health: 900, size: [1.86, 1.43, 4.6], colors: ['#14171c'] },
-  Sports: { power: 13, top: 60, grip: 1.6, health: 600, size: [1.94, 1.2, 4.5], colors: ['#e01e2b', '#f5c400', '#12a37a', '#f4f4f4', '#ff6a13'] },
-  Suv: { power: 8, top: 40, grip: 1.25, health: 950, size: [2.0, 1.8, 4.7], colors: COLORS },
-  Pickup: { power: 8, top: 38, grip: 1.15, health: 950, size: [2.0, 1.75, 5.2], colors: COLORS },
-  Van: { power: 6, top: 32, grip: 1.1, health: 1000, size: [2.04, 2.1, 5.0], colors: ['#f4f4f4', '#c9ced6', '#3a6ea5', '#d9822b'] },
-}
 export type Driver = 'none' | 'player' | 'traffic' | 'cop'
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const
 /** Suspension rays start this far above the ground line and reach this far below it. */
 const RAY_TOP = 0.75, DROOP = 0.16
-const COM = 0.42
 
 const up = new Vector3(), forward = new Vector3(), right = new Vector3(), centre = new Vector3(), velocity = new Vector3(), spin = new Vector3()
 const from = new Vector3(), to = new Vector3(), arm = new Vector3(), at = new Vector3(), push = new Vector3(), heading = new Vector3(), side = new Vector3()
@@ -52,9 +35,11 @@ export default class Vehicle extends Behaviour implements Target {
   color = '#ffffff'
   /** Never recycled by Traffic.ts while set, for example a mission car. */
   keep = false
+  /** Belongs to this place and comes back to it. Set for the vehicles that stand in the scene. */
+  parked = false
   readonly bleeds = false
 
-  private wheels: { node: TransformNode; rest: Vector3; radius: number; drop: number }[] = []
+  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number }[] = []
   private lights: TransformNode[] = []
   private meshes: readonly AbstractMesh[] = []
   private angle = 0
@@ -67,8 +52,12 @@ export default class Vehicle extends Behaviour implements Target {
   private wail: Loop | null = null
 
   /** Name on the dashboard. */
-  get title(): string { return this.kind }
-  get spec(): Spec { return SPECS[this.kind] ?? SPECS.Sedan! }
+  get title(): string { return this.spec.title }
+  get spec(): Spec { return specOf(this.kind) }
+  protected get mass(): number { return this.body?.getMassProperties().mass || 1300 }
+  private get balance(): number { return this.spec.balance ?? 0.42 }
+  /** Helps against tipping over. */
+  protected get upright(): boolean { return true }
 
   onStart() {
     this.meshes = this.entity.meshes
@@ -80,11 +69,26 @@ export default class Vehicle extends Behaviour implements Target {
       // glTF X is mirrored.
       this.wheels.push({ node, rest: new Vector3(-node.position.x, node.position.y, node.position.z), radius: node.position.y, drop: 0 })
     }
+    for (const [x, z] of this.spec.feet ?? []) this.wheels.push({ node: null, rest: new Vector3(x, 0.4, z), radius: 0.4, drop: 0 })
     this.lights = ['SirenL', 'SirenR'].flatMap(n => nodes.find(x => x.name === n) ?? [])
+    this.node.rotationQuaternion ??= Quaternion.FromEulerVector(this.node.rotation)
+    this.home.copyFrom(this.node.position)
+    this.homeTurn.copyFrom(this.node.rotationQuaternion)
     this.reset()
     G.cars.add(this)
     G.targets.set(this.entity.id, this)
   }
+  private readonly home = new Vector3()
+  private readonly homeTurn = new Quaternion()
+  /** The hero drives. */
+  control(input: Input, _dt: number) {
+    const pedal = (b: number) => input.gamepad()?.buttons[b]?.value ?? 0
+    this.throttle = clamp(input.axis('vertical') + pedal(7) - pedal(6), -1, 1)
+    this.steer = input.axis('horizontal')
+    this.handbrake = input.isDown('Space') || input.padDown(0)
+  }
+  /** 1 next to the camera, 0 at `range` metres. */
+  protected nearness(range: number): number { return G.camera ? Sound.falloff(Vector3.Distance(G.camera.node.position, this.node.position), range) : 0 }
   onDestroy() {
     G.cars.delete(this)
     G.targets.delete(this.entity.id)
@@ -110,10 +114,10 @@ export default class Vehicle extends Behaviour implements Target {
   }
   paint(color: string) {
     this.color = color
-    for (const m of this.meshes) if (m.name.endsWith(':Paint')) tint(m, color)
+    for (const m of this.meshes) if (m.material?.name.startsWith('Paint')) tint(m, color)
   }
   private setBody() {
-    const { body, scene, spec: { size: [w, h, l] } } = this
+    const { body, scene, spec: { size: [w, h, l], mode } } = this
     if (!body || body.shape instanceof PhysicsShapeContainer) return
     const container = new PhysicsShapeContainer(scene)
     const add = (y: number, z: number, x: number, height: number, length: number) => {
@@ -121,11 +125,14 @@ export default class Vehicle extends Behaviour implements Target {
       s.material = { friction: 0.25, restitution: 0.12 }
       container.addChild(s)
     }
-    add(0.66, 0, w, 0.62, l)
-    add((0.95 + h) / 2, -0.3, w * 0.78, h - 0.95, l * 0.45)
+    if (mode === 'car') { add(0.62, 0, w, 0.62, l); add((0.9 + h) / 2, -0.3, w * 0.78, h - 0.9, l * 0.42) }
+    else if (mode === 'tank') { add(1.0, 0, w, 1.2, l); add(2, -0.3, 2.4, 0.8, 3) }
+    else if (mode === 'heli') { add(1.35, 0, 1.8, 2, 4); add(0.12, 0.2, w, 0.24, 3.4); add(2.1, -4.2, 0.4, 0.6, 4.4) }
+    else if (mode === 'plane') { const y = this.kind === 'Caribe' ? 1.9 : 1.6, span = this.kind === 'Caribe' ? 15 : 10.6; add(y, 0, w, 1.3, l); add(this.kind === 'Caribe' ? 1.55 : 2.4, 0, span, 0.2, 1.4); add(y + 1, -l * 0.52, 3, 1.4, 1) }
+    else add(0.35, 0, w, h, l)
     body.shape = container
-    const m = body.getMassProperties().mass ?? 1300
-    body.setMassProperties({ mass: m, centerOfMass: new Vector3(0, COM, 0), inertia: new Vector3(m * 2.1, m * 2.3, m * 0.9), inertiaOrientation: Quaternion.Identity() })
+    const m = this.mass // The inertia is given per kilogram.
+    body.setMassProperties({ mass: m, centerOfMass: new Vector3(0, this.balance, 0), inertia: new Vector3(2.1, 2.3, 0.9).scaleInPlace((l / 4.6) ** 2), inertiaOrientation: Quaternion.Identity() })
   }
 
   place(x: number, y: number, z: number, yaw: number) {
@@ -142,16 +149,16 @@ export default class Vehicle extends Behaviour implements Target {
   onFixedUpdate(dt: number) {
     const { body, scene, spec } = this, q = this.node.rotationQuaternion
     if (!body || !q) return
-    const mass = body.getMassProperties().mass ?? 1300, quarter = mass / 4
+    const mass = this.mass, tracks = spec.mode === 'tank', quarter = mass / 4
     turn(q, 0, 1, 0, up); turn(q, 0, 0, 1, forward); turn(q, 1, 0, 0, right)
-    turn(q, 0, COM, 0, centre).addInPlace(this.node.position)
+    turn(q, 0, this.balance, 0, centre).addInPlace(this.node.position)
     body.getLinearVelocityToRef(velocity)
     body.getAngularVelocityToRef(spin)
     this.speed = Vector3.Dot(velocity, forward)
     const live = !this.wrecked && this.driver !== 'none', throttle = live ? this.throttle : 0
     const fast = Math.abs(this.speed)
     // Less lock at speed keeps the car controllable.
-    this.angle = damp(this.angle, (live ? this.steer : 0) * (0.62 / (1 + fast * 0.055)), 9, dt)
+    this.angle = damp(this.angle, (live && !tracks ? this.steer : 0) * (0.62 / (1 + fast * 0.055)), 9, dt)
 
     this.grounded = 0
     let slide = 0
@@ -197,7 +204,8 @@ export default class Vehicle extends Behaviour implements Target {
       side.scaleAndAddToRef(lateral, push)
       heading.scaleAndAddToRef(drive, push)
       // Pushing nearer the centre of mass keeps it from rolling over in corners.
-      up.scaleAndAddToRef(0.24, at)
+      up.scaleAndAddToRef(tracks ? 0.5 : 0.24, at)
+      if (tracks) { side.scaleToRef(-lateral, from); push.addInPlace(from); from.scaleInPlace(-1); body.applyImpulse(from, centre) }
       body.applyImpulse(push, at)
     }
     this.skid = this.grounded ? slide : 0
@@ -206,6 +214,13 @@ export default class Vehicle extends Behaviour implements Target {
     velocity.scaleToRef(-0.00055 * mass * fast * dt, push)
     if (this.grounded) up.scaleAndAddToRef(-0.012 * mass * fast * dt, push)
     body.applyImpulse(push, centre)
+    if (tracks && this.grounded) {
+      // One track runs faster than the other.
+      const want = live ? this.steer * (throttle < 0 ? -0.8 : 0.8) : 0
+      up.scaleToRef((want - Vector3.Dot(spin, up)) * mass * 2.3 * Math.min(1, 7 * dt), push)
+      body.applyAngularImpulse(push)
+    }
+    if (!this.upright) return
     Vector3.CrossToRef(up, Vector3.UpReadOnly, push)
     const calm = this.grounded ? 1.5 : 3
     push.scaleInPlace(mass * (this.grounded ? 2 : 5) * dt)
@@ -219,6 +234,7 @@ export default class Vehicle extends Behaviour implements Target {
     this.roll += this.speed * dt / 0.36
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!
+      if (!w.node) continue
       w.node.rotation.set(this.roll, i < 2 ? -this.angle : 0, 0)
       w.node.position.y = damp(w.node.position.y, w.rest.y - clamp(w.drop, -0.12, DROOP), 25, dt)
     }
@@ -231,24 +247,31 @@ export default class Vehicle extends Behaviour implements Target {
     turn(this.node.rotationQuaternion!, 0, 1, 0, up)
     this.flipped = up.y < 0.35 && Math.abs(this.speed) < 3 ? this.flipped + dt : 0
     if (this.flipped > 2 && this.driver !== 'none') { this.place(p.x, p.y + 1, p.z, this.yaw); this.flipped = 0 }
-    if (this.skid > 5 && fx && (this.smoke -= dt) < 0) { this.smoke = 0.05; for (const s of [-0.8, 0.8]) fx.puff('dust', this.local(s, 0.15, -1.4, at), 1) }
+    if (this.skid > 5 && fx && this.spec.mode === 'car' && (this.smoke -= dt) < 0) { this.smoke = 0.05; for (const s of [-0.8, 0.8]) fx.puff('dust', this.local(s, 0.15, -1.4, at), 1) }
 
     const share = this.health / this.spec.health
     if (!this.wrecked && share < 0.4 && fx && (this.smoke -= dt) < 0) { this.smoke = 0.09; fx.puff(this.fuse > 0 ? 'fire' : 'smoke', this.local(0, 0.95, 1.6, at), this.fuse > 0 ? 3 : 1) }
     if (this.wrecked && fx && (this.smoke -= dt) < 0) { this.smoke = 0.16; fx.puff('smoke', this.local(0, 1, 0.5, at), 1) }
     if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.explode()
-    if (p.y < -2 && !this.wrecked && this.driver !== 'player') { this.wrecked = true; this.driver = 'none' }
+    if (this.parked && (this.wrecked || p.y < -8) && G.player && Vector3.DistanceSquared(G.player.position, this.home) > 150 ** 2 && Vector3.DistanceSquared(G.player.position, p) > 150 ** 2) {
+      this.reset()
+      p.copyFrom(this.home)
+      this.node.rotationQuaternion!.copyFrom(this.homeTurn)
+      this.body?.setLinearVelocity(Vector3.Zero())
+      this.body?.setAngularVelocity(Vector3.Zero())
+    }
+    if (this.spec.mode === 'car' && p.y < -2 && !this.wrecked && this.driver !== 'player') { this.wrecked = true; this.driver = 'none' }
     this.updateSound()
   }
 
-  private updateSound() {
+  protected updateSound() {
     const listener = G.camera?.node.position, near = listener ? Vector3.Distance(listener, this.node.position) : 999
     const running = !this.wrecked && this.driver !== 'none' && near < 60
     if (running && !this.engine) this.engine = Sound.engine()
     if (!running && this.engine) { this.engine.stop(); this.engine = null }
     if (this.engine) {
       const fast = Math.abs(this.speed), gear = Math.min(4, Math.floor(fast / 11)), revs = (fast - gear * 11) / 11
-      this.engine.set((this.driver === 'player' ? 0.16 : 0.09) * Sound.falloff(near, 60), 0.75 + revs * 0.75 + gear * 0.08 + Math.abs(this.throttle) * 0.12, clamp(this.skid / 14, 0, 0.5) * Sound.falloff(near, 60))
+      this.engine.set((this.driver === 'player' ? 0.16 : 0.09) * Sound.falloff(near, 60), (this.spec.mode === 'tank' ? 0.5 : 0.75) + revs * 0.75 + gear * 0.08 + Math.abs(this.throttle) * 0.12, clamp(this.skid / 14, 0, 0.5) * Sound.falloff(near, 60))
     }
     const wail = this.siren && !this.wrecked && near < 170
     if (wail && !this.wail) this.wail = Sound.siren()
@@ -257,7 +280,10 @@ export default class Vehicle extends Behaviour implements Target {
   }
 
   onCollisionEnter(other: Entity, info: CollisionInfo) {
-    const hard = info.impulse / 1300
+    let hard = info.impulse / this.mass
+    const heavy = G.targets.get(other.id)
+    // A tank rolls over whatever is parked in its way.
+    if (heavy instanceof Vehicle && heavy.spec.mode === 'tank' && this.spec.mode !== 'tank' && Math.abs(heavy.speed) > 2) hard = Math.max(hard, 40)
     if (G.npcs.size && G.targets.get(other.id)?.bleeds) return
     if (hard < 2.5) return
     const near = G.camera ? Vector3.Distance(G.camera.node.position, info.point) : 99
@@ -284,7 +310,7 @@ export default class Vehicle extends Behaviour implements Target {
     const driver = this.driver, p = this.node.position.clone()
     this.driver = 'none'
     this.paint('#17130f')
-    this.body?.setLinearVelocity(new Vector3(0, 6.5, 0))
+    if (this.spec.mode !== 'tank') this.body?.setLinearVelocity(new Vector3(0, 6.5, 0))
     this.body?.setAngularVelocity(new Vector3(1.6, 0.4, 1.3))
     G.effects?.explode(p.add(new Vector3(0, 0.8, 0)), 7, this.lastHitBy, this)
     G.missions?.carDestroyed(this, this.lastHitBy)

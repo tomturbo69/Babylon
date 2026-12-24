@@ -149,6 +149,8 @@ export class HumanRig {
     this.height += (v[a + STRIDE - 1]! * (1 - k) + v[b + STRIDE - 1]! * k) * weight
   }
   private height = 0
+  /** Height of the hip joint above the feet. */
+  get hips(): number { return this.height * this.leg }
   private normalize(): void {
     const { local } = this
     for (let j = 0; j < N * 4; j += 4) {
@@ -328,4 +330,4 @@ export class HumanRig {
     this.gunNode?.position.set(0, -20, 0)
   }
 }
-const LENGTH: Record<WeaponId, number> = { fists: 0.1, pistol: 0.2, smg: 0.3, shotgun: 0.66, rifle: 0.72, launcher: 0.62 }
+const LENGTH: Record<WeaponId, number> = { fists: 0.1, pistol: 0.2, magnum: 0.28, smg: 0.3, shotgun: 0.66, rifle: 0.72, sniper: 0.86, launcher: 0.62, grenade: 0.1, molotov: 0.1, c4: 0.1 }

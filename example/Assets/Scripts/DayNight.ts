@@ -27,7 +27,7 @@ export default class DayNight extends Behaviour {
     for (const m of sky?.meshes ?? []) m.applyFog = false
     const materials = this.scene.materials.filter((m): m is PBRMaterial => m instanceof PBRMaterial)
     this.sky = materials.find(m => m.name.includes('Materials/Sky.')) ?? null
-    this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Street\.)/.test(m.name))
+    this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Street\.|Airfield\.)/.test(m.name))
     G.day = this
   }
   onDestroy() { if (G.day === this) G.day = null }

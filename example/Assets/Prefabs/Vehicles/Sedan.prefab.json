@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "name": "Van",
+  "name": "Sedan",
   "entities": [
     {
-      "id": "van",
-      "name": "Van",
+      "id": "sedan",
+      "name": "Sedan",
       "parent": null,
       "enabled": true,
       "transform": {
@@ -27,14 +27,14 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Van.glb",
+          "src": "Assets/Models/Vehicles/Sedan.glb",
           "castShadows": true,
           "receiveShadows": true
         },
         "physics": {
           "body": "dynamic",
           "shape": "box",
-          "mass": 2100,
+          "mass": 1500,
           "friction": 0.3,
           "restitution": 0.1,
           "linearDamping": 0.02,
@@ -45,7 +45,7 @@
             "src": "Assets/Scripts/Vehicle.ts",
             "enabled": true,
             "props": {
-              "kind": "Van"
+              "kind": "Sedan"
             }
           }
         ]

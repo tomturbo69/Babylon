@@ -27,21 +27,26 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Helicopter.glb",
+          "src": "Assets/Models/Vehicles/Helicopter.glb",
           "castShadows": true,
           "receiveShadows": true
         },
         "physics": {
-          "body": "kinematic",
+          "body": "dynamic",
           "shape": "box",
-          "mass": 2000,
+          "mass": 1500,
           "friction": 0.3,
-          "restitution": 0.1
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
         },
         "scripts": [
           {
-            "src": "Assets/Scripts/Helicopter.ts",
-            "enabled": true
+            "src": "Assets/Scripts/Aircraft.ts",
+            "enabled": true,
+            "props": {
+              "kind": "Helicopter"
+            }
           }
         ]
       }

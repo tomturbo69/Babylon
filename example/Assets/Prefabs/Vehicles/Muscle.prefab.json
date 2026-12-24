@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "name": "Sedan",
+  "name": "Muscle",
   "entities": [
     {
-      "id": "sedan",
-      "name": "Sedan",
+      "id": "muscle",
+      "name": "Muscle",
       "parent": null,
       "enabled": true,
       "transform": {
@@ -27,14 +27,14 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Sedan.glb",
+          "src": "Assets/Models/Vehicles/Muscle.glb",
           "castShadows": true,
           "receiveShadows": true
         },
         "physics": {
           "body": "dynamic",
           "shape": "box",
-          "mass": 1300,
+          "mass": 1500,
           "friction": 0.3,
           "restitution": 0.1,
           "linearDamping": 0.02,
@@ -45,7 +45,7 @@
             "src": "Assets/Scripts/Vehicle.ts",
             "enabled": true,
             "props": {
-              "kind": "Sedan"
+              "kind": "Muscle"
             }
           }
         ]

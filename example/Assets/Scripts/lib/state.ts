@@ -3,7 +3,6 @@ import type CameraRig from '../CameraRig'
 import type DayNight from '../DayNight'
 import type Effects from '../Effects'
 import type Game from '../Game'
-import type Helicopter from '../Helicopter'
 import type Hud from '../Hud'
 import type Missions from '../Missions'
 import type Npc from '../Npc'
@@ -31,7 +30,6 @@ export const G = {
   wanted: null as Wanted | null,
   missions: null as Missions | null,
   day: null as DayNight | null,
-  heli: null as Helicopter | null,
   cars: new Set<Vehicle>(),
   npcs: new Set<Npc>(),
   /** By entity id. */

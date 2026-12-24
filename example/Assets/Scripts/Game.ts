@@ -58,6 +58,7 @@ export default class Game extends Behaviour {
     const near = (p: { x: number; z: number }, dx: number) => [p.x + dx, p.z] as const
     at('health', ...near(PLACES.hospital, 4)); at('armor', ...near(PLACES.police, 5)); at('pistol', ...near(PLACES.start, -5))
     at('smg', PLACES.docks.x - 34, PLACES.docks.z); at('shotgun', PLACES.start.x + 34, PLACES.start.z + 96); at('rifle', PLACES.docks.x, PLACES.docks.z - 90)
+    at('magnum', PLACES.police.x + 12, PLACES.police.z); at('sniper', PLACES.airport.x + 6, 40); at('grenade', PLACES.base.x, PLACES.base.z - 12); at('c4', PLACES.docks.x + 20, PLACES.docks.z - 180); at('molotov', PLACES.marina.x + 14, PLACES.marina.z + 20); at('launcher', PLACES.base.x + 16, PLACES.base.z + 20)
     at('launcher', 0, PLACES.start.z + 226); at('health', -270, 270); at('armor', 90, 270); at('health', 34, -270); at('armor', -180, -124)
   }
 

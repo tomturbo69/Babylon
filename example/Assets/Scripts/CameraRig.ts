@@ -56,13 +56,14 @@ export default class CameraRig extends Behaviour {
     if (!player || !camera) return
     const car = this.car, aiming = !car && player.aiming && input.mouseDown('right')
     if (G.started && dt > 0) {
-      const k = this.mouseSensitivity * 0.01 * (aiming ? 0.6 : 1), dx = input.mouseDelta.x * k + input.padAxis(2) * dt * 2.6, dy = input.mouseDelta.y * k + input.padAxis(3) * dt * 1.7
+      const k = this.mouseSensitivity * 0.01 * (player.scoped ? 0.16 : aiming ? 0.6 : 1), dx = input.mouseDelta.x * k + input.padAxis(2) * dt * 2.6, dy = input.mouseDelta.y * k + input.padAxis(3) * dt * 1.7
       this.yaw += dx
       this.pitch = clamp(this.pitch - dy, -1.2, 0.95)
       this.idle = Math.abs(dx) + Math.abs(dy) > 0.0005 || input.mouseDown() ? 0 : this.idle + dt
     } else if (!G.started) this.yaw += dt * 0.06
 
-    if (car && this.idle > 1.1 && Math.abs(car.speed) > 2.5) {
+    const pilot = car && (car.spec.mode === 'heli' || car.spec.mode === 'plane' || car.spec.mode === 'tank')
+    if (car && !pilot && this.idle > 1.1 && Math.abs(car.speed) > 2.5) {
       const behind = car.yaw + (car.speed < -2.5 ? Math.PI : 0)
       this.yaw += angleDelta(this.yaw, behind) * (1 - Math.exp(-2.8 * dt))
       this.pitch = damp(this.pitch, -0.2, 2, dt)
@@ -76,7 +77,7 @@ export default class CameraRig extends Behaviour {
     const ignore = car ? car.body : player.body
     if (this.shoulder > 0.05 && !cast(this.scene, focus, a.set(focus.x + rx * 1.4, focus.y, focus.z + rz * 1.4), ignore)) { focus.x += rx; focus.z += rz }
 
-    const far = !G.started ? 9 : car ? this.carDistance + Math.abs(car.speed) * 0.035 + (car.spec.size[2] - 4.5) : aiming ? 2 : this.walkDistance
+    const far = !G.started ? 9 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : this.walkDistance
     wanted.copyFrom(focus); f.scaleAndAddToRef(-far, wanted)
     const wall = cast(this.scene, focus, wanted, ignore)
     const free = wall && G.targets.get(wall.id ?? '') === undefined ? Math.max(0.5, wall.distance - 0.3) : far
@@ -89,6 +90,7 @@ export default class CameraRig extends Behaviour {
     this.tremor = Math.max(0, this.tremor - dt * 1.6)
     const s = this.tremor ** 2 * 0.12, t = this.time.elapsed * 40
     node.rotation.set(-this.pitch + Math.sin(t * 1.1) * s, this.yaw + Math.sin(t * 1.7) * s, Math.sin(t * 1.3) * s)
+    if (player.scoped) { camera.fov = player.scoped * Math.PI / 180; return }
     camera.fov = (this.fieldOfView - this.zoom * 20 + (car ? Math.min(14, Math.abs(car.speed) * 0.3) : 0)) * Math.PI / 180
   }
 }
