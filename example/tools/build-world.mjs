@@ -90,13 +90,19 @@ entity('Land', world, { at: [0, -5, 0], scale: [LAND * 2, 10, LAND * 2], mesh: s
 entity('Seabed', world, { at: [0, -14, 0], scale: [3000, 2, 3000], physics: FIXED })
 
 const city = entity('City', null), decor = entity('Props', null)
+/** Flat roofs that can carry a billboard. */
+const roofs = []
 const building = (name, mat, x, z, w, h, d, parent = city) => {
+  if (name === 'Building' && h > 9 && w > 13) roofs.push({ x, z, w, h, d })
   entity(name, parent, { at: [x, CURB + h / 2 - 0.05, z], scale: [w, h, d], mesh: shape('box'), material: mat, physics: FIXED })
   entity('Parapet', parent, { at: [x, CURB + h + 0.25, z], scale: [w + 0.5, 0.95, d + 0.5], mesh: model('Parapet') })
   if (name !== 'Tower' && Math.min(w, d) > 11) entity('Roof plant', parent, { at: [x + range(-1, 1), CURB + h - 0.05, z], rot: [0, pick([0, 180]), 0], mesh: model(pick(['RoofA', 'RoofB'])) })
 }
 
-const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: model(file) })
+/** Metres beyond which small things are only a few pixels high and not worth drawing. */
+const FAR = { Meter: 80, NewsBoxRed: 90, NewsBoxBlue: 90, NewsBoxYellow: 90, MailBox: 120, Hydrant: 90, Bin: 110, Bench: 130, PhoneBooth: 170, CafePink: 130, CafeTeal: 130, LoungerRed: 140, LoungerBlue: 140, Planter: 140, Dumpster: 140, Pallets: 170, Drums: 150, Cargo: 190, ParasolPink: 260, ParasolTeal: 260, ParasolYellow: 260 }
+const THIN = new Set(['Meter', 'NewsBoxRed', 'NewsBoxBlue', 'NewsBoxYellow'])
+const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: { ...model(file, !THIN.has(file)), ...(FAR[file] ? { drawDistance: FAR[file] } : {}) } })
 const SIGNS = ['Flamingo', 'HOTEL OCEANA', 'ARCADE', 'Tropicana', 'THE PALMS', 'Cafe Sol', 'VIDEO', 'Moonlight', 'RECORDS', 'DISCO', 'Pizza', 'LIQUOR', 'HOTEL CORAL', 'Rumba', 'ELECTRONICS', 'Sunset', 'CINEMA', 'PAWN', 'Coconut', 'AEROBICS', 'bank', 'police', 'hospital', 'guns', 'garage', 'airport', 'DINER', 'marina', 'LAUNDROMAT', 'TAPES', 'Bikini', 'HOTEL AZUL']
 const signs = SIGNS.map((_, cell) => shaded(`Neon_${cell}`, 'Neon', { atlas: scan('Neon'), cell }))
 /** A neon sign from the atlas, four times as wide as it is high. */
@@ -283,6 +289,54 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   }
 }
 
+// --- Street life --------------------------------------------------------------------------------------------------------
+{
+  const ads = Array.from({ length: 8 }, (_, cell) => shaded(`Billboard_${cell}`, 'Billboard', { atlas: scan('Ads'), cell }))
+  let nextAd = 0
+  const billboard = (x, y, z, yaw, roof) => {
+    const a = yaw * Math.PI / 180, lift = roof ? 1.4 : 5.5
+    entity('Billboard frame', city, { at: [x, y + lift, z], rot: [0, yaw, 0], mesh: model(roof ? 'BoardRoof' : 'BoardPole'), ...(roof ? {} : { physics: { ...FIXED, shape: 'mesh' } }) })
+    entity('Billboard', city, { at: [x - Math.sin(a) * 0.08, y + lift + 2.5, z - Math.cos(a) * 0.08], rot: [0, yaw, 0], scale: [10, 5, 0.2], mesh: shape('box'), material: ads[nextAd++ % ads.length] })
+  }
+  for (let k = 2; k < roofs.length; k += 5) {
+    const { x, z, w, h, d } = roofs[k], out = Math.sign(z - blockCenter(Math.floor((z + HALF) / 90))) || 1
+    if (w > 10) billboard(x, CURB + h, z + out * (d / 2 - 1.3), out > 0 ? 0 : 180, true)
+  }
+  for (let j = 0; j < BLOCKS; j++) billboard(blockCenter(6) - 33, CURB, blockCenter(j) + (j % 2 ? -22 : 22), 270, false)
+  billboard(-LAND - 14, 0, -160, 90, false)
+
+  for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
+    const x = blockCenter(i), z = blockCenter(j), kind = special[`${i},${j}`] ?? kindOf(i, j), shops = !['docks', 'suburb', 'park'].includes(kind)
+    for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+      const yaw = a ? a * 90 : b > 0 ? 0 : 180
+      const put = (name, file, along, out, turn = 0) => breakable(name, file, x + (a ? a * out : along), z + (b ? b * out : along), yaw + turn)
+      // The sea side of the beach blocks is a lawn.
+      const front = shops && !(kind === 'beach' && b < 0)
+      if (front && random() < 0.5) for (const t of [-1, 1]) if (random() < 0.8) put('Phone booth', 'PhoneBooth', 25 + t * 0.52, 33.1)
+      if (front && random() < 0.75) for (let k = 0; k < 3; k++) if (random() < 0.75) put('Newspaper box', pick(['NewsBoxRed', 'NewsBoxBlue', 'NewsBoxYellow']), -24.5 + k * 0.52, 36.35, range(-4, 4))
+      if (front) for (const t of [-29, -16.5, -4, 12, 29.5]) if (random() < 0.62) put('Parking meter', 'Meter', t, 36.5)
+      if (kind !== 'docks' && random() < 0.35) put('Letter box', 'MailBox', 23.5, 36.25)
+      if (kind !== 'docks' && kind !== 'beach' && random() < 0.4) entity('Bus shelter', city, { at: [x + (a ? a * 33.6 : 0), CURB, z + (b ? b * 33.6 : 0)], rot: [0, yaw, 0], mesh: model('Shelter'), physics: { ...FIXED, shape: 'mesh' } })
+    }
+    if (kind === 'midtown') for (const s of [-1, 1]) for (let k = 0; k < 2; k++) if (random() < 0.7) breakable('Dumpster', 'Dumpster', x + s * range(14, 27), z + (k ? 1 : -1) * 10.6, k ? 180 : 0)
+    if (kind === 'beach') {
+      // Terraces in front of the hotels, behind a row of planters.
+      const chairs = pick(['CafePink', 'CafeTeal']), shade = pick(['ParasolPink', 'ParasolTeal', 'ParasolYellow'])
+      for (let k = -4; k <= 4; k++) {
+        if (random() < 0.85) breakable('Cafe table', chairs, x + k * 6.6, z + 7.6, range(0, 180))
+        if (random() < 0.7) { const px = x + k * 6.6 + range(2.7, 3.3); breakable('Cafe table', chairs, px, z + 5.4, range(0, 180)); breakable('Parasol', shade, px + 0.02, z + 5.42, range(0, 360)) }
+        if (k % 2 === 0) breakable('Planter', 'Planter', x + k * 6.6, z + 3)
+      }
+    }
+    if (kind === 'docks') {
+      const low = j % 2 ? 1 : -1
+      for (let k = 0; k < 9; k++) breakable(...pick([['Pallets', 'Pallets'], ['Oil drums', 'Drums'], ['Cargo', 'Cargo'], ['Cargo', 'Cargo']]), x + range(-27, -4), z + low * -range(6, 30), range(0, 360))
+      for (let k = 0; k < 4; k++) breakable('Cargo', 'Cargo', x + 1.5 + range(0, 1.5), z + low * (6 + k * 2.2), range(-8, 8))
+      const paint = { ...base, metallic: 0.3, roughness: 0.6 }, colors = ['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178', '#8d3f5b']
+      for (let k = 0; k < 2; k++) for (let up = 0; up < (random() < 0.6 ? 2 : 1); up++) entity('Container', city, { at: [x + 33, CURB + 1.3 + up * 2.6, z - 8 + k * 13], rot: [0, 90, 0], mesh: model('Container'), material: { ...paint, color: pick(colors) }, physics: FIXED })
+    }
+  }
+}
 for (const [x, z] of FLOODS) entity('Floodlight', city, { at: [x, 0, z], rot: [0, 90, 0], mesh: model('Floodlight'), physics: { ...FIXED, shape: 'mesh' } })
 // The arm of a lamp post reaches 2.2 m along its +Z.
 for (const [x, z] of PIER_LAMPS) breakable('Lamp post', 'Lamp', x, z + 2.2, 180, 1, 0)

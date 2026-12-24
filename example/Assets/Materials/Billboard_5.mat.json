@@ -1,0 +1,13 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.85,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Billboard.pbr.glsl",
+  "shaderParams": {
+    "atlas": "Assets/Textures/Ads.jpg",
+    "cell": 5
+  }
+}

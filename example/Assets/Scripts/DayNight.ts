@@ -39,7 +39,7 @@ export default class DayNight extends Behaviour {
     this.sea = this.find('Sea')?.node ?? null
     const materials = this.scene.materials.filter((m): m is PBRMaterial => m instanceof PBRMaterial)
     this.sky = materials.find(m => m.name.includes('Materials/Sky.')) ?? null
-    this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Street\.|Airfield\.)/.test(m.name))
+    this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Billboard_|Street\.|Airfield\.)/.test(m.name))
     this.rain = new Rain(this.scene)
     G.day = this
   }

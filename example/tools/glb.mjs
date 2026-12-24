@@ -106,7 +106,8 @@ export function writeGlb(path, nodes, materials) {
       const m = materials[name] ?? {}
       names.push(name)
       json.materials.push({
-        name, pbrMetallicRoughness: { baseColorFactor: [...linear(m.color ?? '#ffffff'), 1], metallicFactor: m.metallic ?? 0, roughnessFactor: m.roughness ?? 0.8 },
+        name, pbrMetallicRoughness: { baseColorFactor: [...linear(m.color ?? '#ffffff'), m.alpha ?? 1], metallicFactor: m.metallic ?? 0, roughnessFactor: m.roughness ?? 0.8 },
+        ...(m.alpha ? { alphaMode: 'BLEND' } : {}),
         ...(m.emissive ? { emissiveFactor: linear(m.emissive) } : {}),
         ...(m.coat ? { extensions: { KHR_materials_clearcoat: { clearcoatFactor: m.coat, clearcoatRoughnessFactor: 0.05 } } } : {}),
       })
