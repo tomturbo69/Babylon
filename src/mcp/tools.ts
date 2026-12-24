@@ -105,7 +105,7 @@ function claimMain(id: string): void {
 }
 
 const createEntityTool: Handler = args => {
-  check.only(args, 'arguments', ['name', 'parent', 'transform', 'components', 'tags', 'enabled'])
+  check.only(args, 'arguments', ['name', 'parent', 'transform', 'components', 'tags', 'enabled', 'static'])
   editable()
   const name = check.string(args.name, 'name').trim()
   const parent = args.parent === undefined || args.parent === null ? null : known(args.parent, 'parent').id
@@ -116,6 +116,7 @@ const createEntityTool: Handler = args => {
   if (components.mesh?.kind === 'primitive' && components.material === undefined) components.material = defaultMaterial()
   const def = createEntity({
     name, parent, components,
+    ...(args.static === undefined ? {} : { static: check.boolean(args.static, 'static') }),
     ...(args.tags === undefined ? {} : { tags: check.strings(args.tags, 'tags') }),
     ...(args.enabled === undefined ? {} : { enabled: check.boolean(args.enabled, 'enabled') }),
   })
@@ -129,12 +130,13 @@ const createEntityTool: Handler = args => {
 }
 
 const updateEntity: Handler = args => {
-  check.only(args, 'arguments', ['id', 'name', 'enabled', 'tags', 'parent', 'transform', 'components'])
+  check.only(args, 'arguments', ['id', 'name', 'enabled', 'static', 'tags', 'parent', 'transform', 'components'])
   editable()
   const target = known(args.id)
   const id = target.id
   const name = args.name === undefined ? undefined : check.string(args.name, 'name').trim()
   const enabled = args.enabled === undefined ? undefined : check.boolean(args.enabled, 'enabled')
+  const fixed = args.static === undefined ? undefined : check.boolean(args.static, 'static')
   const tags = args.tags === undefined ? undefined : check.strings(args.tags, 'tags')
   let parent: string | null | undefined
   if (args.parent !== undefined) {
@@ -151,6 +153,7 @@ const updateEntity: Handler = args => {
     const e = entity(id)!
     if (name !== undefined) e.name = name
     if (enabled !== undefined) e.enabled = enabled
+    if (fixed !== undefined) { if (fixed) e.static = true; else delete e.static }
     if (tags !== undefined) { if (tags.length) e.tags = tags; else delete e.tags }
     if (args.transform !== undefined) e.transform = check.transform(args.transform, e.transform)
     for (const key of check.COMPONENTS) {

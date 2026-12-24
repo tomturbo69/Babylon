@@ -5,11 +5,33 @@ import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
 import { PointLight } from '@babylonjs/core/Lights/pointLight'
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
+import type { Scene } from '@babylonjs/core/scene'
 import type { LogFn } from './log'
 
 type ShadowCastingLight = DirectionalLight | PointLight | SpotLight
 /** Each map takes one or two of the 16 texture units a WebGL2 fragment shader has. */
 const MAX_SHADOW_LIGHTS = 4
+
+/**
+ * Babylon draws every caster into every cascade. The cascades look along the light, so a caster matters only if it lies within the
+ * sides of the box; how near or far it is does not count, because depth is clamped.
+ */
+function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
+  const map = csm.getShadowMap()!, visible: AbstractMesh[] = []
+  map.getCustomRenderList = (_cascade, list, length) => {
+    if (!list) return null
+    // At this point the scene looks through the cascade.
+    const { m } = scene.getTransformMatrix()
+    const w = Math.hypot(m[0]!, m[4]!, m[8]!), h = Math.hypot(m[1]!, m[5]!, m[9]!)
+    visible.length = 0
+    for (let i = 0; i < length; i++) {
+      const mesh = list[i]!, { centerWorld: c, radiusWorld: r } = mesh.getBoundingInfo().boundingSphere
+      const x = c.x * m[0]! + c.y * m[4]! + c.z * m[8]! + m[12]!, y = c.x * m[1]! + c.y * m[5]! + c.z * m[9]! + m[13]!
+      if (Math.abs(x) <= 1 + r * w && Math.abs(y) <= 1 + r * h) visible.push(mesh)
+    }
+    return visible
+  }
+}
 
 /** Keeps the set of casters in sync across all shadow-casting lights. */
 export class ShadowController {
@@ -37,6 +59,7 @@ export class ShadowController {
       csm.filter = ShadowGenerator.FILTER_PCF
       csm.bias = 0.004
       csm.normalBias = 0.015
+      cullCascades(csm, light.getScene())
       return csm
     }
     const generator = new ShadowGenerator(light instanceof PointLight ? 512 : 1024, light)

@@ -81,6 +81,12 @@ export class Entity {
   /** Disabled entities are hidden and their scripts and physics stop. */
   get enabled(): boolean { return this.node.isEnabled(false) }
   set enabled(value: boolean) { this.host.setEnabled(this.id, value) }
+  /**
+   * Whether the engine may assume that neither the entity nor anything above it moves, which makes scenery much cheaper to draw.
+   * Set it to false before moving a static entity, and back to true once it has come to rest.
+   */
+  get static(): boolean { return !!this.def.static }
+  set static(value: boolean) { this.runtime?.setStatic(value) }
   /** First attached script of the given class. */
   get<T extends Behaviour>(type: abstract new () => T): T | null {
     return (this.host.behaviours(this.id).find(b => b instanceof type) as T | undefined) ?? null

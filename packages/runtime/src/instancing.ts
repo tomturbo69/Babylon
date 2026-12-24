@@ -12,8 +12,10 @@ import { getMaterial, linearColor, setMaterial, type InlineMaterial, type Materi
 import type { ShadowController } from './shadows'
 
 /** What a mesh is drawn with. Without a material the mesh keeps the one from its model file. */
-export interface MeshLook { material: InlineMaterial | StudioMaterial | null; castShadows: boolean; receiveShadows: boolean }
+export interface MeshLook { material: InlineMaterial | StudioMaterial | null; castShadows: boolean; receiveShadows: boolean; /** The mesh will not move any more. */ static?: boolean }
 
+/** Metres. Static meshes share a batch only within such a square, so that most of a large scene can be culled. */
+const CELL = 160
 const DEFAULT_LAYERS = 0x0fffffff
 /** Relative; below it the axes count as perpendicular. */
 const SHEAR = 1e-4
@@ -36,6 +38,9 @@ interface Item {
   matrixVersion: number
   mirrored: boolean
   sheared: boolean
+  /** Static and in its final batch: it only has to be looked at again when it is hidden or gets another look. */
+  resting: boolean
+  material: Material | null
 }
 interface Group { readonly key: string; readonly members: Set<Item>; batch: Batch | null }
 
@@ -245,11 +250,12 @@ export class Batcher {
   set(mesh: Mesh, look: MeshLook): void {
     let item = this.items.get(mesh)
     if (!item) {
-      item = { mesh, look, group: null, batch: null, previous: null, hidden: false, geometry: null, sideOrientation: null, matrixVersion: -1, mirrored: false, sheared: false }
+      item = { mesh, look, group: null, batch: null, previous: null, hidden: false, geometry: null, sideOrientation: null, matrixVersion: -1, mirrored: false, sheared: false, resting: false, material: null }
       this.items.set(mesh, item)
     }
     const before = item.look
     item.look = look
+    item.resting = false
     mesh.receiveShadows = look.receiveShadows
     if (before.material !== look.material && before.material) {
       this.uncover(item)
@@ -309,6 +315,11 @@ export class Batcher {
     const lit = this.selectivelyLit()
     for (const item of this.items.values()) {
       const { mesh } = item
+      if (item.resting) {
+        const { batch } = item
+        if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && getMaterial(mesh) === item.material && !lit?.has(mesh)) continue
+        item.resting = false
+      }
       if (item.sheared) {
         const world = mesh.computeWorldMatrix()
         if (world.updateFlag !== item.matrixVersion) { item.matrixVersion = world.updateFlag; this.inspectMatrix(item, world) }
@@ -329,11 +340,13 @@ export class Batcher {
       const world = mesh.computeWorldMatrix(item.matrixVersion < 0)
       if (world.updateFlag !== item.matrixVersion) {
         item.matrixVersion = world.updateFlag
-        if (this.inspectMatrix(item, world) && item.group) this.regroup(item)
+        // A static mesh learns its cell only now, because its parents may have been added after it.
+        if ((this.inspectMatrix(item, world) || item.look.static) && item.group) this.regroup(item)
         item.batch?.move(item)
         if (item.previous !== 'self') item.previous?.move(item)
       }
       if (item.hidden) { item.hidden = false; item.batch?.add(item) }
+      else if (item.look.static && item.batch && !item.previous && !mesh.renderOutline) { item.resting = true; item.material = getMaterial(mesh) }
       if (mesh.renderOutline && item.batch && item.previous !== 'self') item.batch.outlined.push(mesh)
     }
     for (const group of this.stale) this.fill(group)
@@ -404,7 +417,8 @@ export class Batcher {
   private keyOf(item: Item): string {
     const { mesh, look } = item, inline = inlineOf(item)
     const material = inline ? inline.key : (look.material as StudioMaterial | null)?.id ?? `file:${getMaterial(mesh)!.uniqueId}`
-    return `${mesh.geometry!.uniqueId}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${material}`
+    const { m } = mesh.getWorldMatrix(), cell = look.static ? `${Math.floor(m[12]! / CELL)},${Math.floor(m[14]! / CELL)}` : ''
+    return `${mesh.geometry!.uniqueId}|${cell}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${material}`
   }
   private regroup(item: Item, eligible = this.canShare(item)): void {
     const key = eligible ? this.keyOf(item) : ''

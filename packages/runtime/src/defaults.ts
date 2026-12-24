@@ -10,6 +10,7 @@ export function createEntity(partial: Partial<Omit<EntityDef, 'transform'>> & { 
     name: partial.name ?? 'Entity',
     parent: partial.parent ?? null,
     enabled: partial.enabled ?? true,
+    ...(partial.static ? { static: true } : {}),
     ...(partial.tags ? { tags: [...partial.tags] } : {}),
     transform: { ...defaultTransform(), ...partial.transform },
     components: partial.components ?? {},

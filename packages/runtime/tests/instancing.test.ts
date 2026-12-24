@@ -170,6 +170,36 @@ describe('instancing', () => {
     expect(performance.now() - start).toBeLessThan(1500)
     expect(new Set(Array.from({ length: 2000 }, (_, i) => node(`e${i}`).material)).size).toBe(2000)
   })
+  it('batches static meshes by area and only moves them once they are released', async () => {
+    const fixed = (id: string, x: number) => box(id, mat(), { static: true, transform: { position: { x, y: 0, z: 1 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } } })
+    await create('play', doc(fixed('a', 1), fixed('b', 5), fixed('c', 1001), fixed('d', 1005), box('free'), box('free2')))
+    await frames()
+    expect(drawn()).toEqual([2, 2, 2])
+    const right = () => Math.max(...batches().filter(b => b.thinInstanceCount).map(b => b.getBoundingInfo().boundingBox.maximumWorld.x))
+    expect(right()).toBeCloseTo(1005.5)
+    node('d').position.x = 1010
+    world.tick()
+    expect(right()).toBeCloseTo(1005.5)
+    world.entities.get('d')!.setStatic(false)
+    await frames()
+    expect(node('d').getWorldMatrix().m[12]).toBeCloseTo(1010)
+    // It joins the other movable meshes.
+    expect(drawn()).toEqual([1, 2, 3])
+    node('a').setEnabled(false)
+    world.tick()
+    expect(drawn()).toEqual([1, 1, 3])
+    node('a').setEnabled(true)
+    world.tick()
+    expect(drawn()).toEqual([1, 2, 3])
+  })
+  it('ignores the static flag while editing', async () => {
+    await create('edit', doc(box('a', mat(), { static: true }), box('b')))
+    await frames()
+    expect(drawn()).toEqual([2])
+    node('a').position.x = 7
+    world.tick()
+    expect(batches()[0]!.getBoundingInfo().boundingBox.maximumWorld.x).toBeCloseTo(7.5)
+  })
   it('lets go of the private material when an asset material takes over', async () => {
     files.set('m.mat.json', mat({ metallic: 0.4 })); files.set('t.tex.json', { pattern: 'grid', primary: '#ffffff', secondary: '#000000' })
     await create('edit', doc(box('a', mat({ albedoTexture: 't.tex.json' }))))

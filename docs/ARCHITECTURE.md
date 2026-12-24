@@ -165,8 +165,8 @@ User guide: `docs/MCP.md`. Off by default; the user turns it on in Help > Connec
 | `get_editor_state` *(UI)* | none | `{ project: { root, name } \| null, scene: { path, name, dirty, entityCount } \| null, playState, selection, unsavedFiles, stats }` |
 | `get_scene` *(UI)* | `detail?: 'tree' \| 'full'` (default tree) | tree: `{ path, environment, entities: [{ id, name, parent, enabled, components: string[] }] }`; full: the `SceneDoc` |
 | `get_entities` *(UI)* | `ids: string[]` | `EntityDef[]` |
-| `create_entity` *(UI)* | `name`, `parent?`, `transform?` (partial), `components?`, `tags?`, `enabled?` | the new `EntityDef` |
-| `update_entity` *(UI)* | `id`, `name?`, `enabled?`, `tags?`, `parent?` (null = root), `transform?` (partial, merged), `components?` (per component: object replaces, `null` removes) | the updated `EntityDef` |
+| `create_entity` *(UI)* | `name`, `parent?`, `transform?` (partial), `components?`, `tags?`, `enabled?`, `static?` | the new `EntityDef` |
+| `update_entity` *(UI)* | `id`, `name?`, `enabled?`, `static?`, `tags?`, `parent?` (null = root), `transform?` (partial, merged), `components?` (per component: object replaces, `null` removes) | the updated `EntityDef` |
 | `delete_entities` *(UI)* | `ids` | `{ removed: string[] }` (includes children) |
 | `duplicate_entities` *(UI)* | `ids` | `{ ids: string[] }` |
 | `instantiate_prefab` *(UI)* | `path`, `position?` | `{ id }` |

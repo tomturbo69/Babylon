@@ -38,7 +38,7 @@ export function loadHavok(wasmBinary?: ArrayBuffer): Promise<HavokPhysicsWithBin
 }
 
 interface BodyRecord {
-  id: string; body: PhysicsBody; shapes: PhysicsShape[]; node: TransformNode; dynamic: boolean
+  id: string; body: PhysicsBody; shapes: PhysicsShape[]; node: TransformNode; dynamic: boolean; def: EntityDef
   prevPos: Vector3; prevRot: Quaternion; curPos: Vector3; curRot: Quaternion
   /** What the node held when we last wrote it; any difference means a script moved it. */
   seenPos: Vector3; seenRot: Quaternion; moved: boolean
@@ -110,7 +110,7 @@ export class PhysicsWorld {
     body.setCollisionEndedCallbackEnabled(true)
     const rot = node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation)
     const record: BodyRecord = {
-      id, body, shapes: built.all, node, dynamic: cfg.body === 'dynamic', moved: false,
+      id, body, shapes: built.all, node, dynamic: cfg.body === 'dynamic', def: entity.def, moved: false,
       prevPos: node.position.clone(), prevRot: rot.clone(), curPos: node.position.clone(), curRot: rot.clone(), seenPos: node.position.clone(), seenRot: rot.clone(),
     }
     this.records.set(id, record)
@@ -234,6 +234,7 @@ export class PhysicsWorld {
     this.parents.forEach(p => { p.moved = false })
     const checked = new Set<TransformNode>()
     for (const r of this.records.values()) {
+      if (r.def.static && !r.dynamic && r.body.motionType === PhysicsMotionType.STATIC) continue
       const parent = r.node.parent as TransformNode | null
       // A simulated body is not carried along by its parent.
       const carried = parent !== null && !r.dynamic && this.parentMoved(parent, checked)

@@ -31,7 +31,8 @@ export interface ScriptRef { src: string; enabled?: boolean; props?: Record<stri
 export interface EntityComponents { mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
 /** Rotation is Euler degrees (Babylon YXZ yaw/pitch/roll order), local to the parent. +Z is forward. */
 export interface Transform { position: Vec3; rotation: Vec3; scale: Vec3 }
-export interface EntityDef { id: string; name: string; parent: string | null; enabled: boolean; tags?: string[]; transform: Transform; components: EntityComponents }
+/** `static`: never moves while playing, nor does anything above it, so the engine draws and simulates it far more cheaply. */
+export interface EntityDef { id: string; name: string; parent: string | null; enabled: boolean; static?: boolean; tags?: string[]; transform: Transform; components: EntityComponents }
 export interface EnvironmentDef {
   clearColor: string; ambientIntensity: number; ambientColor: string; iblIntensity: number
   /** '' = built-in procedural studio IBL; otherwise a .env/.hdr project path. */
