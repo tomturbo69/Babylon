@@ -42,18 +42,20 @@ export default class Traffic extends Behaviour {
     const kinds = ['Sedan', 'Taxi', 'Coupe', 'Hatch', 'Suv', 'Van', 'Muscle', 'Pickup', 'Sedan', 'Coupe', 'Spider', 'Taxi', 'Limo', 'Hatch', 'Ambulance', 'Suv']
     const person = async (list: Npc[], part: Part, look: string) => {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
-      if (!n) return
+      if (!n) return null
       n.part = part
       if (part !== 'citizen') await n.arm()
       list.push(n)
+      return n
     }
-    for (let n = 0; n < Math.max(this.cars, this.people, this.parked, RESERVE.length); n++) {
-      if (n < this.cars) { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }
-      if (n < this.parked) { const c = await this.create(['Coupe', 'Stiletto', 'Sedan', 'Hatch', 'Muscle', 'Suv', 'Spider', 'Pickup', 'Sedan'][n % 9]!); if (c) { this.standing.push(c); this.park(c, 12) } }
-      if (n < this.people) { await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); const p = this.crowd.at(-1); if (p) this.placePerson(p, 8) }
-      const part = RESERVE[n]
-      if (part) await person(this.pool, part, anyone(part))
-    }
+    // All at once, behind the loading screen, so the models load side by side.
+    const count = <T>(n: number, make: (n: number) => Promise<T>) => Array.from({ length: n }, (_, k) => make(k))
+    await Promise.all([
+      ...count(this.cars, async n => { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
+      ...count(this.parked, async n => { const c = await this.create(['Coupe', 'Stiletto', 'Sedan', 'Hatch', 'Muscle', 'Suv', 'Spider', 'Pickup', 'Sedan'][n % 9]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
+      ...count(this.people, async n => { const p = await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); if (p) this.placePerson(p, 8) }),
+      ...RESERVE.map(part => person(this.pool, part, anyone(part))),
+    ])
   }
   /** People who only ever sit in cars. */
   private readonly figures: { mesh: Mesh; cop: boolean }[] = []
