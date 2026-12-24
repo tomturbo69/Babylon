@@ -33,6 +33,6 @@ Gamepads work as well.
 - `tools`: everything that made the assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
   - `vehicles/*.py`, `nature/trees.py` run in Blender; `nature/leaves.py`, `signs.py` paint textures; `people/` converts the characters.
 
-For testing, the browser console has `neonBay`: `neonBay.missions.jump(8)` goes to the ninth mission, `neonBay.missions.restart()` forgets the saved story, `neonBay.day.hour = 21` makes it night.
+For testing, the browser console has `neonBay`: `neonBay.missions.jump(8)` goes to the ninth mission, `neonBay.missions.restart()` forgets the saved story, `neonBay.day.hour = 21` makes it night, `neonBay.day.rain.start()` brings a shower.
 
 Sources and licences are in [CREDITS.md](CREDITS.md).

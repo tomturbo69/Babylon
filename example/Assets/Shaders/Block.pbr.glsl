@@ -41,7 +41,7 @@ vec3 joints(vec2 p, float size) {
 }
 
 void surface(inout Surface s) {
-  float night = clamp(s.emissive.r, 0.0, 1.0);
+  float night = clamp(s.emissive.r, 0.0, 1.0), soak = clamp(s.emissive.g, 0.0, 1.0);
   vec3 n = s.normal;
   vec2 p = n.y > 0.5 ? s.worldPosition.xz : vec2(s.worldPosition.x + s.worldPosition.z, s.worldPosition.y);
   vec2 local = abs(mod(s.worldPosition.xz + 315.0, 90.0) - 45.0);
@@ -96,9 +96,12 @@ void surface(inout Surface s) {
   // Dirt gathers where the slabs meet the yard and at the foot of the kerb.
   c *= 1.0 - 0.3 * smoothstep(0.35, 0.0, abs(d - 33.0)) * (0.5 + 0.5 * fine);
   if (n.y < 0.5) c *= 0.55 + 0.45 * smoothstep(0.0, 0.15, s.worldPosition.y);
+  // Rain darkens stone more than grass and leaves a film on it.
+  float film = soak * mix(1.0 - 0.75 * organic, 1.0, isWalk);
+  c *= 1.0 - 0.42 * film;
   s.albedo = c;
   s.metallic = 0.0;
-  s.roughness = clamp(mix(det.z, 0.8, isKerb), 0.3, 1.0);
+  s.roughness = clamp(mix(mix(det.z, 0.8, isKerb), 0.16 + 0.25 * fine, film * 0.85), 0.1, 1.0);
   if (n.y > 0.5) s.normal = normalize(vec3(bump.x, 1.1, bump.y));
   s.emissive = c * lampLight(s.worldPosition, n) * night;
 }

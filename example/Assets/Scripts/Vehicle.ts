@@ -194,7 +194,7 @@ export default class Vehicle extends Behaviour implements Target {
       Vector3.CrossToRef(hit.normal, heading, side); side.normalize()
       Vector3.CrossToRef(side, hit.normal, heading)
       const across = Vector3.Dot(push, side), along = Vector3.Dot(push, heading)
-      let grip = spec.grip * (front ? 1.05 : 1)
+      let grip = spec.grip * (front ? 1.05 : 1) * (1 - 0.16 * (G.day?.rain.wetness ?? 0))
       if (this.handbrake && !front) grip *= 0.42
       const limit = grip * Math.min(load, quarter * 16) * dt
       const wanted = -across * quarter * 0.62

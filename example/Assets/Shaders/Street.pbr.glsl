@@ -30,6 +30,26 @@ vec3 lampLight(vec3 p, vec3 n) {
   float sum = lampAt(q, m, vec2(38.4, 20.0)) + lampAt(q, m, vec2(20.0, 38.4)) + lampAt(q, m, vec2(51.6, 20.0)) + lampAt(q, m, vec2(20.0, 51.6));
   return vec3(1.8, 1.0, 0.42) * sum;
 }
+// Street lamps mirrored in a wet road, drawn out towards the viewer by the ripples.
+vec3 lampMirror(vec3 p, vec3 look, vec3 n) {
+  vec3 r = reflect(look, normalize(vec3(n.x * 0.25, 1.0, n.z * 0.25)));
+  vec2 l = mod(p.xz + 315.0, 90.0) - 45.0;
+  float sum = 0.0;
+  for (int k = 0; k < 8; k++) {
+    vec2 at = (k & 1) == 0 ? vec2(38.4, 20.0) : vec2(20.0, 38.4);
+    at *= vec2((k & 2) == 0 ? 1.0 : -1.0, (k & 4) == 0 ? 1.0 : -1.0);
+    // The nearest copy of this lamp in the direction of the reflection.
+    vec2 d = at - l;
+    d += 90.0 * step(d * sign(r.xz), vec2(-45.0)) * sign(r.xz);
+    vec3 v = vec3(d.x, 6.3 - p.y, d.y);
+    float t = max(dot(v, r), 0.1), wide = 0.30 + 0.022 * t;
+    vec3 off = v - r * t;
+    float across = length(off.xz - normalize(r.xz + 1e-4) * dot(off.xz, normalize(r.xz + 1e-4)));
+    sum += exp(-across * across / (wide * wide)) * exp(-off.y * off.y / (wide * wide * 14.0)) / (1.0 + 0.0009 * t * t);
+  }
+  float grazing = 0.08 + 0.92 * pow(1.0 - clamp(-look.y, 0.0, 1.0), 4.0);
+  return vec3(1.8, 1.0, 0.42) * sum * grazing * 2.6;
+}
 // 1 inside [a, b], softened by the pixel size.
 float band(float v, float a, float b) {
   float w = fwidth(v) + 0.001;
@@ -48,7 +68,8 @@ vec2 marks(float across, float along, float raw) {
 }
 
 void surface(inout Surface s) {
-  float night = clamp(s.emissive.r, 0.0, 1.0);
+  // Emissive green is how much it has rained.
+  float night = clamp(s.emissive.r, 0.0, 1.0), soak = max(wet, clamp(s.emissive.g, 0.0, 1.0)), mirror = 0.0;
   s.emissive = vec3(0.0);
   vec2 p = s.worldPosition.xz;
   vec2 f = mod(p + 315.0 + 45.0, 90.0) - 45.0;
@@ -89,7 +110,8 @@ void surface(inout Surface s) {
     // Gutters stay damp.
     float gutter = lane ? smoothstep(7.2, 8.0, t) : 0.0;
     c *= 1.0 - 0.3 * gutter;
-    float puddle = max(wet * smoothstep(0.42, 0.62, stains * 0.6 + broad * 0.5), wet * 0.45);
+    float puddle = max(soak * smoothstep(0.62 - 0.2 * soak, 0.72 - 0.1 * soak, stains * 0.6 + broad * 0.5), soak * 0.55);
+    mirror = max(soak - 0.15, 0.0) * (0.35 + 0.65 * puddle);
     c *= 1.0 - 0.45 * puddle;
     rough = mix(rough, 0.06, puddle);
     bump *= 1.0 - puddle;
@@ -108,5 +130,5 @@ void surface(inout Surface s) {
     s.roughness = mix(0.95, 0.3, damp);
     s.normal = normalize(vec3((d.x * 2.0 - 1.0) * (1.0 - damp), 1.0, (d.y * 2.0 - 1.0) * (1.0 - damp)));
   }
-  s.emissive = s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) * night * inside;
+  s.emissive = (s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) + lampMirror(s.worldPosition, -normalize(s.viewDirection), s.normal) * mirror) * night * inside;
 }

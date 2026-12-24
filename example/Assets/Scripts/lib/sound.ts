@@ -144,6 +144,28 @@ export const Sound = {
     }
   },
 
+  rain(): Loop {
+    const c = ready()
+    if (!c) return SILENT
+    const source = c.createBufferSource(), high = c.createBiquadFilter(), low = c.createBiquadFilter(), gain = c.createGain()
+    source.buffer = noise; source.loop = true
+    high.type = 'highpass'; high.frequency.value = 500
+    low.type = 'lowpass'; low.frequency.value = 6500
+    gain.gain.value = 0
+    source.connect(high).connect(low).connect(gain).connect(master)
+    source.start()
+    return {
+      set(volume) { gain.gain.setTargetAtTime(volume * 0.075, c.currentTime, 0.3) },
+      stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.3); source.stop(c.currentTime + 1.5) },
+    }
+  },
+  thunder(): void {
+    const c = ready()
+    if (!c) return
+    burst(c, { volume: 0.5, length: 3.8, from: 420, to: 40 })
+    burst(c, { volume: 0.35, length: 2.4, from: 180, to: 45, delay: 0.7 })
+  },
+
   /** Car radio. Returns a function that switches it off. */
   radio(station: number): () => void {
     const c = ready()

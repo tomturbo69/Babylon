@@ -1,5 +1,6 @@
 import { Color3, PBRMaterial, Vector3, type HDRCubeTexture, type TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
+import { Rain } from './lib/rain'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
 
@@ -19,6 +20,8 @@ export default class DayNight extends Behaviour {
 
   /** 0 by day, 1 by night. */
   night = 0
+  /** Showers; `rain.start()` in the console brings one at once. */
+  rain!: Rain
   private shaded: PBRMaterial[] = []
   private sky: PBRMaterial | null = null
   private ibl = IBL.day
@@ -37,9 +40,10 @@ export default class DayNight extends Behaviour {
     const materials = this.scene.materials.filter((m): m is PBRMaterial => m instanceof PBRMaterial)
     this.sky = materials.find(m => m.name.includes('Materials/Sky.')) ?? null
     this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Street\.|Airfield\.)/.test(m.name))
+    this.rain = new Rain(this.scene)
     G.day = this
   }
-  onDestroy() { if (G.day === this) G.day = null }
+  onDestroy() { this.rain?.dispose(); if (G.day === this) G.day = null }
 
   get clock(): string {
     const m = Math.floor(this.hour * 60) % 1440
@@ -66,7 +70,11 @@ export default class DayNight extends Behaviour {
     const mix = (k: 'fog' | 'sun' | 'ambient') => Color3.Lerp(Color3.Lerp(DAY[k], DUSK[k], dusk), NIGHT[k], this.night)
 
     const { scene, light } = this
-    scene.fogColor.copyFrom(mix('fog'))
+    const eye = G.camera?.node.position, { rain } = this, wet = rain.strength
+    if (G.started) rain.update(dt, eye, Color3.Lerp(new Color3(0.55, 0.60, 0.66), new Color3(0.16, 0.16, 0.22), this.night))
+    const haze = mix('fog'), grey = (haze.r + haze.g + haze.b) / 3 * 0.86
+    scene.fogColor.copyFrom(Color3.Lerp(haze, new Color3(grey * 0.96, grey, grey * 1.05), wet * 0.85))
+    scene.fogDensity = 0.0008 + 0.0013 * wet
     // Reflections come from a photograph of a similar sky.
     const wanted = dusk > 0.45 || this.night > 0.3 ? IBL.dusk : IBL.day
     if (wanted !== this.ibl) {
@@ -77,20 +85,22 @@ export default class DayNight extends Behaviour {
       })
     }
     this.turnReflections(0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
-    scene.environmentIntensity = 0.95 - this.night * 0.68 - dusk * 0.25
+    scene.environmentIntensity = 0.95 - this.night * 0.68 - dusk * 0.25 - wet * 0.22 * (1 - this.night)
     const ambient = scene.getLightByName('__ambient')
-    if (ambient) { ambient.intensity = 0.34 + this.night * 0.12; ambient.diffuse.copyFrom(mix('ambient')) }
+    if (ambient) { ambient.intensity = 0.34 + this.night * 0.12 + rain.flash * 2.4; ambient.diffuse.copyFrom(mix('ambient')) }
     if (light) {
       light.diffuse.copyFrom(mix('sun'))
       light.intensity = 0.75 * this.night + 4.2 * (1 - this.night) * clamp(height * 2.2 + 0.3, 0.15, 1)
+      light.intensity *= 1 - 0.82 * wet
     }
     // By night the same light is the moon, high in the south.
     const up = this.night > 0.5 ? 0.9 : Math.max(0.1, 1.12 * height), compass = this.night > 0.5 ? Math.PI * 1.1 : Math.PI * (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1))
     const sun = new Vector3(Math.sin(compass) * Math.cos(up), Math.sin(up), Math.cos(compass) * Math.cos(up))
     this.node.rotation.set(Math.atan2(sun.y, Math.hypot(sun.x, sun.z)), Math.atan2(-sun.x, -sun.z), 0)
     this.sky?.emissiveColor.set(this.night, dusk, (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1)) / 2)
-    for (const m of this.shaded) m.emissiveColor.set(this.night, 0, 0)
-    const eye = G.camera?.node.position
+    // The sky's own colour is free, so it says how overcast it is.
+    this.sky?.albedoColor.set(1 - wet, rain.flash, 1)
+    for (const m of this.shaded) m.emissiveColor.set(this.night, rain.wetness, 0)
     if (eye && this.sea) { this.sea.position.x = eye.x; this.sea.position.z = eye.z }
     if (eye) this.node.position.set(eye.x + sun.x * 120, 120, eye.z + sun.z * 120)
   }
