@@ -27,6 +27,19 @@ export const PIER_LAMPS = [[-8, -LAND + 5], [8, -LAND + 5]] as const
 export const roadLine = (i: number): number => i * PITCH - HALF
 export const blockCenter = (i: number): number => roadLine(i) + PITCH / 2
 
+export type BlockKind = 'docks' | 'beach' | 'park' | 'downtown' | 'suburb' | 'midtown' | 'hospital' | 'police' | 'bank' | 'guns' | 'garage'
+const SPECIAL: Record<string, BlockKind> = { '1,2': 'hospital', '5,3': 'police', '2,4': 'bank', '4,1': 'guns', '5,1': 'garage' }
+export function blockKind(i: number, j: number): BlockKind {
+  const special = SPECIAL[`${i},${j}`]
+  if (special) return special
+  if (i === 6) return 'docks'
+  if (j === 0) return 'beach'
+  if (i === 3 && (j === 3 || j === 1)) return 'park'
+  if (i >= 2 && i <= 4 && j >= 2 && j <= 4) return 'downtown'
+  if (i === 0 || j === 6) return 'suburb'
+  return 'midtown'
+}
+
 export interface Place { name: string; x: number; z: number; /** Minimap letter and colour. */ icon: string; color: string }
 const at = (i: number, j: number, dx: number, dz: number) => ({ x: blockCenter(i) + dx, z: blockCenter(j) + dz })
 /** dx/dz put each place on the pavement in front of its building. */

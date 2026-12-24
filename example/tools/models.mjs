@@ -186,9 +186,37 @@ const boardFrame = legs => {
   return s
 }
 
+/** Three basins on a pillar. Every piece is convex, because piece() turns faces away from the middle. */
+const fountain = () => {
+  const s = new Shape(), stone = '#cbbfa9', pale = '#ddd3c0', dark = '#9f937f', n = 40
+  const ring = (inner, outer, y0, y1, color) => {
+    for (let i = 0; i < n; i++) {
+      const p = (r, k, y) => [Math.cos(k / n * Math.PI * 2) * r, y, Math.sin(k / n * Math.PI * 2) * r]
+      s.hexa([p(inner, i, y0), p(outer, i, y0), p(outer, i + 1, y0), p(inner, i + 1, y0), p(inner, i, y1), p(outer, i, y1), p(outer, i + 1, y1), p(inner, i + 1, y1)], color, { crease: 20 })
+    }
+  }
+  ring(6.0, 6.62, 0, 0.12, dark); ring(6.05, 6.45, 0.12, 0.5, stone); ring(5.95, 6.6, 0.5, 0.62, pale)
+  for (let i = 0; i < 10; i++) { const a = i / 10 * 360; s.box([Math.sin(a * Math.PI / 180) * 6.5, 0.32, Math.cos(a * Math.PI / 180) * 6.5], [0.5, 0.42, 0.16], pale, { rot: [0, a, 0] }) }
+  const turned = (profile, color) => { for (let i = 0; i < profile.length - 1; i++) s.lathe([profile[i], profile[i + 1]], color, { sides: 28, crease: 50 }) }
+  turned([[1.15, 0], [1.1, 0.7], [0.75, 0.82], [0.48, 1.0], [0.42, 1.3], [0.62, 1.55]], stone)
+  turned([[0.62, 1.55], [1.5, 1.68], [2.3, 1.92], [2.55, 2.1]], stone); ring(2.4, 2.62, 2.1, 2.2, pale)
+  turned([[0.5, 2.1], [0.32, 2.3], [0.26, 2.75], [0.4, 2.95], [0.85, 3.05], [1.2, 3.24]], stone); ring(1.1, 1.26, 3.24, 3.31, pale)
+  turned([[0.24, 3.2], [0.15, 3.45], [0.22, 3.6], [0.1, 3.72]], pale)
+  return s
+}
+/** Water surfaces and the curtains that fall from the rims. */
+const fountainWater = () => {
+  const s = new Shape(), c = '#ffffff', o = { sides: 40, crease: 50 }
+  s.lathe([[6.02, 0.3], [6.02, 0.47]], c, o)
+  s.lathe([[2.42, 2.12], [2.42, 2.17]], c, o).lathe([[1.12, 3.24], [1.12, 3.285]], c, o)
+  s.lathe([[2.86, 0.4], [2.82, 1.1], [2.74, 1.7], [2.64, 2.215]], c, o).lathe([[1.46, 2.1], [1.42, 2.6], [1.36, 3.0], [1.28, 3.325]], c, o)
+  return s.lathe([[0.3, 3.3], [0.2, 3.8], [0.13, 4.3], [0.05, 4.65]], c, { sides: 12, crease: 80 })
+}
 export function writeModels(dir) {
   const out = (name, nodes) => writeGlb(`${dir}/${name}.glb`, nodes, MATERIALS)
   out('Guns', guns())
+  out('Fountain', [{ name: 'Fountain', mats: { Solid: fountain() } }])
+  out('FountainWater', [{ name: 'FountainWater', mats: { Solid: fountainWater() } }])
   out('Parapet', [{ name: 'Parapet', mats: { Solid: parapet() } }])
   for (const [name, make] of Object.entries(roofs)) out(name[0].toUpperCase() + name.slice(1), [{ name, mats: { Solid: make() } }])
   for (const [name, c] of [['AwningRed', '#b8322f'], ['AwningTeal', '#1f8a86'], ['AwningNavy', '#2b3f6b']]) out(name, [{ name, mats: { Solid: awning(c) } }])

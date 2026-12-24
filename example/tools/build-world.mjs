@@ -2,7 +2,7 @@
 // Overwrites Assets/Scenes/City.scene.json, so hand edits to that scene belong in here, or stop running this.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AIRFIELD, BLOCKS, CURB, FLOODS, HALF, LAND, PIER_LAMPS, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
+import { AIRFIELD, BLOCKS, CURB, FLOODS, HALF, LAND, PIER_LAMPS, PLACES, blockCenter, blockKind, roadLine } from '../Assets/Scripts/lib/layout.ts'
 import { SPECS } from '../Assets/Scripts/lib/vehicles.ts'
 import { Shape, writeGlb } from './glb.mjs'
 import { writeModels } from './models.mjs'
@@ -30,6 +30,7 @@ const M = {
   concrete: block('Concrete', 'Sidewalk', { tint: '#ffffff', yardSize: 4 }),
   grass: block('Grass', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1 }),
   suburb: block('Suburb', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1, homes: 1 }),
+  lawn: shaded('Block_Lawn', 'Lawn', { yardColor: scan('Grass_c'), tint: '#b2c78e' }), fountain: shaded('Block_Fountain', 'Fountain', {}),
   asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
   towers: [
     facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
@@ -92,6 +93,7 @@ entities.at(-1).transform.scale = v(-1300, 1300, 1300) // seen from inside
 entities.at(-1).components.material = M.sky
 entity('Sea', world, { at: [0, -1.3, 0], scale: [800, 1, 800], mesh: shape('ground', false), material: M.sea })
 entity('Land', world, { at: [0, -5, 0], scale: [LAND * 2, 10, LAND * 2], mesh: shape('box', false), material: M.street, physics: FIXED })
+entity('Lawn', null, { mesh: shape('plane', false), material: M.lawn, ...scripts('Lawn') })
 // The seabed keeps things from falling forever; Game.ts rescues whoever lands there.
 entity('Seabed', world, { at: [0, -14, 0], scale: [3000, 2, 3000], physics: FIXED })
 
@@ -133,18 +135,8 @@ const sign = (x, y, z, w, h, color, yaw = 0) => entity('Neon tube', city, { at: 
 let nextShop = 0, nextHotel = 0
 const NEON = ['#ff3d9a', '#2de2ff', '#ffd23f', '#9b5cff', '#52ff9a']
 
-const kindOf = (i, j) => {
-  if (i === 6) return 'docks'
-  if (j === 0) return 'beach'
-  if (i === 3 && (j === 3 || j === 1)) return 'park'
-  if (i >= 2 && i <= 4 && j >= 2 && j <= 4) return 'downtown'
-  if (i === 0 || j === 6) return 'suburb'
-  return 'midtown'
-}
-const special = { '1,2': 'hospital', '5,3': 'police', '2,4': 'bank', '4,1': 'guns', '5,1': 'garage' }
-
 for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
-  const x = blockCenter(i), z = blockCenter(j), kind = special[`${i},${j}`] ?? kindOf(i, j)
+  const x = blockCenter(i), z = blockCenter(j), kind = blockKind(i, j)
   const green = kind === 'park' || kind === 'suburb' || kind === 'beach'
   entity('Block', world, { at: [x, CURB / 2 - 0.5, z], scale: [74, 1 + CURB, 74], mesh: shape('box', false), material: kind === 'suburb' ? M.suburb : green ? M.grass : kind === 'docks' ? M.asphalt : M.concrete, physics: FIXED })
   const quarters = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
@@ -194,9 +186,8 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
       breakable('Tree', 'Tree', x + a * range(27, 31), z + b * range(3, 28), range(0, 360), range(0.8, 1.2))
     }
   } else if (kind === 'park') {
-    entity('Fountain', city, { at: [x, CURB + 0.3, z], scale: [13, 0.6, 13], mesh: shape('cylinder'), material: { ...base, color: '#cfc8ba' }, physics: { ...FIXED, shape: 'cylinder' } })
-    entity('Fountain water', city, { at: [x, CURB + 0.62, z], scale: [11.8, 0.1, 11.8], mesh: shape('cylinder', false), material: { ...base, color: '#1f8fa8', roughness: 0.05, metallic: 0.2 } })
-    entity('Fountain spout', city, { at: [x, CURB + 1.6, z], scale: [1.4, 2.6, 1.4], mesh: shape('cone'), material: { ...base, color: '#cfc8ba' }, physics: { ...FIXED, shape: 'convex' } })
+    entity('Fountain', city, { at: [x, CURB, z], mesh: model('Fountain'), physics: { ...FIXED, shape: 'mesh' } })
+    entity('Fountain water', city, { at: [x, CURB, z], mesh: model('FountainWater', false), material: M.fountain })
     for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = range(17, 29); breakable(k % 3 ? 'Tree' : 'Palm', k % 3 ? 'Tree' : 'PalmTall', x + Math.cos(a) * r, z + Math.sin(a) * r, range(0, 360), range(0.9, 1.4)) }
     for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; breakable('Bench', 'Bench', x + Math.sin(a) * 10.5, z + Math.cos(a) * 10.5, k * 60 + 180) }
   } else if (kind === 'docks') {
@@ -326,7 +317,7 @@ const cell = nextAd++ % 8, u = cell % 2 / 2, v = 1 - Math.floor(cell / 2) / 4
   billboard(-LAND - 14, 0, -160, 90, false)
 
   for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
-    const x = blockCenter(i), z = blockCenter(j), kind = special[`${i},${j}`] ?? kindOf(i, j), shops = !['docks', 'suburb', 'park'].includes(kind)
+    const x = blockCenter(i), z = blockCenter(j), kind = blockKind(i, j), shops = !['docks', 'suburb', 'park'].includes(kind)
     for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
       const yaw = a ? a * 90 : b > 0 ? 0 : 180
       const put = (name, file, along, out, turn = 0) => breakable(name, file, x + (a ? a * out : along), z + (b ? b * out : along), yaw + turn)

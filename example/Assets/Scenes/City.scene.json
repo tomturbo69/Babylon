@@ -286,6 +286,44 @@
       }
     },
     {
+      "id": "lawn",
+      "name": "Lawn",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "plane",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Block_Lawn.mat.json",
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Lawn.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
       "id": "seabed",
       "name": "Seabed",
       "parent": "world",
@@ -40232,7 +40270,7 @@
       "transform": {
         "position": {
           "x": 0,
-          "y": 0.45,
+          "y": 0.15,
           "z": -180
         },
         "rotation": {
@@ -40241,29 +40279,21 @@
           "z": 0
         },
         "scale": {
-          "x": 13,
-          "y": 0.6,
-          "z": 13
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "cylinder",
+          "kind": "model",
+          "src": "Assets/Models/Fountain.glb",
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#cfc8ba",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.85,
-          "clearCoat": 0,
-          "alpha": 1
-        },
         "physics": {
           "body": "static",
-          "shape": "cylinder",
+          "shape": "mesh",
           "mass": 1,
           "friction": 0.7,
           "restitution": 0.05
@@ -40279,7 +40309,7 @@
       "transform": {
         "position": {
           "x": 0,
-          "y": 0.77,
+          "y": 0.15,
           "z": -180
         },
         "rotation": {
@@ -40288,73 +40318,19 @@
           "z": 0
         },
         "scale": {
-          "x": 11.8,
-          "y": 0.1,
-          "z": 11.8
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "cylinder",
+          "kind": "model",
+          "src": "Assets/Models/FountainWater.glb",
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#1f8fa8",
-          "emissive": "#000000",
-          "metallic": 0.2,
-          "roughness": 0.05,
-          "clearCoat": 0,
-          "alpha": 1
-        }
-      }
-    },
-    {
-      "id": "fountain_spout",
-      "name": "Fountain spout",
-      "parent": "city",
-      "enabled": true,
-      "static": true,
-      "transform": {
-        "position": {
-          "x": 0,
-          "y": 1.75,
-          "z": -180
-        },
-        "rotation": {
-          "x": 0,
-          "y": 0,
-          "z": 0
-        },
-        "scale": {
-          "x": 1.4,
-          "y": 2.6,
-          "z": 1.4
-        }
-      },
-      "components": {
-        "mesh": {
-          "kind": "primitive",
-          "shape": "cone",
-          "castShadows": true,
-          "receiveShadows": true
-        },
-        "material": {
-          "color": "#cfc8ba",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.85,
-          "clearCoat": 0,
-          "alpha": 1
-        },
-        "physics": {
-          "body": "static",
-          "shape": "convex",
-          "mass": 1,
-          "friction": 0.7,
-          "restitution": 0.05
-        }
+        "material": "Assets/Materials/Block_Fountain.mat.json"
       }
     },
     {
@@ -43145,7 +43121,7 @@
       "transform": {
         "position": {
           "x": 0,
-          "y": 0.45,
+          "y": 0.15,
           "z": 0
         },
         "rotation": {
@@ -43154,29 +43130,21 @@
           "z": 0
         },
         "scale": {
-          "x": 13,
-          "y": 0.6,
-          "z": 13
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "cylinder",
+          "kind": "model",
+          "src": "Assets/Models/Fountain.glb",
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#cfc8ba",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.85,
-          "clearCoat": 0,
-          "alpha": 1
-        },
         "physics": {
           "body": "static",
-          "shape": "cylinder",
+          "shape": "mesh",
           "mass": 1,
           "friction": 0.7,
           "restitution": 0.05
@@ -43192,7 +43160,7 @@
       "transform": {
         "position": {
           "x": 0,
-          "y": 0.77,
+          "y": 0.15,
           "z": 0
         },
         "rotation": {
@@ -43201,73 +43169,19 @@
           "z": 0
         },
         "scale": {
-          "x": 11.8,
-          "y": 0.1,
-          "z": 11.8
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "cylinder",
+          "kind": "model",
+          "src": "Assets/Models/FountainWater.glb",
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#1f8fa8",
-          "emissive": "#000000",
-          "metallic": 0.2,
-          "roughness": 0.05,
-          "clearCoat": 0,
-          "alpha": 1
-        }
-      }
-    },
-    {
-      "id": "fountain_spout_2",
-      "name": "Fountain spout 2",
-      "parent": "city",
-      "enabled": true,
-      "static": true,
-      "transform": {
-        "position": {
-          "x": 0,
-          "y": 1.75,
-          "z": 0
-        },
-        "rotation": {
-          "x": 0,
-          "y": 0,
-          "z": 0
-        },
-        "scale": {
-          "x": 1.4,
-          "y": 2.6,
-          "z": 1.4
-        }
-      },
-      "components": {
-        "mesh": {
-          "kind": "primitive",
-          "shape": "cone",
-          "castShadows": true,
-          "receiveShadows": true
-        },
-        "material": {
-          "color": "#cfc8ba",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.85,
-          "clearCoat": 0,
-          "alpha": 1
-        },
-        "physics": {
-          "body": "static",
-          "shape": "convex",
-          "mass": 1,
-          "friction": 0.7,
-          "restitution": 0.05
-        }
+        "material": "Assets/Materials/Block_Fountain.mat.json"
       }
     },
     {
