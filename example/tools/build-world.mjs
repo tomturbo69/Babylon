@@ -178,7 +178,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
     building('Warehouse', pick(M.shed), x - 16, z + (j % 2 ? 14 : -14), 28, range(9, 13), 34)
     for (let k = 0; k < 7; k++) {
       const row = k % 4, high = k > 3
-      entity('Container', city, { at: [x + 8 + (row % 2) * 13, CURB + (high ? 3.9 : 1.3), z - 22 + Math.floor(row / 2) * 14 + (high ? 0.4 : 0)], rot: [0, 90 * (row === 3 ? 1 : 0), 0], scale: [12, 2.6, 2.6], mesh: shape('box'), material: { ...base, color: pick(['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178']), metallic: 0.3, roughness: 0.6 }, physics: FIXED })
+      entity('Container', city, { at: [x + 8 + (row % 2) * 13, CURB + (high ? 3.9 : 1.3), z - 22 + Math.floor(row / 2) * 14 + (high ? 0.4 : 0)], rot: [0, 90 * (row === 3 ? 1 : 0), 0], mesh: model('Container'), material: { ...base, color: pick(['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178']), metallic: 0.3, roughness: 0.6 }, physics: FIXED })
     }
     if (j % 2) entity('Crane', city, { at: [x + 24 * seaside, CURB, z + 24], rot: [0, 90, 0], mesh: model('Crane'), physics: { ...FIXED, shape: 'mesh' } })
   } else {
@@ -264,6 +264,23 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   parked('Speedboat', -18, -1.3, -LAND - 18, 180); parked('Speedboat', 6, -1.3, -LAND - 18, 180); parked('Speedboat', 30, -1.3, -LAND - 18, 180)
   parked('Helicopter', PLACES.hospital.x + 26, CURB + 0.05, PLACES.hospital.z + 6, 180); parked('Swatvan', PLACES.police.x - 24, 0.15, PLACES.police.z - 7, 90)
   parked('Stiletto', PLACES.start.x + 12, 0.15, PLACES.start.z - 4.5, 90); parked('Spider', PLACES.start.x - 12, 0.15, PLACES.start.z - 4.5, 90)
+}
+
+// --- The beach along Ocean Drive ----------------------------------------------------------------------------------------
+{
+  const huts = ['GuardHutPink', 'GuardHutTeal', 'GuardHutYellow'], shades = ['ParasolPink', 'ParasolTeal', 'ParasolYellow'], towels = ['LoungerRed', 'LoungerBlue']
+  const ramps = [blockCenter(2), blockCenter(4)], taken = [0]
+  ;[-255, -150, -45, 45, 150, 255].forEach((x, k) => {
+    entity('Lifeguard hut', city, { at: [x, 0, -HALF - 31], rot: [0, 180, 0], mesh: model(huts[k % 3]), physics: { ...FIXED, shape: 'mesh' } })
+    taken.push(x)
+  })
+  // Groups of two under one parasol, all facing the sea.
+  for (let x = -290; x <= 290; x += 9.5) for (const row of [0, 1]) {
+    const at = x + range(-2, 2), z = -HALF - 17 - row * 9 + range(-1.5, 1.5)
+    if (random() < 0.42 || taken.some(t => Math.abs(at - t) < 8) || ramps.some(t => Math.abs(at - t) < 16)) continue
+    breakable('Parasol', pick(shades), at, z, range(0, 360), range(0.95, 1.1), 0)
+    for (const s of [-1, 1]) if (random() < 0.85) breakable('Lounger', pick(towels), at + s * range(0.75, 1), z - 0.3, 180 + range(-14, 14), 1, 0)
+  }
 }
 
 // --- Player and prefabs -------------------------------------------------------------------------------------------------

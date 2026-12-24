@@ -75372,15 +75372,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -75419,15 +75419,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -75466,15 +75466,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -75513,15 +75513,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -75560,15 +75560,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -75607,15 +75607,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -75654,15 +75654,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76265,15 +76265,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76312,15 +76312,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76359,15 +76359,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76406,15 +76406,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76453,15 +76453,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76500,15 +76500,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -76547,15 +76547,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77197,15 +77197,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77244,15 +77244,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77291,15 +77291,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77338,15 +77338,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77385,15 +77385,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77432,15 +77432,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -77479,15 +77479,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78055,15 +78055,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78102,15 +78102,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78149,15 +78149,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78196,15 +78196,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78243,15 +78243,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78290,15 +78290,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78337,15 +78337,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -78987,15 +78987,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79034,15 +79034,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79081,15 +79081,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79128,15 +79128,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79175,15 +79175,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79222,15 +79222,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79269,15 +79269,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79845,15 +79845,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79892,15 +79892,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79939,15 +79939,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -79986,15 +79986,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80033,15 +80033,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80080,15 +80080,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80127,15 +80127,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80812,15 +80812,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80859,15 +80859,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80906,15 +80906,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -80953,15 +80953,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -81000,15 +81000,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -81047,15 +81047,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -81094,15 +81094,15 @@
           "z": 0
         },
         "scale": {
-          "x": 12,
-          "y": 2.6,
-          "z": 2.6
+          "x": 1,
+          "y": 1,
+          "z": 1
         }
       },
       "components": {
         "mesh": {
-          "kind": "primitive",
-          "shape": "box",
+          "kind": "model",
+          "src": "Assets/Models/Container.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -91105,6 +91105,4755 @@
             }
           }
         ]
+      }
+    },
+    {
+      "id": "lifeguard_hut",
+      "name": "Lifeguard hut",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -255,
+          "y": 0,
+          "z": -346
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/GuardHutPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "lifeguard_hut_2",
+      "name": "Lifeguard hut 2",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -150,
+          "y": 0,
+          "z": -346
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/GuardHutTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "lifeguard_hut_3",
+      "name": "Lifeguard hut 3",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -45,
+          "y": 0,
+          "z": -346
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/GuardHutYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "lifeguard_hut_4",
+      "name": "Lifeguard hut 4",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 45,
+          "y": 0,
+          "z": -346
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/GuardHutPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "lifeguard_hut_5",
+      "name": "Lifeguard hut 5",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 150,
+          "y": 0,
+          "z": -346
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/GuardHutTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "lifeguard_hut_6",
+      "name": "Lifeguard hut 6",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 255,
+          "y": 0,
+          "z": -346
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/GuardHutYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "parasol",
+      "name": "Parasol",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -291.915,
+          "y": 0,
+          "z": -333.347
+        },
+        "rotation": {
+          "x": 0,
+          "y": 78.555,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.097,
+          "y": 1.097,
+          "z": 1.097
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger",
+      "name": "Lounger",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -292.85,
+          "y": 0,
+          "z": -333.647
+        },
+        "rotation": {
+          "x": 0,
+          "y": 167.831,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_2",
+      "name": "Lounger 2",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -291.164,
+          "y": 0,
+          "z": -333.647
+        },
+        "rotation": {
+          "x": 0,
+          "y": 175.825,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_2",
+      "name": "Parasol 2",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -282.202,
+          "y": 0,
+          "z": -339.871
+        },
+        "rotation": {
+          "x": 0,
+          "y": 131.329,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.038,
+          "y": 1.038,
+          "z": 1.038
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_3",
+      "name": "Lounger 3",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -282.976,
+          "y": 0,
+          "z": -340.171
+        },
+        "rotation": {
+          "x": 0,
+          "y": 193.85,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_3",
+      "name": "Parasol 3",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -242.364,
+          "y": 0,
+          "z": -331.676
+        },
+        "rotation": {
+          "x": 0,
+          "y": 171.313,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.955,
+          "y": 0.955,
+          "z": 0.955
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_4",
+      "name": "Lounger 4",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -243.185,
+          "y": 0,
+          "z": -331.976
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.923,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_5",
+      "name": "Lounger 5",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -241.525,
+          "y": 0,
+          "z": -331.976
+        },
+        "rotation": {
+          "x": 0,
+          "y": 189.996,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_4",
+      "name": "Parasol 4",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -243.06,
+          "y": 0,
+          "z": -342.438
+        },
+        "rotation": {
+          "x": 0,
+          "y": 212.353,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.06,
+          "y": 1.06,
+          "z": 1.06
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_6",
+      "name": "Lounger 6",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -243.87,
+          "y": 0,
+          "z": -342.738
+        },
+        "rotation": {
+          "x": 0,
+          "y": 169.485,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_7",
+      "name": "Lounger 7",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -242.064,
+          "y": 0,
+          "z": -342.738
+        },
+        "rotation": {
+          "x": 0,
+          "y": 187.762,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_5",
+      "name": "Parasol 5",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -231.345,
+          "y": 0,
+          "z": -331.722
+        },
+        "rotation": {
+          "x": 0,
+          "y": 138.935,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.018,
+          "y": 1.018,
+          "z": 1.018
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_8",
+      "name": "Lounger 8",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -232.158,
+          "y": 0,
+          "z": -332.022
+        },
+        "rotation": {
+          "x": 0,
+          "y": 189.895,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_9",
+      "name": "Lounger 9",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -230.581,
+          "y": 0,
+          "z": -332.022
+        },
+        "rotation": {
+          "x": 0,
+          "y": 178.347,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_6",
+      "name": "Parasol 6",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -231.935,
+          "y": 0,
+          "z": -340.012
+        },
+        "rotation": {
+          "x": 0,
+          "y": 289.902,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.032,
+          "y": 1.032,
+          "z": 1.032
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_7",
+      "name": "Parasol 7",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -222.698,
+          "y": 0,
+          "z": -341.023
+        },
+        "rotation": {
+          "x": 0,
+          "y": 145.738,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.039,
+          "y": 1.039,
+          "z": 1.039
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_10",
+      "name": "Lounger 10",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -223.496,
+          "y": 0,
+          "z": -341.323
+        },
+        "rotation": {
+          "x": 0,
+          "y": 188.453,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_11",
+      "name": "Lounger 11",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -221.862,
+          "y": 0,
+          "z": -341.323
+        },
+        "rotation": {
+          "x": 0,
+          "y": 188.559,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_8",
+      "name": "Parasol 8",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -193.819,
+          "y": 0,
+          "z": -341.789
+        },
+        "rotation": {
+          "x": 0,
+          "y": 285.884,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.041,
+          "y": 1.041,
+          "z": 1.041
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_12",
+      "name": "Lounger 12",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -193.018,
+          "y": 0,
+          "z": -342.089
+        },
+        "rotation": {
+          "x": 0,
+          "y": 176.77,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_9",
+      "name": "Parasol 9",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -186.249,
+          "y": 0,
+          "z": -340.858
+        },
+        "rotation": {
+          "x": 0,
+          "y": 303.942,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.997,
+          "y": 0.997,
+          "z": 0.997
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_13",
+      "name": "Lounger 13",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -187.223,
+          "y": 0,
+          "z": -341.158
+        },
+        "rotation": {
+          "x": 0,
+          "y": 174.427,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_14",
+      "name": "Lounger 14",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -185.473,
+          "y": 0,
+          "z": -341.158
+        },
+        "rotation": {
+          "x": 0,
+          "y": 191.604,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_10",
+      "name": "Parasol 10",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -176.219,
+          "y": 0,
+          "z": -333.485
+        },
+        "rotation": {
+          "x": 0,
+          "y": 332.636,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.018,
+          "y": 1.018,
+          "z": 1.018
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_15",
+      "name": "Lounger 15",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -175.364,
+          "y": 0,
+          "z": -333.785
+        },
+        "rotation": {
+          "x": 0,
+          "y": 177.388,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_11",
+      "name": "Parasol 11",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -175.142,
+          "y": 0,
+          "z": -340.641
+        },
+        "rotation": {
+          "x": 0,
+          "y": 87.834,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.052,
+          "y": 1.052,
+          "z": 1.052
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_16",
+      "name": "Lounger 16",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -176.01,
+          "y": 0,
+          "z": -340.941
+        },
+        "rotation": {
+          "x": 0,
+          "y": 192.604,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_17",
+      "name": "Lounger 17",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -174.343,
+          "y": 0,
+          "z": -340.941
+        },
+        "rotation": {
+          "x": 0,
+          "y": 182.508,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_12",
+      "name": "Parasol 12",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -139.549,
+          "y": 0,
+          "z": -333.235
+        },
+        "rotation": {
+          "x": 0,
+          "y": 55.769,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.95,
+          "y": 0.95,
+          "z": 0.95
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_18",
+      "name": "Lounger 18",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -138.603,
+          "y": 0,
+          "z": -333.535
+        },
+        "rotation": {
+          "x": 0,
+          "y": 171.989,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_13",
+      "name": "Parasol 13",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -139.064,
+          "y": 0,
+          "z": -342.499
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90.819,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.987,
+          "y": 0.987,
+          "z": 0.987
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_19",
+      "name": "Lounger 19",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -140.045,
+          "y": 0,
+          "z": -342.799
+        },
+        "rotation": {
+          "x": 0,
+          "y": 182.687,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_20",
+      "name": "Lounger 20",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -138.229,
+          "y": 0,
+          "z": -342.799
+        },
+        "rotation": {
+          "x": 0,
+          "y": 179.447,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_14",
+      "name": "Parasol 14",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -130.115,
+          "y": 0,
+          "z": -331.318
+        },
+        "rotation": {
+          "x": 0,
+          "y": 232.682,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.047,
+          "y": 1.047,
+          "z": 1.047
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_21",
+      "name": "Lounger 21",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -130.976,
+          "y": 0,
+          "z": -331.618
+        },
+        "rotation": {
+          "x": 0,
+          "y": 193.389,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_22",
+      "name": "Lounger 22",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -129.347,
+          "y": 0,
+          "z": -331.618
+        },
+        "rotation": {
+          "x": 0,
+          "y": 166.439,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_15",
+      "name": "Parasol 15",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -128.514,
+          "y": 0,
+          "z": -340.037
+        },
+        "rotation": {
+          "x": 0,
+          "y": 117.661,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.998,
+          "y": 0.998,
+          "z": 0.998
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_23",
+      "name": "Lounger 23",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -129.436,
+          "y": 0,
+          "z": -340.337
+        },
+        "rotation": {
+          "x": 0,
+          "y": 166.552,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_24",
+      "name": "Lounger 24",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -127.655,
+          "y": 0,
+          "z": -340.337
+        },
+        "rotation": {
+          "x": 0,
+          "y": 186.567,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_16",
+      "name": "Parasol 16",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -118.057,
+          "y": 0,
+          "z": -331.45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 348.923,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.016,
+          "y": 1.016,
+          "z": 1.016
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_25",
+      "name": "Lounger 25",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -118.854,
+          "y": 0,
+          "z": -331.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 185.324,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_26",
+      "name": "Lounger 26",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -117.298,
+          "y": 0,
+          "z": -331.75
+        },
+        "rotation": {
+          "x": 0,
+          "y": 177.308,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_17",
+      "name": "Parasol 17",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -117.092,
+          "y": 0,
+          "z": -340.81
+        },
+        "rotation": {
+          "x": 0,
+          "y": 247.532,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.065,
+          "y": 1.065,
+          "z": 1.065
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_27",
+      "name": "Lounger 27",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -117.903,
+          "y": 0,
+          "z": -341.11
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.118,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_28",
+      "name": "Lounger 28",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -116.21,
+          "y": 0,
+          "z": -341.11
+        },
+        "rotation": {
+          "x": 0,
+          "y": 166.537,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_18",
+      "name": "Parasol 18",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -108.358,
+          "y": 0,
+          "z": -331.611
+        },
+        "rotation": {
+          "x": 0,
+          "y": 320.085,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.087,
+          "y": 1.087,
+          "z": 1.087
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_29",
+      "name": "Lounger 29",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -109.266,
+          "y": 0,
+          "z": -331.911
+        },
+        "rotation": {
+          "x": 0,
+          "y": 182.171,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_30",
+      "name": "Lounger 30",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -107.436,
+          "y": 0,
+          "z": -331.911
+        },
+        "rotation": {
+          "x": 0,
+          "y": 188.318,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_19",
+      "name": "Parasol 19",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -107.889,
+          "y": 0,
+          "z": -340.043
+        },
+        "rotation": {
+          "x": 0,
+          "y": 287.442,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.079,
+          "y": 1.079,
+          "z": 1.079
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_31",
+      "name": "Lounger 31",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -108.643,
+          "y": 0,
+          "z": -340.343
+        },
+        "rotation": {
+          "x": 0,
+          "y": 179.528,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_32",
+      "name": "Lounger 32",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -106.989,
+          "y": 0,
+          "z": -340.343
+        },
+        "rotation": {
+          "x": 0,
+          "y": 190.073,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_20",
+      "name": "Parasol 20",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -71.37,
+          "y": 0,
+          "z": -332.835
+        },
+        "rotation": {
+          "x": 0,
+          "y": 67.034,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.035,
+          "y": 1.035,
+          "z": 1.035
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_33",
+      "name": "Lounger 33",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -72.215,
+          "y": 0,
+          "z": -333.135
+        },
+        "rotation": {
+          "x": 0,
+          "y": 168.063,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_34",
+      "name": "Lounger 34",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -70.382,
+          "y": 0,
+          "z": -333.135
+        },
+        "rotation": {
+          "x": 0,
+          "y": 172.42,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_21",
+      "name": "Parasol 21",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -61.545,
+          "y": 0,
+          "z": -332.576
+        },
+        "rotation": {
+          "x": 0,
+          "y": 290.842,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.976,
+          "y": 0.976,
+          "z": 0.976
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_35",
+      "name": "Lounger 35",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -62.434,
+          "y": 0,
+          "z": -332.876
+        },
+        "rotation": {
+          "x": 0,
+          "y": 168.84,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_22",
+      "name": "Parasol 22",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -35.413,
+          "y": 0,
+          "z": -340.638
+        },
+        "rotation": {
+          "x": 0,
+          "y": 339.12,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.066,
+          "y": 1.066,
+          "z": 1.066
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_36",
+      "name": "Lounger 36",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -36.276,
+          "y": 0,
+          "z": -340.938
+        },
+        "rotation": {
+          "x": 0,
+          "y": 191.397,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_37",
+      "name": "Lounger 37",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -34.573,
+          "y": 0,
+          "z": -340.938
+        },
+        "rotation": {
+          "x": 0,
+          "y": 189.179,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_23",
+      "name": "Parasol 23",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -23.825,
+          "y": 0,
+          "z": -332.216
+        },
+        "rotation": {
+          "x": 0,
+          "y": 37.284,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.025,
+          "y": 1.025,
+          "z": 1.025
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_38",
+      "name": "Lounger 38",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -24.695,
+          "y": 0,
+          "z": -332.516
+        },
+        "rotation": {
+          "x": 0,
+          "y": 183.239,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_39",
+      "name": "Lounger 39",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -22.994,
+          "y": 0,
+          "z": -332.516
+        },
+        "rotation": {
+          "x": 0,
+          "y": 167.083,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_24",
+      "name": "Parasol 24",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -24.238,
+          "y": 0,
+          "z": -340.062
+        },
+        "rotation": {
+          "x": 0,
+          "y": 261.039,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.952,
+          "y": 0.952,
+          "z": 0.952
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_40",
+      "name": "Lounger 40",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -25.192,
+          "y": 0,
+          "z": -340.362
+        },
+        "rotation": {
+          "x": 0,
+          "y": 181.87,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_25",
+      "name": "Parasol 25",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -16.076,
+          "y": 0,
+          "z": -330.81
+        },
+        "rotation": {
+          "x": 0,
+          "y": 51.759,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.998,
+          "y": 0.998,
+          "z": 0.998
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_41",
+      "name": "Lounger 41",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -17.072,
+          "y": 0,
+          "z": -331.11
+        },
+        "rotation": {
+          "x": 0,
+          "y": 188.431,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_42",
+      "name": "Lounger 42",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -15.112,
+          "y": 0,
+          "z": -331.11
+        },
+        "rotation": {
+          "x": 0,
+          "y": 185.722,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_26",
+      "name": "Parasol 26",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -13.931,
+          "y": 0,
+          "z": -339.719
+        },
+        "rotation": {
+          "x": 0,
+          "y": 165.364,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.982,
+          "y": 0.982,
+          "z": 0.982
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_43",
+      "name": "Lounger 43",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -14.912,
+          "y": 0,
+          "z": -340.019
+        },
+        "rotation": {
+          "x": 0,
+          "y": 192.499,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_44",
+      "name": "Lounger 44",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -13.041,
+          "y": 0,
+          "z": -340.019
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.423,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_27",
+      "name": "Parasol 27",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 21.862,
+          "y": 0,
+          "z": -340.544
+        },
+        "rotation": {
+          "x": 0,
+          "y": 126.717,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.991,
+          "y": 0.991,
+          "z": 0.991
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_45",
+      "name": "Lounger 45",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 21.111,
+          "y": 0,
+          "z": -340.844
+        },
+        "rotation": {
+          "x": 0,
+          "y": 178.193,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_46",
+      "name": "Lounger 46",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 22.666,
+          "y": 0,
+          "z": -340.844
+        },
+        "rotation": {
+          "x": 0,
+          "y": 178.333,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_28",
+      "name": "Parasol 28",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 33.397,
+          "y": 0,
+          "z": -331.119
+        },
+        "rotation": {
+          "x": 0,
+          "y": 39.293,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.008,
+          "y": 1.008,
+          "z": 1.008
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_47",
+      "name": "Lounger 47",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 32.471,
+          "y": 0,
+          "z": -331.419
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.622,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_48",
+      "name": "Lounger 48",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 34.185,
+          "y": 0,
+          "z": -331.419
+        },
+        "rotation": {
+          "x": 0,
+          "y": 166.663,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_29",
+      "name": "Parasol 29",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 63.054,
+          "y": 0,
+          "z": -331.885
+        },
+        "rotation": {
+          "x": 0,
+          "y": 26.475,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.994,
+          "y": 0.994,
+          "z": 0.994
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_49",
+      "name": "Lounger 49",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 62.128,
+          "y": 0,
+          "z": -332.185
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180.217,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_50",
+      "name": "Lounger 50",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 63.989,
+          "y": 0,
+          "z": -332.185
+        },
+        "rotation": {
+          "x": 0,
+          "y": 192.029,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_30",
+      "name": "Parasol 30",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 107.991,
+          "y": 0,
+          "z": -340.472
+        },
+        "rotation": {
+          "x": 0,
+          "y": 99.856,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.084,
+          "y": 1.084,
+          "z": 1.084
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_51",
+      "name": "Lounger 51",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 107.023,
+          "y": 0,
+          "z": -340.772
+        },
+        "rotation": {
+          "x": 0,
+          "y": 176.546,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_52",
+      "name": "Lounger 52",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 108.926,
+          "y": 0,
+          "z": -340.772
+        },
+        "rotation": {
+          "x": 0,
+          "y": 192.022,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_31",
+      "name": "Parasol 31",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 118.897,
+          "y": 0,
+          "z": -330.633
+        },
+        "rotation": {
+          "x": 0,
+          "y": 1.05,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.958,
+          "y": 0.958,
+          "z": 0.958
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_53",
+      "name": "Lounger 53",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 118.131,
+          "y": 0,
+          "z": -330.933
+        },
+        "rotation": {
+          "x": 0,
+          "y": 189.877,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_54",
+      "name": "Lounger 54",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 119.802,
+          "y": 0,
+          "z": -330.933
+        },
+        "rotation": {
+          "x": 0,
+          "y": 176.214,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_32",
+      "name": "Parasol 32",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 116.955,
+          "y": 0,
+          "z": -340.993
+        },
+        "rotation": {
+          "x": 0,
+          "y": 232.442,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.092,
+          "y": 1.092,
+          "z": 1.092
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_55",
+      "name": "Lounger 55",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 116.168,
+          "y": 0,
+          "z": -341.293
+        },
+        "rotation": {
+          "x": 0,
+          "y": 171.293,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_56",
+      "name": "Lounger 56",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 117.762,
+          "y": 0,
+          "z": -341.293
+        },
+        "rotation": {
+          "x": 0,
+          "y": 192.741,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_33",
+      "name": "Parasol 33",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 129.467,
+          "y": 0,
+          "z": -340.747
+        },
+        "rotation": {
+          "x": 0,
+          "y": 100.278,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.986,
+          "y": 0.986,
+          "z": 0.986
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_57",
+      "name": "Lounger 57",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 128.565,
+          "y": 0,
+          "z": -341.047
+        },
+        "rotation": {
+          "x": 0,
+          "y": 193.212,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_58",
+      "name": "Lounger 58",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 130.372,
+          "y": 0,
+          "z": -341.047
+        },
+        "rotation": {
+          "x": 0,
+          "y": 184.905,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_34",
+      "name": "Parasol 34",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 165.961,
+          "y": 0,
+          "z": -330.562
+        },
+        "rotation": {
+          "x": 0,
+          "y": 270.858,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.087,
+          "y": 1.087,
+          "z": 1.087
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_59",
+      "name": "Lounger 59",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 166.951,
+          "y": 0,
+          "z": -330.862
+        },
+        "rotation": {
+          "x": 0,
+          "y": 167.714,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_35",
+      "name": "Parasol 35",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 166.252,
+          "y": 0,
+          "z": -341.969
+        },
+        "rotation": {
+          "x": 0,
+          "y": 253.698,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.093,
+          "y": 1.093,
+          "z": 1.093
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_60",
+      "name": "Lounger 60",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 165.287,
+          "y": 0,
+          "z": -342.269
+        },
+        "rotation": {
+          "x": 0,
+          "y": 183.026,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_61",
+      "name": "Lounger 61",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 167.103,
+          "y": 0,
+          "z": -342.269
+        },
+        "rotation": {
+          "x": 0,
+          "y": 172.731,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_36",
+      "name": "Parasol 36",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 175.893,
+          "y": 0,
+          "z": -331.637
+        },
+        "rotation": {
+          "x": 0,
+          "y": 38.023,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.991,
+          "y": 0.991,
+          "z": 0.991
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_62",
+      "name": "Lounger 62",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 175.064,
+          "y": 0,
+          "z": -331.937
+        },
+        "rotation": {
+          "x": 0,
+          "y": 167.482,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_37",
+      "name": "Parasol 37",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 177.279,
+          "y": 0,
+          "z": -341.644
+        },
+        "rotation": {
+          "x": 0,
+          "y": 239.242,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.035,
+          "y": 1.035,
+          "z": 1.035
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_63",
+      "name": "Lounger 63",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 176.464,
+          "y": 0,
+          "z": -341.944
+        },
+        "rotation": {
+          "x": 0,
+          "y": 168.579,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_64",
+      "name": "Lounger 64",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 178.223,
+          "y": 0,
+          "z": -341.944
+        },
+        "rotation": {
+          "x": 0,
+          "y": 176.519,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_38",
+      "name": "Parasol 38",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 186.719,
+          "y": 0,
+          "z": -331.915
+        },
+        "rotation": {
+          "x": 0,
+          "y": 246.275,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.028,
+          "y": 1.028,
+          "z": 1.028
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_65",
+      "name": "Lounger 65",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 187.571,
+          "y": 0,
+          "z": -332.215
+        },
+        "rotation": {
+          "x": 0,
+          "y": 178.998,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_39",
+      "name": "Parasol 39",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 192.749,
+          "y": 0,
+          "z": -341.238
+        },
+        "rotation": {
+          "x": 0,
+          "y": 219.117,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.054,
+          "y": 1.054,
+          "z": 1.054
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_66",
+      "name": "Lounger 66",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 191.808,
+          "y": 0,
+          "z": -341.538
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180.307,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_67",
+      "name": "Lounger 67",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 193.656,
+          "y": 0,
+          "z": -341.538
+        },
+        "rotation": {
+          "x": 0,
+          "y": 174.247,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_40",
+      "name": "Parasol 40",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 205.365,
+          "y": 0,
+          "z": -330.808
+        },
+        "rotation": {
+          "x": 0,
+          "y": 111.744,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.964,
+          "y": 0.964,
+          "z": 0.964
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolYellow.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_68",
+      "name": "Lounger 68",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 206.332,
+          "y": 0,
+          "z": -331.108
+        },
+        "rotation": {
+          "x": 0,
+          "y": 183.258,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_41",
+      "name": "Parasol 41",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 213.286,
+          "y": 0,
+          "z": -330.74
+        },
+        "rotation": {
+          "x": 0,
+          "y": 219.834,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.074,
+          "y": 1.074,
+          "z": 1.074
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_69",
+      "name": "Lounger 69",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 212.399,
+          "y": 0,
+          "z": -331.04
+        },
+        "rotation": {
+          "x": 0,
+          "y": 187.359,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_70",
+      "name": "Lounger 70",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 214.128,
+          "y": 0,
+          "z": -331.04
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.49,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_42",
+      "name": "Parasol 42",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 223.224,
+          "y": 0,
+          "z": -342.333
+        },
+        "rotation": {
+          "x": 0,
+          "y": 134.681,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.975,
+          "y": 0.975,
+          "z": 0.975
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_71",
+      "name": "Lounger 71",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 222.388,
+          "y": 0,
+          "z": -342.633
+        },
+        "rotation": {
+          "x": 0,
+          "y": 174.613,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_72",
+      "name": "Lounger 72",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 224.138,
+          "y": 0,
+          "z": -342.633
+        },
+        "rotation": {
+          "x": 0,
+          "y": 190.405,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_43",
+      "name": "Parasol 43",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 270.393,
+          "y": 0,
+          "z": -340.437
+        },
+        "rotation": {
+          "x": 0,
+          "y": 339.101,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.024,
+          "y": 1.024,
+          "z": 1.024
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_73",
+      "name": "Lounger 73",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 269.55,
+          "y": 0,
+          "z": -340.737
+        },
+        "rotation": {
+          "x": 0,
+          "y": 184.807,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_74",
+      "name": "Lounger 74",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 271.159,
+          "y": 0,
+          "z": -340.737
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.197,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_44",
+      "name": "Parasol 44",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 280.309,
+          "y": 0,
+          "z": -331.591
+        },
+        "rotation": {
+          "x": 0,
+          "y": 55.397,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.025,
+          "y": 1.025,
+          "z": 1.025
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolTeal.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_75",
+      "name": "Lounger 75",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 279.359,
+          "y": 0,
+          "z": -331.891
+        },
+        "rotation": {
+          "x": 0,
+          "y": 170.074,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_76",
+      "name": "Lounger 76",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 281.175,
+          "y": 0,
+          "z": -331.891
+        },
+        "rotation": {
+          "x": 0,
+          "y": 167.039,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_45",
+      "name": "Parasol 45",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 280.002,
+          "y": 0,
+          "z": -340.646
+        },
+        "rotation": {
+          "x": 0,
+          "y": 181.097,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.093,
+          "y": 1.093,
+          "z": 1.093
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_77",
+      "name": "Lounger 77",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 279.076,
+          "y": 0,
+          "z": -340.946
+        },
+        "rotation": {
+          "x": 0,
+          "y": 174.451,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_78",
+      "name": "Lounger 78",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 280.801,
+          "y": 0,
+          "z": -340.946
+        },
+        "rotation": {
+          "x": 0,
+          "y": 168.946,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_46",
+      "name": "Parasol 46",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 289.999,
+          "y": 0,
+          "z": -330.765
+        },
+        "rotation": {
+          "x": 0,
+          "y": 37.105,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.098,
+          "y": 1.098,
+          "z": 1.098
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_79",
+      "name": "Lounger 79",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 289.06,
+          "y": 0,
+          "z": -331.065
+        },
+        "rotation": {
+          "x": 0,
+          "y": 174.841,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_80",
+      "name": "Lounger 80",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 290.887,
+          "y": 0,
+          "z": -331.065
+        },
+        "rotation": {
+          "x": 0,
+          "y": 186.49,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "parasol_47",
+      "name": "Parasol 47",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 290.259,
+          "y": 0,
+          "z": -340.234
+        },
+        "rotation": {
+          "x": 0,
+          "y": 346.327,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.048,
+          "y": 1.048,
+          "z": 1.048
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/ParasolPink.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_81",
+      "name": "Lounger 81",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 289.41,
+          "y": 0,
+          "z": -340.534
+        },
+        "rotation": {
+          "x": 0,
+          "y": 178.08,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerRed.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lounger_82",
+      "name": "Lounger 82",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 291.146,
+          "y": 0,
+          "z": -340.534
+        },
+        "rotation": {
+          "x": 0,
+          "y": 174.891,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
       }
     },
     {

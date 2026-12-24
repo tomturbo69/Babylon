@@ -87,11 +87,60 @@ const roofs = {
 }
 const awning = stripe => { const s = S(), n = 8, w = 4.8; for (let k = 0; k < n; k++) { const x = -w / 2 + (k + 0.5) * w / n; s.box([x, 0, -0.62], [w / n, 0.06, 1.3], k % 2 ? '#efe9dc' : stripe, { }).box([x, -0.14, -1.27], [w / n, 0.26, 0.03], k % 2 ? '#efe9dc' : stripe) } return s }
 
+// The beach: striped parasols, loungers with a towel, and the pastel huts of the lifeguards.
+const parasol = (a, b) => {
+  const s = S().lathe([[0.03, 0], [0.022, 2.25]], '#e8e2d4', { sides: 6 }), n = 12, at = (k, r, y) => [Math.cos(k / n * Math.PI * 2) * r, y, Math.sin(k / n * Math.PI * 2) * r]
+  // Every panel is a thin wedge, so that it can be seen from below as well.
+  for (let k = 0; k < n; k++) s.loft([[at(k, 0.02, 2.3), at(k, 1.35, 1.88), at(k, 1.35, 1.86), at(k, 0.02, 2.27)], [at(k + 1, 0.02, 2.3), at(k + 1, 1.35, 1.88), at(k + 1, 1.35, 1.86), at(k + 1, 0.02, 2.27)]], k % 2 ? a : b, { crease: 1 })
+  for (let k = 0; k < n; k++) s.loft([[at(k, 1.35, 1.88), at(k, 1.37, 1.72), at(k, 1.355, 1.72), at(k, 1.335, 1.87)], [at(k + 1, 1.35, 1.88), at(k + 1, 1.37, 1.72), at(k + 1, 1.355, 1.72), at(k + 1, 1.335, 1.87)]], k % 2 ? a : b, { crease: 1 })
+  return s.ball([0, 2.33, 0], 0.045, a, { sides: 8, rows: 5 })
+}
+const lounger = towel => {
+  const s = S(), frame = '#ece8dc'
+  for (const x of [-0.31, 0.31]) s.bar([x, 0.33, -0.95], [x, 0.33, 0.35], 0.04, frame).bar([x, 0.33, 0.35], [x, 0.78, 0.92], 0.04, frame).bar([x, 0, -0.8], [x, 0.33, -0.8], 0.04, frame).bar([x, 0, 0.3], [x, 0.33, 0.3], 0.04, frame)
+  for (let k = 0; k < 9; k++) s.box([0, 0.355, -0.88 + k * 0.145], [0.62, 0.02, 0.11], frame)
+  for (let k = 0; k < 5; k++) s.box([0, 0.405 + k * 0.09, 0.42 + k * 0.114], [0.62, 0.05, 0.08], frame)
+  for (let k = 0; k < 7; k++) s.box([0.02, 0.374, -0.78 + k * 0.16], [0.52, 0.018, 0.16], k % 2 ? '#f4efe2' : towel)
+  return s
+}
+const guardHut = (wall, trim, roof) => {
+  const s = S(), deck = '#b79a72', white = '#f1ece0'
+  for (const x of [-1.5, 1.5]) for (const z of [-1.4, 0.2, 2.3]) s.bar([x * 1.08, -0.4, z], [x, 1.5, z], 0.16, white)
+  for (const x of [-1.5, 1.5]) s.bar([x, 0.1, -1.4], [x, 1.4, 0.2], 0.07, white).bar([x, 0.1, 2.3], [x, 1.4, 0.2], 0.07, white)
+  for (let k = 0; k < 22; k++) s.box([0, 1.55, -1.75 + k * 0.205], [3.7, 0.07, 0.185], k % 3 ? deck : '#a88a62')
+  // Weatherboards.
+  for (let k = 0; k < 11; k++) s.box([0, 1.69 + k * 0.2, -0.6], [2.9 - (k % 2) * 0.03, 0.19, 2.2 - (k % 2) * 0.03], k % 5 === 4 ? trim : wall)
+  s.box([0.7, 2.55, 0.52], [0.8, 1.9, 0.06], trim).box([-0.6, 2.85, 0.52], [1.15, 0.95, 0.06], white).box([-0.6, 2.85, 0.545], [0.98, 0.78, 0.05], '#22323c')
+  for (const x of [-1.47, 1.47]) s.box([x, 2.85, -0.6], [0.06, 0.95, 1.3], white).box([x * 1.012, 2.85, -0.6], [0.05, 0.78, 1.12], '#22323c')
+  s.loft([-1.95, 1.95].map(x => [[x, 3.86, 1.9], [x, 4.28, -1.9], [x, 4.16, -1.9], [x, 3.74, 1.9]]), roof, { crease: 1 }).box([0, 3.79, 1.92], [3.95, 0.2, 0.05], white)
+  for (const x of [-1.75, 1.75]) { for (const z of [0.7, 1.7, 2.65]) s.bar([x, 1.55, z], [x, 2.5, z], 0.07, white); for (const y of [2.05, 2.5]) s.bar([x, y, 0.6], [x, y, 2.68], 0.06, white) }
+  for (const y of [2.05, 2.5]) s.bar([-1.75, y, 2.66], [0.3, y, 2.66], 0.06, white)
+  s.bar([1.0, 1.52, 2.7], [1.0, -0.1, 5.4], 0.1, deck).bar([1.55, 1.52, 2.7], [1.55, -0.1, 5.4], 0.1, deck)
+  for (let k = 0; k < 13; k++) s.box([1.28, 1.5 - k * 0.123, 2.85 + k * 0.205], [0.85, 0.05, 0.17], deck)
+  return s.lathe([[0.24, -0.05], [0.33, -0.05], [0.33, 0.05], [0.24, 0.05], [0.24, -0.05]], '#e4572e', { axis: 'z', sides: 16, at: [-1.25, 2.28, 2.72] }).bar([-1.7, 4.1, -1.7], [-1.7, 6, -1.7], 0.05, white).box([-1.3, 5.72, -1.7], [0.8, 0.5, 0.02], '#f2c230')
+}
+/** Twelve metres of corrugated steel; the entity's material paints it. */
+const container = () => {
+  const s = S().box([0, 0, 0], [11.9, 2.48, 2.42], '#c8c8c8'), post = '#e4e4e4'
+  for (let k = 0; k < 40; k++) for (const z of [-1.235, 1.235]) s.box([-5.72 + k * 0.2933, 0, z], [0.16, 2.3, 0.07], '#ffffff', { top: [1, 1] })
+  for (let k = 0; k < 40; k++) s.box([-5.72 + k * 0.2933, 1.255, 0], [0.16, 0.05, 2.3], '#f4f4f4')
+  for (const x of [-5.94, 5.94]) for (const z of [-1.24, 1.24]) s.box([x, 0, z], [0.14, 2.6, 0.14], post)
+  for (const y of [-1.24, 1.24]) { for (const z of [-1.25, 1.25]) s.box([0, y, z], [12, 0.13, 0.1], post); for (const x of [-5.95, 5.95]) s.box([x, y, 0], [0.12, 0.13, 2.5], post) }
+  for (let k = 0; k < 8; k++) s.box([-5.97, 0, -1.03 + k * 0.294], [0.07, 2.3, 0.16], '#ffffff')
+  for (const z of [-0.6, 0.6]) s.box([5.96, 0, z], [0.05, 2.32, 1.14], '#ededed')
+  for (const z of [-0.9, -0.35, 0.35, 0.9]) s.bar([6.0, -1.2, z], [6.0, 1.2, z], 0.045, '#8d8d8d').box([6.02, -0.1, z + 0.1], [0.04, 0.05, 0.26], '#8d8d8d')
+  return s
+}
+
 export function writeModels(dir) {
   const out = (name, nodes) => writeGlb(`${dir}/${name}.glb`, nodes, MATERIALS)
   out('Guns', guns())
   out('Parapet', [{ name: 'Parapet', mats: { Solid: parapet() } }])
   for (const [name, make] of Object.entries(roofs)) out(name[0].toUpperCase() + name.slice(1), [{ name, mats: { Solid: make() } }])
   for (const [name, c] of [['AwningRed', '#b8322f'], ['AwningTeal', '#1f8a86'], ['AwningNavy', '#2b3f6b']]) out(name, [{ name, mats: { Solid: awning(c) } }])
+  for (const [name, a, b] of [['ParasolPink', '#e8518f', '#f6efe2'], ['ParasolTeal', '#1fa39c', '#f6efe2'], ['ParasolYellow', '#f0b429', '#e4572e']]) out(name, [{ name: 'Parasol', mats: { Solid: parasol(a, b) } }])
+  for (const [name, towel] of [['LoungerRed', '#d8433b'], ['LoungerBlue', '#2f6fb0']]) out(name, [{ name: 'Lounger', mats: { Solid: lounger(towel) } }])
+  for (const [name, ...c] of [['GuardHutPink', '#f29bb4', '#58c4bb', '#f3d36b'], ['GuardHutTeal', '#7ed0c8', '#f08a5d', '#f4a6bd'], ['GuardHutYellow', '#f5d576', '#5aa9d6', '#e97f8f']]) out(name, [{ name: 'GuardHut', mats: { Solid: guardHut(...c) } }])
+  out('Container', [{ name: 'Container', mats: { Solid: container() } }])
   for (const [name, nodes] of Object.entries(props)) out(name[0].toUpperCase() + name.slice(1), nodes)
 }
