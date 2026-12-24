@@ -78,14 +78,28 @@ vec4 display(vec2 at, vec3 ray, vec2 size, float rnd, float w) {
     // Dummies on the plinth, each in its own colours.
     float step_ = 1.15, k = floor(h.x / step_), x = (fract(h.x / step_) - 0.5) * step_, y = h.y - base, own = hash21(vec2(k, rnd * 40.0));
     if (own < 0.18) return vec4(0.0);
-    float waist = abs(y - 1.05), body = 0.135 + 0.10 * smoothstep(0.05, 0.42, waist) * step(1.05, y) + 0.11 * smoothstep(0.0, 0.6, 1.05 - y);
     bool dress = own > 0.55;
-    float legs = dress ? step(0.45, y) : step(0.035, abs(x)) * step(0.05, y);
-    float cloth = (1.0 - smoothstep(body - soft, body + soft, abs(x))) * step(y, 1.48) * legs;
-    float skin = max(1.0 - smoothstep(0.10 - soft, 0.10 + soft, length(vec2(x, (y - 1.68) * 0.78))), step(abs(x), 0.045) * step(y, 1.62));
-    vec3 c = y > 1.02 || dress ? gaudy(own * 7.0) : gaudy(own * 7.0 + 0.45) * 0.7;
-    c *= 0.72 + 0.28 * cos(clamp(x / body, -1.0, 1.0) * 1.4);
-    return cloth > 0.02 ? vec4(c, cloth) : vec4(0.80, 0.70, 0.60, skin);
+    // Half the width of the figure: hips, waist, chest and sloping shoulders, and a skirt that widens downwards.
+    float body = mix(0.135, 0.105, smoothstep(0.86, 1.06, y));
+    body = mix(body, 0.165, smoothstep(1.06, 1.34, y));
+    body *= 1.0 - 0.75 * smoothstep(1.36, 1.47, y);
+    if (dress) body += 0.10 * smoothstep(0.95, 0.45, y);
+    float legs = dress ? step(0.45, y) : mix(1.0, step(0.022, abs(x)), step(y, 0.82));
+    if (!dress && y < 0.82) body = mix(0.085, 0.135, y / 0.82);
+    float inside_ = 1.0 - smoothstep(body - soft, body + soft, abs(x)), bare = dress ? 0.036 : 0.0;
+    float cloth = inside_ * step(y, 1.45) * step(0.04, y) * legs;
+    float lean = abs(x) - 0.205 - 0.05 * smoothstep(1.35, 0.8, y);
+    float arm = (1.0 - smoothstep(0.030, 0.030 + soft, abs(lean))) * step(0.74, y) * step(y, 1.40);
+    float head = 1.0 - smoothstep(0.074, 0.074 + soft, length(vec2(x, (y - 1.63) * 0.74)));
+    float skin = max(max(head, step(abs(x), 0.034) * step(1.40, y) * step(y, 1.6)), max(arm, bare > 0.0 ? step(abs(abs(x) - 0.055), bare) * step(0.04, y) * step(y, 0.5) : 0.0));
+    vec3 c = y > 0.98 || dress ? gaudy(own * 7.0) : gaudy(own * 7.0 + 0.45) * 0.55;
+    // A belt, folds and the round of the body.
+    c *= 1.0 - 0.45 * inBand(y - 0.98, 0.018, 0.01);
+    c *= 0.86 + 0.14 * sin(x * 70.0 + sin(y * 9.0)) * step(y, 0.95);
+    c *= 0.38 + 0.52 * cos(clamp(x / body, -1.0, 1.0) * 1.45 - 0.35);
+    vec3 plaster = vec3(0.50, 0.41, 0.33) * (0.62 + 0.38 * cos(clamp(x / 0.075, -1.4, 1.4) - 0.4));
+    if (arm > cloth && y > 1.12) plaster = c;
+    return cloth > 0.02 ? vec4(c, cloth) : vec4(plaster, skin);
   }
   if (kind < 0.80) {
     // Three shelves with boxes, records or bottles.
@@ -225,7 +239,7 @@ void surface(inout Surface s) {
 
   float shade = 1.0 - 0.75 * smoothstep(halfPane.y - 0.10, halfPane.y, c0.y) * opening * (1.0 - blur);
   // Shops keep their lights on by day; upstairs only what the sky lets in, and the curtains right behind the glass.
-  vec3 dayPane = glass * (ground ? 0.12 : 0.22) + inside * (ground ? mix(0.42, 0.85, shown) : mix(0.15, 0.42, cover));
+  vec3 dayPane = glass * (ground ? 0.12 : 0.22) + inside * (ground ? mix(0.42, 0.70, shown) : mix(0.15, 0.42, cover));
   s.albedo = mix(wallColor, mix(frameColor, dayPane, mix(pane, 0.85, blur)), opening) * mix(1.0, shade, opening);
   float isGlass = opening * mix(pane, 0.85, blur);
   s.roughness = mix(clamp(det.z, 0.6, 1.0), 0.04, isGlass);
@@ -243,6 +257,6 @@ void surface(inout Surface s) {
   if (ground) bulb = mix(vec3(1.0, 0.42, 0.62), vec3(0.45, 0.85, 1.0), fract(rnd * 9.0));
   s.emissive = inside * bulb * mix(lit, 0.42, blur) * isGlass * night * (ground ? 2.4 : 1.5) * (0.4 + 0.8 * fract(rnd * 31.0));
   // By day the lamps in the shops still count in the shade.
-  if (ground) s.emissive += inside * vec3(1.0, 0.88, 0.72) * isGlass * (1.0 - night) * 0.30;
+  if (ground) s.emissive += inside * vec3(1.0, 0.88, 0.72) * isGlass * (1.0 - night) * mix(0.26, 0.20, shown);
   s.emissive += s.albedo * lampLight(p, n) * night * (1.0 - isGlass);
 }
