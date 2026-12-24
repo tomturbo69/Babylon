@@ -61,6 +61,51 @@ vec3 room(vec2 at, vec3 ray, vec2 size, float deep, float rnd) {
   return c * (0.45 + 0.55 * smoothstep(-size.y, size.y, hit.y)) * mix(1.0, 0.45, hit.z / deep);
 }
 
+// Bright paints of the shops and their goods.
+vec3 gaudy(float k) {
+  k = fract(k) * 6.0;
+  return k < 1.0 ? vec3(0.86, 0.22, 0.38) : k < 2.0 ? vec3(0.10, 0.50, 0.52) : k < 3.0 ? vec3(0.90, 0.80, 0.62) : k < 4.0 ? vec3(0.92, 0.50, 0.20) : k < 5.0 ? vec3(0.16, 0.22, 0.48) : vec3(0.88, 0.62, 0.70);
+}
+// What stands right behind a shop window: dressed dummies, shelves full of goods or posters. The alpha says where something is.
+vec4 display(vec2 at, vec3 ray, vec2 size, float rnd, float w) {
+  float far_ = 0.75 / max(ray.z, 0.15);
+  vec2 h = at + ray.xy * far_;
+  float soft = clamp(w * 1.5, 0.008, 0.2), base = -1.30;
+  if (abs(h.x) > size.x - 0.1) return vec4(0.0);
+  if (h.y < base) return vec4(vec3(0.62, 0.58, 0.52) * (0.7 + 0.3 * smoothstep(base - 0.5, base, h.y)), 1.0);
+  float kind = fract(rnd * 19.0);
+  if (kind < 0.42) {
+    // Dummies on the plinth, each in its own colours.
+    float step_ = 1.15, k = floor(h.x / step_), x = (fract(h.x / step_) - 0.5) * step_, y = h.y - base, own = hash21(vec2(k, rnd * 40.0));
+    if (own < 0.18) return vec4(0.0);
+    float waist = abs(y - 1.05), body = 0.135 + 0.10 * smoothstep(0.05, 0.42, waist) * step(1.05, y) + 0.11 * smoothstep(0.0, 0.6, 1.05 - y);
+    bool dress = own > 0.55;
+    float legs = dress ? step(0.45, y) : step(0.035, abs(x)) * step(0.05, y);
+    float cloth = (1.0 - smoothstep(body - soft, body + soft, abs(x))) * step(y, 1.48) * legs;
+    float skin = max(1.0 - smoothstep(0.10 - soft, 0.10 + soft, length(vec2(x, (y - 1.68) * 0.78))), step(abs(x), 0.045) * step(y, 1.62));
+    vec3 c = y > 1.02 || dress ? gaudy(own * 7.0) : gaudy(own * 7.0 + 0.45) * 0.7;
+    c *= 0.72 + 0.28 * cos(clamp(x / body, -1.0, 1.0) * 1.4);
+    return cloth > 0.02 ? vec4(c, cloth) : vec4(0.80, 0.70, 0.60, skin);
+  }
+  if (kind < 0.80) {
+    // Three shelves with boxes, records or bottles.
+    float y = h.y - base, shelf = floor(y / 0.62), v = fract(y / 0.62) * 0.62, wide = 0.13 + 0.17 * fract(rnd * 37.0 + shelf * 0.37), k = floor(h.x / wide), own = hash21(vec2(k, shelf + rnd * 60.0));
+    if (shelf > 2.5) return vec4(0.0);
+    if (v > 0.585) return vec4(0.70, 0.66, 0.60, 1.0);
+    float x = fract(h.x / wide) - 0.5, thing = step(v, 0.20 + 0.30 * own) * (1.0 - smoothstep(0.40, 0.40 + soft / wide, abs(x))) * step(0.12, own);
+    vec3 c = gaudy(own * 13.0) * (0.75 + 0.25 * step(0.10, abs(v - 0.13)));
+    return vec4(mix(c, vec3(0.45, 0.42, 0.40), clamp(soft * 5.0 - 0.3, 0.0, 0.7)), thing);
+  }
+  // Posters on a board.
+  float k = floor(h.x / 1.3), own = hash21(vec2(k, rnd * 90.0));
+  vec2 q = vec2((fract(h.x / 1.3) - 0.5) * 1.3, h.y + 0.25);
+  float sheet = (1.0 - smoothstep(0.48, 0.48 + soft, abs(q.x))) * (1.0 - smoothstep(0.70, 0.70 + soft, abs(q.y)));
+  vec3 c = mix(gaudy(own * 5.0), gaudy(own * 5.0 + 0.4), smoothstep(-0.5, 0.6, q.y));
+  c = mix(c, vec3(0.95, 0.88, 0.55), 1.0 - smoothstep(0.24, 0.24 + soft, length(q - vec2(0.0, 0.18))));
+  c = mix(c, vec3(0.08, 0.07, 0.12), step(q.y, -0.42) * step(abs(q.x), 0.36) * step(0.35, fract(q.y * 9.0)));
+  return vec4(c, sheet);
+}
+
 // A skin of mirrored panes from the first floor to the roof, with a strip of darker panes in front of every ceiling.
 void curtainWall(inout Surface s, vec3 p, vec3 n, vec3 tangent, float u, float y, float night) {
   vec2 size = vec2(bay * 0.62, storey), at = vec2(u, y - 4.2) / size, cell = floor(at), q = fract(at) - 0.5;
@@ -145,12 +190,32 @@ void surface(inout Surface s) {
   // The sill and the shade the window head throws give the opening its depth.
   float sill = inBand(c0.x, halfPane.x + 0.03, w.x) * inBand(c0.y + halfPane.y + 0.02, 0.018, w.y) * (1.0 - blur);
   wallColor = mix(wallColor, trim * 1.15, sill * (ground ? 0.0 : 1.0));
-  if (ground) wallColor = mix(trim * grain, vec3(0.05), inBand(q.y + 0.47, 0.03, w.y));
+  // Shops: a painted board above the window with a chrome edge, tiles below it and a door in every other window.
+  float shop = hash21(vec2(floor(cell.x * 0.5), floor(side * 0.09) + 11.0)), wood = 0.0;
+  if (ground) {
+    float board = smoothstep(0.375 - w.y, 0.375 + w.y, q.y);
+    float tiles = (1.0 - smoothstep(-0.40 - w.y, -0.40 + w.y, q.y)) * (1.0 - blur);
+    vec2 tile = vec2(u, y) / 0.15, tw = fwidth(tile);
+    float joint = max(smoothstep(0.44 - tw.x, 0.5, abs(fract(tile.x) - 0.5)), smoothstep(0.44 - tw.y, 0.5, abs(fract(tile.y) - 0.5))) * clamp(1.0 - tw.x, 0.0, 1.0);
+    wallColor = mix(trim * grain, gaudy(shop) * mix(0.75, 1.0, grain * 0.7), board);
+    wallColor = mix(wallColor, mix(gaudy(shop + 0.33) * 0.6, vec3(0.5), joint * 0.6), tiles);
+    wallColor = mix(wallColor, vec3(0.75), inBand(q.y - 0.385, 0.006, w.y) * (1.0 - blur));
+    float door = step(0.5, fract(cell.x * 0.5 + 0.25)) * (1.0 - blur), dx = q.x * cellSize.x - 1.55;
+    wood = door * inBand(abs(dx) - 0.55, 0.05, w.x * cellSize.x);
+    wood = max(wood, door * step(abs(dx), 0.55) * max(step(q.y, -0.33), inBand(q.y + 0.02, 0.012, w.y)));
+    pane *= 1.0 - wood;
+  }
   vec3 frameColor = ground ? vec3(0.30, 0.29, 0.28) : mix(vec3(0.62, 0.60, 0.56), trim, 0.25);
 
   vec3 ray = -s.viewDirection;
   vec3 into = vec3(dot(ray, tangent), ray.y, -dot(ray, n));
   vec3 inside = blur > 0.98 ? vec3(0.35) : mix(room(q * cellSize, into, cellSize * 0.5, ground ? 7.0 : 4.5, rnd), vec3(0.35), blur);
+  float shown = 0.0;
+  if (ground && blur < 0.98) {
+    vec4 goods = display(q * cellSize, into, cellSize * 0.5, rnd, max(w.x * cellSize.x, w.y * cellSize.y));
+    shown = goods.a * (1.0 - blur);
+    inside = mix(inside, goods.rgb, shown);
+  }
   // Curtains and blinds behind some of the panes.
   float drawn = step(0.62, fract(rnd * 13.0)) * (ground ? 0.0 : 1.0);
   float cover = drawn * step(1.0 - 1.5 * fract(rnd * 5.0), abs(c0.x) / halfPane.x + 0.35);
@@ -160,7 +225,7 @@ void surface(inout Surface s) {
 
   float shade = 1.0 - 0.75 * smoothstep(halfPane.y - 0.10, halfPane.y, c0.y) * opening * (1.0 - blur);
   // Shops keep their lights on by day; upstairs only what the sky lets in, and the curtains right behind the glass.
-  vec3 dayPane = glass * 0.22 + inside * (ground ? 0.42 : mix(0.15, 0.42, cover));
+  vec3 dayPane = glass * (ground ? 0.12 : 0.22) + inside * (ground ? mix(0.42, 0.85, shown) : mix(0.15, 0.42, cover));
   s.albedo = mix(wallColor, mix(frameColor, dayPane, mix(pane, 0.85, blur)), opening) * mix(1.0, shade, opening);
   float isGlass = opening * mix(pane, 0.85, blur);
   s.roughness = mix(clamp(det.z, 0.6, 1.0), 0.04, isGlass);
@@ -177,5 +242,7 @@ void surface(inout Surface s) {
   vec3 bulb = mix(vec3(1.0, 0.60, 0.26), vec3(0.72, 0.86, 1.0), step(0.84, fract(rnd * 17.0)));
   if (ground) bulb = mix(vec3(1.0, 0.42, 0.62), vec3(0.45, 0.85, 1.0), fract(rnd * 9.0));
   s.emissive = inside * bulb * mix(lit, 0.42, blur) * isGlass * night * (ground ? 2.4 : 1.5) * (0.4 + 0.8 * fract(rnd * 31.0));
+  // By day the lamps in the shops still count in the shade.
+  if (ground) s.emissive += inside * vec3(1.0, 0.88, 0.72) * isGlass * (1.0 - night) * 0.30;
   s.emissive += s.albedo * lampLight(p, n) * night * (1.0 - isGlass);
 }
