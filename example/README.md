@@ -22,6 +22,7 @@ Thirty lost mixtapes lie in gardens, alleys, on the shore and on four roofs; the
 | 1 to 0, minus, wheel | Choose a weapon | Choose a weapon |
 | R, G | Reload, set off plastic explosive | |
 | T, H | | Next radio station, horn |
+| M | City map: click to choose a destination and get a route | The same |
 
 Gamepads work as well.
 

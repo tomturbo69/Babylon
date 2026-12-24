@@ -1,5 +1,7 @@
 import { Behaviour } from '@studio/runtime'
-import { AIRFIELD, BLOCKS, LAND, PITCH, PLACES, ROAD, roadLine, type Place } from './lib/layout'
+import { TAPES } from './Explore'
+import { AIRFIELD, blockKind, BLOCKS, LAND, PITCH, PLACES, ROAD, roadLine, type BlockKind, type Place } from './lib/layout'
+import { BRIDGE, length, route, type Point } from './lib/route'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
@@ -37,10 +39,16 @@ const CSS = `
 .nb-pause{inset:0;display:none;place-content:center;text-align:center;background:rgba(10,6,24,.62);font-size:30px}.nb-pause small{display:block;font-size:16px;font-weight:500;margin-top:8px}
 .nb-shop{left:50%;top:50%;transform:translate(-50%,-50%);display:none;min-width:400px;background:rgba(16,10,34,.93);border-radius:8px;padding:22px 26px}
 .nb-shop h3{margin:0 0 12px;font-size:24px;color:#ffc7e2}.nb-shop div{display:flex;gap:14px;padding:6px 0;font-weight:500}.nb-shop div span{flex:1}.nb-shop div.no{opacity:.4}.nb-shop p{margin:12px 0 0;font-size:13.5px;font-weight:500;opacity:.8}
+.nb-city{inset:0;display:none;place-content:center;background:rgba(14,8,30,.86)}.nb-city canvas{position:static;display:block;width:min(92vw,calc(84vh*1.36));aspect-ratio:1.36;border-radius:8px;box-shadow:0 6px 40px rgba(0,0,0,.6)}
+.nb-city p{margin:12px 2px 0;display:flex;justify-content:space-between;gap:24px;font-weight:500}
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['Esc', 'Pause']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause']]
+/** Colours of the blocks on the map. */
+const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
+/** The big map shows this part of the world. */
+const CITY = { x: -115, z: -12, w: 1040, h: 1040 / 1.36, pixels: 1632 }
 export interface Blip { x: number; z: number; color: string; letter?: string; big?: boolean }
 
 /** Everything drawn over the picture: health, money, stars, minimap, messages, shop and title. */
@@ -49,6 +57,11 @@ export default class Hud extends Behaviour {
   private root!: HTMLElement
   private readonly el: Record<string, HTMLElement> = {}
   private map!: CanvasRenderingContext2D
+  private city!: CanvasRenderingContext2D
+  cityOpen = false
+  /** Where the player wants to go. */
+  destination: Point | null = null
+  private readonly cursor = { x: 0, z: 0 }
   private shown: Record<string, string> = {}
   private red = 0
   private hitTime = 0
@@ -71,10 +84,12 @@ export default class Hud extends Behaviour {
       <div class="nb-toast" data-k="toasts"></div><div class="nb-cross" data-k="cross"></div><div class="nb-hit" data-k="hit"></div>
       <div class="nb-big" data-k="big"></div>
       <div class="nb-shop" data-k="shop"></div>
+      <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
       <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small></div></div>
       <div class="nb-title" data-k="title"><div><h1>Neon Bay</h1><h2>Miami, summer of 1980</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.el[e.dataset.k!] = e
     this.map = (this.el.map as HTMLCanvasElement).getContext('2d')!
+    this.city = (this.el.cityMap as HTMLCanvasElement).getContext('2d')!
     host.append(style, this.root)
     this.onCleanup(() => { style.remove(); this.root.remove() })
     G.hud = this
@@ -114,6 +129,7 @@ export default class Hud extends Behaviour {
   setPaused(on: boolean) {
     // Without a mouse lock (a gamepad, an embedded page) the game simply goes on.
     if (on === this.paused || (on && !this.hadLock)) { this.hadLock ||= !on; return }
+    if (on) this.showCity(false)
     this.paused = on
     this.hadLock = true
     this.time.scale = on ? 0 : 1
@@ -157,6 +173,7 @@ export default class Hud extends Behaviour {
     const player = G.player
     if (!this.root || !player) return
     if (this.shopOpen) this.updateShop()
+    this.updateCity()
     this.el.title!.style.opacity = G.started ? '0' : '1'
     this.red = Math.max(0, this.red - dt * 1.4)
     this.el.hurt!.style.opacity = String(Math.max(this.red, player.health < 25 ? 0.35 : 0))
@@ -183,6 +200,97 @@ export default class Hud extends Behaviour {
     this.drawMap()
   }
 
+  // --- Maps -------------------------------------------------------------------------------------------------------------
+  private showCity(on: boolean) {
+    if (on === this.cityOpen) return
+    this.cityOpen = on
+    this.time.scale = on ? 0 : 1
+    this.el.city!.style.display = on ? 'grid' : 'none'
+    if (on) { const p = this.destination ?? G.player!.position; this.cursor.x = p.x; this.cursor.z = p.z }
+  }
+  private updateCity() {
+    const { input, cursor } = this, player = G.player!
+    if (this.destination && Math.hypot(player.position.x - this.destination.x, player.position.z - this.destination.z) < 14) { this.destination = null; this.toast('You have arrived.') }
+    if ((input.pressed('KeyM') || input.padPressed(8)) && G.started && !this.paused && !this.shopOpen && (this.cityOpen || player.state === 'alive')) this.showCity(!this.cityOpen)
+    if (!this.cityOpen) return
+    const step = CITY.w / this.el.cityMap!.clientWidth
+    cursor.x = clamp(cursor.x + (input.mouseDelta.x + input.padAxis(0) * 9) * step, CITY.x - CITY.w / 2 + 5, CITY.x + CITY.w / 2 - 5)
+    cursor.z = clamp(cursor.z - (input.mouseDelta.y + input.padAxis(1) * 9) * step, CITY.z - CITY.h / 2 + 5, CITY.z + CITY.h / 2 - 5)
+    if (input.mousePressed() || input.padPressed(0)) { this.destination = { ...cursor }; Sound.click() }
+    if (input.mousePressed('right') || input.padPressed(1)) this.destination = null
+    this.drawCity()
+  }
+  private drawCity() {
+    const g = this.city, scale = CITY.pixels / CITY.w, h = CITY.pixels / 1.36, { cursor } = this, player = G.player!
+    const px = (x: number) => (x - CITY.x) * scale + CITY.pixels / 2, py = (z: number) => h / 2 - (z - CITY.z) * scale
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.fillStyle = '#2b8fa8'
+    g.fillRect(0, 0, CITY.pixels, h)
+    g.setTransform(scale, 0, 0, -scale, CITY.pixels / 2 - CITY.x * scale, h / 2 + CITY.z * scale)
+    this.ground(g)
+    const way = this.way()
+    this.line(g, way, 5)
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.lineJoin = 'round'
+    for (const q of Object.values(PLACES) as Place[]) if (q.icon) {
+      this.dot(g, px(q.x), py(q.z), { ...q, letter: q.icon }, 1.25)
+      g.font = '600 19px "Segoe UI"'; g.textAlign = 'center'; g.textBaseline = 'top'
+      g.lineWidth = 5; g.strokeStyle = 'rgba(20,14,34,.85)'; g.strokeText(q.name, px(q.x), py(q.z) + 20)
+      g.fillStyle = '#fff'; g.fillText(q.name, px(q.x), py(q.z) + 20)
+    }
+    for (const b of G.missions?.blips ?? []) this.dot(g, px(b.x), py(b.z), b, 1.25)
+    if (this.destination) this.dot(g, px(this.destination.x), py(this.destination.z), { ...this.destination, color: '#ff4fd8', big: true }, 1.25)
+    g.setTransform(1, 0, 0, 1, px(player.position.x), py(player.position.z))
+    this.arrow(g, player.car ? player.car.yaw : player.facing, 1.5)
+    g.setTransform(1, 0, 0, 1, px(cursor.x), py(cursor.z))
+    g.beginPath(); g.arc(0, 0, 13, 0, 7); g.moveTo(-24, 0); g.lineTo(-6, 0); g.moveTo(6, 0); g.lineTo(24, 0); g.moveTo(0, -24); g.lineTo(0, -6); g.moveTo(0, 6); g.lineTo(0, 24)
+    g.lineWidth = 6; g.strokeStyle = 'rgba(20,14,34,.8)'; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke()
+    this.text('tapes', `${way.length ? `${(length(way) / 1609).toFixed(1)} miles to go,  ` : ''}mixtapes ${G.explore?.found.size ?? 0} of ${TAPES.length}`)
+  }
+  /** The way to the chosen destination or, in a car, to where the job goes on. */
+  private way(): Point[] {
+    const player = G.player!, mode = player.car?.spec.mode ?? 'car'
+    if (mode !== 'car' && mode !== 'tank') return []
+    const next = G.missions?.busy ? G.missions.blips[0] : undefined, to = this.destination ?? (player.car && next?.big ? next : null)
+    return to ? route(player.position, to) : []
+  }
+  private line(g: CanvasRenderingContext2D, way: readonly Point[], width: number) {
+    if (way.length < 2) return
+    g.beginPath()
+    for (const p of way) g.lineTo(p.x, p.z)
+    g.lineJoin = g.lineCap = 'round'
+    g.lineWidth = width + 3; g.strokeStyle = 'rgba(20,14,34,.7)'; g.stroke()
+    g.lineWidth = width; g.strokeStyle = this.destination ? '#ff4fd8' : '#ffd84d'; g.stroke()
+  }
+  private dot(g: CanvasRenderingContext2D, x: number, y: number, b: Blip, size = 1) {
+    g.beginPath()
+    g.arc(x, y, (b.letter ? 13 : b.big ? 11 : 8) * size, 0, 7)
+    g.fillStyle = b.color; g.fill()
+    g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,8,20,.85)'; g.stroke()
+    if (b.letter) { g.fillStyle = '#14101f'; g.font = `800 ${17 * size}px "Segoe UI"`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.letter, x, y + 1) }
+  }
+  private arrow(g: CanvasRenderingContext2D, turn: number, size = 1) {
+    g.rotate(turn)
+    g.scale(size, size)
+    g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath()
+    g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#14101f'; g.stroke()
+  }
+  /** Land, streets and blocks in metres. */
+  private ground(g: CanvasRenderingContext2D) {
+    g.fillStyle = '#d9c08c'
+    g.fillRect(-LAND, -LAND, LAND * 2, LAND * 2)
+    g.fillStyle = '#8f9a6d'
+    g.fillRect(AIRFIELD.x - AIRFIELD.w / 2, AIRFIELD.z - AIRFIELD.l / 2, AIRFIELD.w, AIRFIELD.l)
+    g.fillStyle = '#a5794f'
+    for (const x of [-24, 0, 24]) g.fillRect(x - 1.5, -LAND - 33, 3, 34)
+    g.fillStyle = '#56505f'
+    g.fillRect(AIRFIELD.runway - 15, AIRFIELD.z - AIRFIELD.l / 2 + 15, 30, AIRFIELD.l - 30)
+    const a = roadLine(0) - ROAD / 2, size = BLOCKS * PITCH + ROAD
+    g.fillRect(a, a, size, size)
+    g.fillRect(-LAND - 8, BRIDGE - 8, LAND + 8 + a, 16)
+    for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) { g.fillStyle = GROUND[blockKind(i, j)] ?? '#c9b9c4'; g.fillRect(roadLine(i) + ROAD / 2, roadLine(j) + ROAD / 2, PITCH - ROAD, PITCH - ROAD) }
+  }
+
   /** North turns with the camera; the hero stays in the middle. */
   private drawMap() {
     const g = this.map, w = 464, h = 336, player = G.player!, p = player.position, yaw = G.camera?.yaw ?? 0
@@ -194,18 +302,11 @@ export default class Hud extends Behaviour {
     g.rotate(-yaw)
     g.scale(scale, -scale)
     g.translate(-p.x, -p.z)
-    g.fillStyle = '#d9c08c'
-    g.fillRect(-LAND, -LAND, LAND * 2, LAND * 2)
-    g.fillStyle = '#8f9a6d'
-    g.fillRect(AIRFIELD.x - AIRFIELD.w / 2, AIRFIELD.z - AIRFIELD.l / 2, AIRFIELD.w, AIRFIELD.l)
-    g.fillStyle = '#56505f'
-    g.fillRect(AIRFIELD.runway - 15, AIRFIELD.z - AIRFIELD.l / 2 + 15, 30, AIRFIELD.l - 30)
-    const a = roadLine(0) - ROAD / 2, size = BLOCKS * PITCH + ROAD
-    g.fillRect(a, a, size, size)
-    g.fillStyle = '#c9b9c4'
-    for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) g.fillRect(roadLine(i) + ROAD / 2, roadLine(j) + ROAD / 2, PITCH - ROAD, PITCH - ROAD)
+    this.ground(g)
+    this.line(g, this.way(), 6)
 
     const blips: Blip[] = [...(Object.values(PLACES) as Place[]).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
+    if (this.destination) blips.push({ ...this.destination, color: '#ff4fd8', big: true })
     if (this.time.elapsed % 0.6 < 0.4) for (const c of G.wanted?.police ?? []) blips.push({ x: c.node.position.x, z: c.node.position.z, color: '#3f7bff' })
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
     g.setTransform(1, 0, 0, 1, 0, 0)
@@ -215,15 +316,9 @@ export default class Hud extends Behaviour {
       const off = x < 16 || x > w - 16 || y < 16 || y > h - 16
       if (off && !b.big && !b.letter) continue
       x = clamp(x, 16, w - 16); y = clamp(y, 16, h - 16)
-      g.beginPath()
-      g.arc(x, y, b.letter ? 13 : b.big ? 11 : 8, 0, 7)
-      g.fillStyle = b.color; g.fill()
-      g.lineWidth = 2.5; g.strokeStyle = 'rgba(10,8,20,.85)'; g.stroke()
-      if (b.letter) { g.fillStyle = '#14101f'; g.font = '800 17px "Segoe UI"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(b.letter, x, y + 1) }
+      this.dot(g, x, y, b)
     }
     g.translate(w / 2, h * 0.6)
-    g.rotate((player.car ? player.car.yaw : player.facing) - yaw)
-    g.beginPath(); g.moveTo(0, -15); g.lineTo(10, 11); g.lineTo(0, 5); g.lineTo(-10, 11); g.closePath()
-    g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#14101f'; g.stroke()
+    this.arrow(g, (player.car ? player.car.yaw : player.facing) - yaw)
   }
 }
