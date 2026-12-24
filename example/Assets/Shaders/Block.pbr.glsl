@@ -51,7 +51,10 @@ void surface(inout Surface s) {
   vec3 j = joints(p, 1.5);
   float slab = hash21(floor(p / 1.5));
   vec3 wd = texture(walkDetail, p / 2.1 + slab * 0.37).rgb;
-  vec3 walk = texture(walkColor, p / 2.1 + slab * 0.37).rgb * vec3(2.7, 2.6, 2.75) * (0.8 + 0.3 * slab) * (0.8 + 0.35 * soft);
+  vec3 walk = texture(walkColor, p / 2.1 + slab * 0.37).rgb * vec3(1.72, 1.64, 1.60) * (0.78 + 0.34 * slab) * (0.8 + 0.35 * soft);
+  // Rain leaves darker runs, feet a paler middle.
+  float grime = smoothstep(0.45, 0.8, valueNoise(p * 0.37 + 7.0) * 0.65 + fine * 0.35);
+  walk *= mix(vec3(1.0), vec3(0.66, 0.63, 0.58), grime * 0.7) * (1.0 + 0.12 * smoothstep(1.4, 0.2, abs(d - 34.9)));
   float gum = smoothstep(0.035, 0.02, length(fract(p * 1.7) - 0.5 - 0.3 * (hash21(floor(p * 1.7)) - 0.5))) * step(0.72, hash21(floor(p * 1.7) + 9.0));
   walk *= (1.0 - 0.55 * j.x) * (1.0 - 0.4 * gum);
 
@@ -60,6 +63,15 @@ void surface(inout Surface s) {
   vec3 yard = mix(texture(yardColor, a).rgb, texture(yardColor, b).rgb, blend) * tint;
   vec3 yd = mix(texture(yardDetail, a).rgb, texture(yardDetail, b).rgb, blend);
   yard *= mix(vec3(0.85 + 0.3 * soft), mix(vec3(0.62, 0.8, 0.5), vec3(1.2, 1.12, 0.8), broad) * (0.75 + 0.5 * fine), organic);
+
+  // Lawns: tufts, patches the sun has burnt, and bare earth where people cut the corner.
+  float tufts = valueNoise(p * 2.6) * 0.6 + valueNoise(p * 7.3) * 0.4;
+  float burnt = smoothstep(0.52, 0.78, valueNoise(p * 0.19 + 31.0) * 0.7 + soft * 0.3);
+  float bare = smoothstep(0.62, 0.8, valueNoise(p * 0.55 + 12.0) * 0.55 + soft * 0.2 + 0.4 * smoothstep(3.0, 0.0, abs(d - 33.0)));
+  vec3 lawn = yard * mix(0.55, 1.3, tufts);
+  lawn = mix(lawn, dot(lawn, vec3(0.4, 0.5, 0.1)) * vec3(1.45, 1.18, 0.62), burnt * 0.65);
+  lawn = mix(lawn, vec3(0.20, 0.15, 0.10) * (0.7 + 0.6 * fine), bare * 0.8);
+  yard = mix(yard, lawn, organic);
 
   float isWalk = smoothstep(32.95, 33.0, d), isKerb = smoothstep(36.66, 36.7, d);
   vec3 c = mix(yard, walk, isWalk);
