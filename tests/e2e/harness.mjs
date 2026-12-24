@@ -5,10 +5,14 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { chromium } from 'playwright-core'
 
-/** Runs a copy with its own browser profile, so several instances can run and the original can be rebuilt meanwhile. Use a unique port. */
+/**
+ * Runs a copy with its own browser profile, so several instances can run and the original can be rebuilt meanwhile. Use a unique port.
+ * STUDIO_E2E_IN_PLACE=1 runs the exe where it is: an installed app finds its resources next to itself.
+ */
 export async function launch(original, port, env = {}) {
   const temp = await mkdtemp(join(tmpdir(), 'studio-run-'))
-  const exe = join(temp, basename(original)); await copyFile(original, exe)
+  const exe = process.env.STUDIO_E2E_IN_PLACE ? original : join(temp, basename(original))
+  if (exe !== original) await copyFile(original, exe)
   const child = spawn(exe, [], { env: { ...process.env, WEBVIEW2_USER_DATA_FOLDER: join(temp, 'profile'), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`, ...env }, stdio: ['ignore', 'pipe', 'pipe'] })
   let output = ''
   child.stdout.on('data', d => { output += d }); child.stderr.on('data', d => { output += d })

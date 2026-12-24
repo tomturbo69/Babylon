@@ -289,7 +289,7 @@ fn no_comments(map: Option<PathBuf>, minify: bool) -> CodegenOptions {
 /// Runs `job` where oxc's recursion can't overflow the stack.
 fn guarded<T: Send>(path: &str, source: &str, exists: &dyn Fn(&str) -> bool, job: impl FnOnce(&dyn Fn(&str) -> bool) -> Result<T, Vec<Diagnostic>> + Send) -> Result<T, Vec<Diagnostic>> {
     if let Err(problem) = nesting::check(source, path.ends_with(".ts")) {
-        let (nesting::Problem::TooDeep(offset) | nesting::Problem::Unclear(offset)) = problem;
+        let (nesting::Problem::TooDeep(offset) | nesting::Problem::Unclear(offset) | nesting::Problem::AsyncCalls(offset)) = problem;
         let (line, column) = Lines::new(source).position(offset);
         return Err(vec![nesting::diagnostic(path, &problem, line + 1, column + 1)]);
     }

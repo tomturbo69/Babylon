@@ -179,6 +179,15 @@ fn scan_agrees_with_the_parser_on_random_code() {
     ];
     let seconds = std::env::var("NESTING_FUZZ_SECONDS").ok().and_then(|s| s.parse().ok()).unwrap_or(2.0);
     let seed = std::env::var("NESTING_FUZZ_SEED").ok().and_then(|s| s.parse().ok()).unwrap_or(0x9e37_79b9_7f4a_7c15u64);
+    // A hang would otherwise only show as a test that never ends.
+    let current = std::sync::Arc::new(std::sync::Mutex::new((std::time::Instant::now(), String::new(), false)));
+    let watched = current.clone();
+    std::thread::spawn(move || loop {
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        let now = watched.lock().unwrap();
+        if now.2 { return; }
+        if now.0.elapsed().as_secs() >= 20 { eprintln!("hangs in {}", now.1); std::process::exit(1); }
+    });
     let failure = on_stack(1 << 30, &|_| false, |_| {
         let mut state = seed;
         let mut random = |n: usize| { state ^= state << 13; state ^= state >> 7; state ^= state << 17; (state >> 11) as usize % n };
@@ -189,13 +198,19 @@ fn scan_agrees_with_the_parser_on_random_code() {
             let source = format!("{lead}{}{middle}{}", open.repeat(60), close.repeat(60));
             for ts in [true, false] {
                 runs += 1;
+                let step = |name: &str| *current.lock().unwrap() = (std::time::Instant::now(), format!("{name}, ts={ts}: {lead:?} {open:?}*60 {middle:?} {close:?}*60"), false);
+                step("scan");
+                let scanned = measure(&source, ts, u32::MAX);
+                // The parser would take minutes; `unfinished_async_calls_are_refused` covers these.
+                if matches!(scanned, Err(Problem::AsyncCalls(_))) { continue; }
+                step("parser");
                 let allocator = Allocator::default();
                 let parsed = Parser::new(&allocator, &source, if ts { SourceType::ts() } else { SourceType::mjs() }).parse();
                 if parsed.fatal_error { continue; }
                 parsed_runs += 1;
                 let mut depth = TreeDepth::default();
                 depth.visit_program(&parsed.program);
-                match measure(&source, ts, u32::MAX) {
+                match scanned {
                     // A level of syntax is at most a handful of tree nodes.
                     Ok(scanned) if depth.max > scanned * 6 + 60 => return Some(format!("ts={ts} tree={} scan={scanned}: {lead:?} {open:?}*60 {middle:?} {close:?}*60", depth.max)),
                     _ => {}
@@ -205,6 +220,7 @@ fn scan_agrees_with_the_parser_on_random_code() {
         eprintln!("{runs} runs, {parsed_runs} parsed");
         None
     }).unwrap();
+    current.lock().unwrap().2 = true;
     assert_eq!(failure, None);
 }
 
@@ -321,4 +337,21 @@ fn backstop_alone() {
     let source = format!("let y = {}1{};", "(".repeat(n), ")".repeat(n));
     let result = on_deep_stack(source.len(), &|_| false, |exists| crate::script::compile("a.ts", &source, exists, ScriptOptions::default()).is_ok());
     println!("{n} levels, {} GB reserved: {result:?}", stack_size(source.len()) >> 30);
+}
+
+/// oxc's time doubles per level here, so these must never reach it. Found by `scan_agrees_with_the_parser_on_random_code`.
+#[test]
+fn unfinished_async_calls_are_refused() {
+    for open in ["async (", "async(a, ", "[async (", "{ a: async (", "a ? async (", "async (x = ", "async /* */\n(", "\\u0061sync ("] {
+        let start = std::time::Instant::now();
+        let found = script_info("a.ts", &format!("x = {}await =>", open.repeat(40))).expect_err(open);
+        assert!(found[0].message.contains("async"), "{open}: {found:?}");
+        assert!(start.elapsed().as_secs() < 5, "{open}");
+    }
+    // As deep as hand-written code gets, finished or not, and names that only look like it.
+    for source in [format!("x = {}1{};", "async (a = ".repeat(8), ") => 1".repeat(8)), format!("x = {}await =>", "async (".repeat(8)), format!("x = {}1{};", "a.async(".repeat(40), ")".repeat(40)), "f(async () => { await 1; });\n".repeat(200)] {
+        let start = std::time::Instant::now();
+        if let Err(found) = script_info("a.ts", &source) { assert!(!found[0].message.contains("are open inside"), "{found:?}"); }
+        assert!(start.elapsed().as_secs() < 5);
+    }
 }

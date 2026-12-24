@@ -61,7 +61,7 @@ enum Slash {
     Either,
 }
 #[derive(Clone, Copy, PartialEq)]
-enum Kind { Paren { header: bool, word: bool }, Bracket, Brace, Template }
+enum Kind { Paren { header: bool, word: bool, after_async: bool }, Bracket, Brace, Template }
 #[derive(Clone)]
 struct Level {
     kind: Kind,
@@ -88,11 +88,14 @@ const INFIX: [&str; 8] = ["in", "of", "instanceof", "as", "satisfies", "extends"
 
 /// Reserved words that can't end a value, so a `/` after them starts a regular expression.
 const BEFORE_REGEX: [&str; 13] = ["typeof", "void", "delete", "new", "return", "throw", "case", "do", "else", "in", "instanceof", "default", "extends"];
+/// oxc tries an unfinished `async (` both as a call and as an arrow function, so its time doubles with each one that is
+/// open inside another: 15 take 20 ms, 24 take 10 s. Real code stays far below.
+const MAX_ASYNC_CALLS: u32 = 14;
 /// Readings followed at once before giving up on an exact answer.
 const MAX_READINGS: usize = 16;
 
 #[derive(Debug, PartialEq)]
-pub enum Problem { TooDeep(usize), Unclear(usize) }
+pub enum Problem { TooDeep(usize), Unclear(usize), AsyncCalls(usize) }
 
 /// Rejects nesting beyond MAX_DEPTH, with the byte offset of the token where it is passed. Never recurses.
 ///
@@ -119,6 +122,10 @@ struct Reading {
     newline: bool,
     /// The last token was `:`.
     colon: bool,
+    /// The last token was `async`.
+    after_async: bool,
+    /// Open `async (`.
+    async_calls: u32,
     /// The parser gives up here: a closing bracket that doesn't match, or a string without an end.
     broken: bool,
 }
@@ -127,7 +134,7 @@ fn measure(source: &str, typescript: bool, limit: u32) -> Result<u32, Problem> {
     let mut readings = vec![Reading {
         // A hashbang line.
         i: if source.starts_with("#!") { source.find(['\n', '\r', '\u{2028}', '\u{2029}']).unwrap_or(source.len()) } else { 0 },
-        outer: vec![], level: Level::new(Kind::Brace), base: 0, previous: Previous::Start, slash: Slash::Regex, newline: false, colon: false, broken: false,
+        outer: vec![], level: Level::new(Kind::Brace), base: 0, previous: Previous::Start, slash: Slash::Regex, newline: false, colon: false, after_async: false, async_calls: 0, broken: false,
     }];
     let mut deepest = 0;
     while !readings.is_empty() {
@@ -137,6 +144,7 @@ fn measure(source: &str, typescript: bool, limit: u32) -> Result<u32, Problem> {
         let depth = reading.base + reading.level.chain + reading.level.control;
         deepest = deepest.max(depth);
         if depth > limit { return Err(Problem::TooDeep(reading.i.min(source.len()))); }
+        if reading.async_calls > MAX_ASYNC_CALLS { return Err(Problem::AsyncCalls(reading.i.min(source.len()))); }
         if reading.i >= source.len() { readings.swap_remove(at); continue; }
         let fork = reading.step(source, typescript);
         if fork.is_none() && readings.len() == 1 { continue; }
@@ -182,6 +190,7 @@ impl Reading {
     fn close(&mut self) -> Kind {
         let closed = self.level.kind;
         if let Some(level) = self.outer.pop() {
+            if matches!(closed, Kind::Paren { after_async: true, .. }) { self.async_calls -= 1; }
             self.level = level;
             self.base -= 1 + self.level.chain + self.level.control;
         }
@@ -219,6 +228,7 @@ impl Reading {
             self.i += 2;
             return None;
         }
+        let after_async = std::mem::take(&mut self.after_async);
         if c == b'/' && self.slash != Slash::Divide {
             let mut regex = self.clone();
             regex.i = end_of_regex(b, i);
@@ -243,7 +253,9 @@ impl Reading {
         let boundary = match self.previous {
             Previous::Semicolon => true,
             Previous::Operand => starts_value && self.newline,
-            Previous::Header | Previous::Brace => starts_value || c == b'{',
+            Previous::Header => starts_value || c == b'{',
+            // `{}!` can also be a non-null assertion on an object.
+            Previous::Brace => (starts_value && (c != b'!' || self.newline)) || c == b'{',
             _ => false,
         };
         if boundary {
@@ -255,6 +267,7 @@ impl Reading {
         if !word.is_empty() {
             self.i += word.len();
             self.newline = false;
+            self.after_async = (word == "async" && !is_name) || escaped;
             let colon = std::mem::take(&mut self.colon);
             let special = PREFIX.contains(&word) || INFIX.contains(&word) || BEFORE_REGEX.contains(&word) || escaped
                 || matches!(word, "if" | "for" | "while" | "with" | "try" | "finally");
@@ -304,9 +317,10 @@ impl Reading {
             }
             b'(' | b'[' | b'{' => {
                 self.i += 1;
+                if c == b'(' && after_async { self.async_calls += 1; }
                 self.open(match c {
                     // `for await (...)` is a header too, and `a.if(...)` is not.
-                    b'(' => Kind::Paren { header: self.previous == Previous::Control, word: self.slash == Slash::Either },
+                    b'(' => Kind::Paren { header: self.previous == Previous::Control, word: self.slash == Slash::Either, after_async },
                     b'[' => Kind::Bracket,
                     _ => Kind::Brace,
                 });
@@ -406,6 +420,7 @@ fn end_of_regex(b: &[u8], mut i: usize) -> usize {
 pub fn diagnostic(path: &str, problem: &Problem, line: u32, column: u32) -> Diagnostic {
     let message = match problem {
         Problem::TooDeep(_) => format!("This code is nested too deeply (more than {MAX_DEPTH} levels). Split the expression into smaller parts"),
+        Problem::AsyncCalls(_) => format!("More than {MAX_ASYNC_CALLS} \"async (\" are open inside each other here. Close them or split the expression"),
         Problem::Unclear(_) => "Too many \"/\" here could be either a division or a regular expression. Add parentheses or split the file".into(),
     };
     Diagnostic {
