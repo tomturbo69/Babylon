@@ -19,7 +19,7 @@ Orange markers start side jobs that can be played again and again: two rampages 
 | E | Gun shop | Start a taxi shift |
 | 1 to 0, minus, wheel | Choose a weapon | Choose a weapon |
 | R, G | Reload, set off plastic explosive | |
-| T, H | | Radio, horn |
+| T, H | | Next radio station, horn |
 
 Gamepads work as well.
 

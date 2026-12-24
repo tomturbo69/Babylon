@@ -1,3 +1,5 @@
+import { Band, STATIONS } from './radio'
+
 /** Every sound of the game, synthesised with Web Audio, so there are no audio files to load. */
 export interface Loop { set(volume: number, pitch: number, extra: number): void; stop(): void }
 
@@ -142,25 +144,11 @@ export const Sound = {
     }
   },
 
-  /** Car radio: a synthwave loop. Returns a function that switches it off. */
-  radio(): () => void {
+  /** Car radio. Returns a function that switches it off. */
+  radio(station: number): () => void {
     const c = ready()
     if (!c) return () => {}
-    const roots = [55, 43.65, 65.41, 49], scale = [1, 1.5, 2, 2.378, 3, 2.378, 2, 1.5]
-    let step = 0, next = c.currentTime + 0.1
-    const timer = setInterval(() => {
-      while (next < c.currentTime + 0.3) {
-        const delay = next - c.currentTime, root = roots[Math.floor(step / 16) % 4]!, beat = step % 16
-        if (beat % 4 === 0) tone(c, 0.28, 130, 38, 0.18, 'sine', delay)
-        if (beat % 8 === 4) burst(c, { volume: 0.13, length: 0.17, from: 3200, to: 900, delay })
-        if (beat % 2 === 0) burst(c, { volume: 0.035, length: 0.04, from: 9000, to: 7000, type: 'highpass', delay })
-        tone(c, 0.075, root * (beat % 2 ? 2 : 1), root * (beat % 2 ? 2 : 1), 0.13, 'sawtooth', delay)
-        tone(c, 0.026, root * 4 * scale[(step * 3 + Math.floor(step / 32)) % 8]!, root * 4 * scale[(step * 3 + Math.floor(step / 32)) % 8]!, 0.22, 'square', delay)
-        if (beat === 0) for (const k of [4, 4.757, 6]) tone(c, 0.03, root * k, root * k * 1.002, 1.7, 'sawtooth', delay)
-        step++
-        next += 60 / 112 / 4
-      }
-    }, 90)
-    return () => clearInterval(timer)
+    const band = new Band(c, master, noise, STATIONS[station % STATIONS.length]!), timer = setInterval(() => band.fill(c.currentTime + 0.35), 90)
+    return () => { clearInterval(timer); band.stop() }
   },
 }

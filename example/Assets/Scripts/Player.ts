@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { HumanRig } from './lib/human'
 import { AIRFIELD, CURB, PLACES } from './lib/layout'
+import { STATIONS } from './lib/radio'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
 import { angleDelta, cast, clamp, damp, personBody, rand } from './lib/util'
@@ -42,6 +43,7 @@ export default class Player extends Behaviour implements Target {
   private steps = 0
   private jump = false
   private stopRadio: (() => void) | null = null
+  private station = Math.floor(Math.random() * STATIONS.length)
 
   onStart() {
     this.rig = new HumanRig(this.entity)
@@ -170,8 +172,12 @@ export default class Player extends Behaviour implements Target {
     this.car.local(x, y - this.rig.hips, z, this.node.position)
   }
   private toggleRadio() {
-    if (this.stopRadio) { this.stopRadio(); this.stopRadio = null } else this.stopRadio = Sound.radio()
-    G.hud?.toast(this.stopRadio ? 'Radio: Neon FM' : 'Radio off')
+    this.stopRadio?.()
+    this.stopRadio = null
+    // One further each time; after the last station comes silence.
+    this.station = (this.station + 1) % (STATIONS.length + 1)
+    if (this.station < STATIONS.length) this.stopRadio = Sound.radio(this.station)
+    G.hud?.toast(STATIONS[this.station]?.name ?? 'Radio off')
   }
 
   private enterCar() {
@@ -194,8 +200,8 @@ export default class Player extends Behaviour implements Target {
     this.body?.setGravityFactor(0)
     Sound.door()
     G.camera?.follow(best)
+    if (!this.stopRadio && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
     G.missions?.enteredCar(best)
-    if (!this.stopRadio && best.spec.mode === 'car') this.stopRadio = Sound.radio()
   }
   leaveCar() {
     const car = this.car
