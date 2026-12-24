@@ -51,6 +51,7 @@ export class World {
   private readonly children = new Map<string, Set<string>>()
   private readonly log: LogFn
   private session: PlaySession | null = null
+  private drawn = 0
   private fallbackCamera: TargetCamera | null = null
   private cameraFx: { fx: PostFx; key: string } | null = null
   private loadSequence = 0
@@ -211,11 +212,17 @@ export class World {
     this.activateMainCamera()
     const sequence = this.loadSequence
     const { PlaySession } = await import('./play')
+    // As in load(): what scripts create at the start would otherwise make Babylon visit all meshes again and again.
+    this.hold(true)
     const session = await PlaySession.start(this)
-    if (this.disposed || this.session || sequence !== this.loadSequence) { session.dispose(); return }
+    if (this.disposed || this.session || sequence !== this.loadSequence) { session.dispose(); if (!this.disposed) this.hold(false); return }
     this.session = session
+    this.drawn = performance.now()
     session.setPaused(this.isPaused)
   }
+
+  private held = false
+  private hold(on: boolean): void { this.held = on; this.scene.blockMaterialDirtyMechanism = on }
 
   get paused(): boolean { return this.isPaused }
   set paused(value: boolean) {
@@ -227,6 +234,8 @@ export class World {
   tick(): void {
     if (this.disposed) return
     const dt = Math.min(this.options.engine.getDeltaTime() / 1000, MAX_FRAME)
+    const filling = this.session?.filling ?? false
+    if (this.held && !filling) this.hold(false)
     // Whatever goes wrong in a script or observer, the next frame gets its chance.
     try {
       if (this.isPaused) this.session?.input.endFrame() // what was pressed meanwhile must not reach the game later
@@ -241,11 +250,14 @@ export class World {
     // Time spent with animations switched off (while shaders compile) must not be caught up afterwards.
     if (!scene.animationsEnabled) (scene as { _animationTimeLast?: number })._animationTimeLast = 0
     if (!scene.activeCamera) return
+    // Frames would only slow the scripts down; one now and then shows that something happens.
+    if (filling && performance.now() - this.drawn < 2000) return
     try {
       this.cameraFx ??= this.findPostFx()
       postFx.update(scene.activeCamera, this.cameraFx.fx, this.cameraFx.key)
       scene.render()
     } catch (e) { this.report(e) }
+    if (filling) this.drawn = performance.now()
   }
   /** Logs an error once, not on every frame it happens in. */
   private report(error: unknown): void {
@@ -267,6 +279,9 @@ export class World {
   }
   /** The active camera's post-processing chain, for scripts. */
   get pipeline(): DefaultRenderingPipeline | null { return this.stage.postFx.renderingPipeline }
+
+  /** False while the game still holds its first frame back, see PlaySession. */
+  get warm(): boolean { return this.session?.warm ?? true }
 
   /** Resolves when nothing is loading any more. */
   async whenReady(): Promise<void> {

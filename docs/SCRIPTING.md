@@ -56,7 +56,7 @@ JSDoc on the field sets the tooltip (its description), `@range min max [step]` a
 - `time`: `delta`, `fixedDelta`, `elapsed`, `frame`, and a writable `scale` for slow motion or fast forward. Physics keeps up with the clock, but drops time beyond 60 steps in one frame.
 - `input`: `axis('horizontal' | 'vertical')` (WASD, arrows, stick, d-pad), `isDown/pressed/released('Space')` using `KeyboardEvent.code` names, `mouseDown`, `mouseDelta`, `wheel`, `lockPointer()`, `padAxis`, `padDown`.
 - `find(name)`, `findByTag(tag)`, `raycast(from, to)`.
-- `instantiate(prefabPath, position?)` (async), `destroy(entity?)`, `loadScene(path)`, `playSound(path)` (resolves with the sound, or with `null` if it could not be heard now).
+- `instantiate(prefabPath, position?)` (async; what `onStart` creates is finished before the game begins), `destroy(entity?)`, `loadScene(path)`, `playSound(path)` (resolves with the sound, or with `null` if it could not be heard now).
 - `startCoroutine(generator)`: yield seconds, a predicate, a promise, or nothing for the next frame. The first resume is never in the frame that started it.
 - `onCleanup(fn)`: runs when the script is destroyed. Use it to remove DOM elements and listeners.
 - `log(...)`, `warn(...)`: written to the Console.

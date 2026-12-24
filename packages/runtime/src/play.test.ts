@@ -222,6 +222,20 @@ describe('session', () => {
     s.dispose()
   })
 
+  it('holds the game back while scripts create prefabs at the start', async () => {
+    calls.length = 0
+    const w = fakeWorld([createEntity({ id: 'a', components: { scripts: [{ src: 'S.ts' }] } })],
+      { 'S.ts': S("async onStart(){ for (const k of [1, 2]) { if (k > 1) await new Promise(r => setTimeout(r, 30)); await this.instantiate('p'); calls.push('made ' + k) } } onUpdate(){ calls.push('update') }") }, { p: { entities: [createEntity({ id: 'e' })] } })
+    const scene = w.world.scene as Scene
+    scene.activeCamera = new FreeCamera('c', Vector3.Zero(), scene)
+    const s = await w.start(), end = performance.now() + 5000
+    // The 30 ms between the two are no reason to begin.
+    while (!s.warm && performance.now() < end) { s.update(0.016); scene.render(); await new Promise(r => setTimeout(r, 5)) }
+    expect(s.warm).toBe(true)
+    expect(calls.slice(0, 2)).toEqual(['made 1', 'made 2'])
+    s.dispose()
+  })
+
   it('retires an async hook that rejects', async () => {
     const w = fakeWorld([createEntity({ id: 'a', components: { scripts: [{ src: 'S.ts' }] } })], { 'S.ts': S("async onUpdate(){ throw new Error('no') }") })
     const s = await w.start()

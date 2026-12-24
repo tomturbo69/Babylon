@@ -134,20 +134,18 @@ export class EditorViewport implements SceneSync {
       check()
       await world.load(doc)
       check()
-      // Render paused until shaders are compiled, or the game would start with invisible objects. Bounded, as a
-      // material that fails to compile never becomes ready.
-      world.paused = true
       await world.start()
       check()
       this.suspend()
       this.failures = 0
       this.playWorld = world
       world.tick()
-      for (const end = Date.now() + 8000; Date.now() < end && !world.scene.isReady();) {
+      // The game holds still until shaders are compiled and scripts have created their first prefabs. Bounded, because
+      // a hidden window draws no frames.
+      for (const end = Date.now() + 32000; Date.now() < end && !world.warm;) {
         await new Promise(resolve => setTimeout(resolve, 30))
         check()
       }
-      world.paused = false
     } catch (e) {
       world.dispose()
       if (this.playWorld === world) this.stop()

@@ -15,7 +15,10 @@ import type { World } from './world'
 type Hook = 'onStart' | 'onUpdate' | 'onFixedUpdate' | 'onLateUpdate' | 'onCollisionEnter' | 'onCollisionExit' | 'onTriggerEnter' | 'onTriggerExit' | 'onDestroy'
 interface Instance { path: string; entityId: string; behaviour: Behaviour; started: boolean; failed: Set<Hook>; cleanups: (() => void)[]; /** Contacts whose enter event it received. */ touching: Set<string> }
 
-const WARM_UP_LIMIT = 8000
+/** A game that is not ready this many milliseconds after its last prefab was created starts anyway, and in any case after the second number. */
+const WARM_UP_LIMIT = 8000, WARM_UP_MOST = 30000
+/** Without a new prefab for this long, scripts have probably created what they need at the start. */
+const QUIET = 250
 
 /** Everything that exists only while playing: scripts, physics, input and audio. One session per running scene. */
 export class PlaySession implements ScriptHost {
@@ -40,14 +43,18 @@ export class PlaySession implements ScriptHost {
   private paused = false
   private disposed = false
   /** While set, frames render but the game does not advance, so nothing happens before shaders make it visible. */
-  private warmUp: { deadline: number; frame: number } | null
+  private warmUp: { deadline: number; latest: number; frame: number } | null
+  /** Prefabs being created right now, and when the last one was finished. */
+  private creating = 0
+  private created = -Infinity
 
   private constructor(readonly world: World) {
     this.input = new Input(world.options.canvas)
     this.listener = world.scene.activeCamera
     this.audio = new AudioWorld(path => world.assets.url(path), this.listener)
     this.time = { delta: 0, fixedDelta: world.options.settings.physics.fixedTimeStep || 1 / 60, elapsed: 0, frame: 0, scale: 1 }
-    this.warmUp = { deadline: performance.now() + WARM_UP_LIMIT, frame: world.scene.getFrameId() }
+    const now = performance.now()
+    this.warmUp = { deadline: now + WARM_UP_LIMIT, latest: now + WARM_UP_MOST, frame: world.scene.getFrameId() }
     world.scene.animationsEnabled = false
   }
 
@@ -160,7 +167,16 @@ export class PlaySession implements ScriptHost {
     if (owner) this.reshape(owner)
   }
 
+  /** True once the game runs instead of waiting for shaders and for the prefabs that scripts create at the start. */
+  get warm(): boolean { return !this.warmUp }
+  /** Scripts are creating prefabs before the game begins. */
+  get filling(): boolean { return !!this.warmUp && (this.creating > 0 || performance.now() - this.created < QUIET) }
+
   async instantiate(path: string, position?: Vec3): Promise<Entity> {
+    this.creating++
+    try { return await this.create(path, position) } finally { this.creating--; this.created = performance.now() }
+  }
+  private async create(path: string, position?: Vec3): Promise<Entity> {
     const prefab = structuredClone(await this.world.assets.json<PrefabDoc>(path))
     if (this.disposed) throw new Error(`Play stopped while loading ${path}`)
     const ids = new Map(prefab.entities.map(e => [e.id, newId()]))
@@ -207,10 +223,13 @@ export class PlaySession implements ScriptHost {
   startCoroutine(owner: Behaviour, routine: Coroutine): () => void { return this.coroutines.start(owner, routine) }
 
   /** Post-processing only asks for its shaders once a frame has been drawn, so one must have passed. */
-  private isWarm({ deadline, frame }: { deadline: number; frame: number }): boolean {
-    const { scene } = this.world
+  private isWarm(warmUp: { deadline: number; latest: number; frame: number }): boolean {
+    const { scene } = this.world, now = performance.now(), { deadline, latest } = warmUp
+    // The frame that counts comes after the last prefab.
+    if (this.filling) warmUp.frame = scene.getFrameId()
     // A material that fails to compile never becomes ready, hence the limit.
-    return !scene.activeCamera || performance.now() > deadline || (scene.getFrameId() > frame && scene.isReady())
+    const late = now > latest || (this.creating === 0 && now > Math.max(deadline, this.created + WARM_UP_LIMIT))
+    return !scene.activeCamera || late || (scene.getFrameId() > warmUp.frame && scene.isReady())
   }
 
   // --- Internals ----------------------------------------------------------------------------------------------------

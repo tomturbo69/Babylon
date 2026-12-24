@@ -54,12 +54,11 @@ export async function startPlayer(babylon: object): Promise<void> {
     await world.load(await assets.json<SceneDoc>(settings.startScene))
     progress(0.8)
     await world.start()
-    // Render behind the loading screen until shaders are compiled; the game holds still until then as well.
-    // A broken material never gets ready, hence the limit.
+    // Render behind the loading screen until shaders are compiled and scripts have created their first prefabs.
     progress(0.9)
     world.tick()
     engine.runRenderLoop(() => world.tick())
-    for (const end = performance.now() + 8000; performance.now() < end && !world.scene.isReady();) await new Promise(r => setTimeout(r, 30))
+    while (!world.warm) await new Promise(r => setTimeout(r, 30))
     progress(1)
 
     pauseWhileHidden(world)
