@@ -30,7 +30,7 @@ const M = {
   concrete: block('Concrete', 'Sidewalk', { tint: '#ffffff', yardSize: 4 }),
   grass: block('Grass', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1 }),
   suburb: block('Suburb', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1, homes: 1 }),
-  lawn: shaded('Block_Lawn', 'Lawn', { yardColor: scan('Grass_c'), tint: '#b2c78e' }), fountain: shaded('Block_Fountain', 'Fountain', {}),
+  lawn: shaded('Block_Lawn', 'Lawn', { yardColor: scan('Grass_c'), tint: '#b2c78e' }), fountain: shaded('Block_Fountain', 'Fountain', {}), pool: shaded('Block_Pool', 'Fountain', { still: 1 }),
   asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
   towers: [
     facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
@@ -72,7 +72,7 @@ const FIXED = { body: 'static', shape: 'box', mass: 1, friction: 0.7, restitutio
 const shape = (kind, castShadows = true) => ({ kind: 'primitive', shape: kind, castShadows, receiveShadows: true })
 /** Metres beyond which things are only a few pixels high and not worth drawing. */
 const FAR = {
-  Meter: 80, NewsBoxRed: 90, NewsBoxBlue: 90, NewsBoxYellow: 90, MailBox: 120, Hydrant: 90, Bin: 110, Bench: 130, PhoneBooth: 170, CafePink: 130, CafeTeal: 130, LoungerRed: 140, LoungerBlue: 140, Planter: 140, Dumpster: 140, Pallets: 170, Drums: 150, Cargo: 190,
+  Fence: 170, Hedge: 190, Flamingo: 70, Pool: 170, PoolWater: 170, Meter: 80, NewsBoxRed: 90, NewsBoxBlue: 90, NewsBoxYellow: 90, MailBox: 120, Hydrant: 90, Bin: 110, Bench: 130, PhoneBooth: 170, CafePink: 130, CafeTeal: 130, LoungerRed: 140, LoungerBlue: 140, Planter: 140, Dumpster: 140, Pallets: 170, Drums: 150, Cargo: 190,
   ParasolPink: 260, ParasolTeal: 260, ParasolYellow: 260, Shelter: 260, AwningRed: 280, AwningTeal: 280, AwningNavy: 280, Signal: 260, Lamp: 380, RoofA: 380, RoofB: 380, BoardRoof: 420,
 }
 const model = (name, castShadows = true) => ({ kind: 'model', src: `Assets/Models/${name}.glb`, castShadows, receiveShadows: true, ...(FAR[name] ? { drawDistance: FAR[name] } : {}) })
@@ -107,7 +107,7 @@ const building = (name, mat, x, z, w, h, d, parent = city) => {
   if (name !== 'Tower' && Math.min(w, d) > 11) entity('Roof plant', parent, { at: [x + range(-1, 1), CURB + h - 0.05, z], rot: [0, pick([0, 180]), 0], mesh: model(pick(['RoofA', 'RoofB'])) })
 }
 
-const THIN = new Set(['Meter', 'NewsBoxRed', 'NewsBoxBlue', 'NewsBoxYellow'])
+const THIN = new Set(['Meter', 'NewsBoxRed', 'NewsBoxBlue', 'NewsBoxYellow', 'Flamingo'])
 const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: model(file, !THIN.has(file)) })
 const SIGNS = ['Flamingo', 'HOTEL OCEANA', 'ARCADE', 'Tropicana', 'THE PALMS', 'Cafe Sol', 'VIDEO', 'Moonlight', 'RECORDS', 'DISCO', 'Pizza', 'LIQUOR', 'HOTEL CORAL', 'Rumba', 'ELECTRONICS', 'Sunset', 'CINEMA', 'PAWN', 'Coconut', 'AEROBICS', 'bank', 'police', 'hospital', 'guns', 'garage', 'airport', 'DINER', 'marina', 'LAUNDROMAT', 'TAPES', 'Bikini', 'HOTEL AZUL']
 /** Boards with a picture from an atlas. All of a district become one mesh, so that they take one draw call. */
@@ -351,6 +351,28 @@ const cell = nextAd++ % 8, u = cell % 2 / 2, v = 1 - Math.floor(cell / 2) / 4
 for (const [x, z] of FLOODS) entity('Floodlight', city, { at: [x, 0, z], rot: [0, 90, 0], mesh: model('Floodlight'), physics: { ...FIXED, shape: 'mesh' } })
 // The arm of a lamp post reaches 2.2 m along its +Z.
 for (const [x, z] of PIER_LAMPS) breakable('Lamp post', 'Lamp', x, z + 2.2, 180, 1, 0)
+
+// --- Gardens ------------------------------------------------------------------------------------------------------------
+for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
+  if (blockKind(i, j) !== 'suburb') continue
+  const x = blockCenter(i), z = blockCenter(j)
+  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const roll = random(), edge = roll < 0.42 ? ['Fence', 'Fence'] : roll < 0.75 ? ['Hedge', 'Hedge'] : null
+    if (edge) {
+      // Open where the path and the drive reach the pavement.
+      for (const k of [11, 13, 15, 19, 21, 23, 25, 27, 29, 31]) breakable(...edge, x + a * k, z + b * 32.3, b > 0 ? 0 : 180)
+      for (let k = 4; k < 32; k += 2) breakable(...edge, x + a * 32.3, z + b * k, a * 90)
+    }
+    if (random() < 0.5) for (let k = 0, n = 1 + Math.floor(random() * 3); k < n; k++) breakable('Flamingo', 'Flamingo', x + a * (21 + k * 1.3 + range(0, 0.6)), z + b * range(26.5, 30), range(0, 360), range(0.9, 1.1))
+  }
+  for (const a of [-1, 1]) if (random() < 0.6) {
+    const px = x + a * 18.5, yaw = random() < 0.5 ? 0 : 180, out = yaw ? -1 : 1
+    entity('Pool', city, { at: [px, CURB, z], rot: [0, yaw, 0], mesh: model('Pool'), physics: { ...FIXED, shape: 'mesh' } })
+    entity('Pool water', city, { at: [px, CURB, z], rot: [0, yaw, 0], mesh: model('PoolWater', false), material: M.pool, physics: { ...FIXED, shape: 'mesh' } })
+    for (const k of [-1.1, 1.1]) if (random() < 0.8) breakable('Lounger', pick(['LoungerRed', 'LoungerBlue']), px + k, z + out * 4.7, out > 0 ? 0 : 180)
+    if (random() < 0.7) breakable('Parasol', pick(['ParasolPink', 'ParasolTeal', 'ParasolYellow']), px, z + out * 4.7, range(0, 360))
+  }
+}
 
 hangBoards()
 

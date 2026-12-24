@@ -155,6 +155,7 @@ const shelter = () => {
   for (let k = 0; k < 3; k++) s.box([0, 0.48, -0.42 + k * 0.13], [2.6, 0.04, 0.11], '#8a5a33')
   for (const x of [-1.1, 1.1]) s.box([x, 0.23, -0.29], [0.06, 0.46, 0.34], '#30343a')
   s.box([0, 1.15, -0.58], [3.5, 1.6, 0.02], '#9db2b8').box([-0.95, 1.18, -0.56], [1.1, 1.45, 0.02], '#f0b429').box([-0.95, 1.35, -0.545], [0.9, 0.5, 0.01], '#e4572e').box([0.95, 1.18, -0.56], [1.1, 1.45, 0.02], '#e8518f').box([0.95, 1.0, -0.545], [0.9, 0.4, 0.01], '#1fa39c')
+  s.box([0, 1.15, -0.6], [3.4, 1.5, 0.02], '#f3ead6').box([-0.95, 1.15, -0.615], [1.3, 1.3, 0.01], '#1fa39c').box([-0.95, 1.3, -0.622], [0.9, 0.5, 0.01], '#f7d046').box([0.8, 1.45, -0.615], [1.4, 0.3, 0.01], '#e8518f').box([0.8, 0.98, -0.615], [1.4, 0.5, 0.01], '#25406b')
   return s.lathe([[0.04, 0], [0.04, 2.9]], post, { sides: 8, at: [2.4, 0, 0.6] }).box([2.4, 2.75, 0.6], [0.5, 0.5, 0.04], teal).box([2.4, 2.75, 0.625], [0.34, 0.14, 0.01], '#f4f4f0')
 }
 const dumpster = () => S().box([0, 0.72, 0], [1.9, 1.1, 1.05], '#2f5a3c', { top: [1.04, 1.12] }).box([-0.48, 1.33, -0.02], [0.94, 0.06, 1.2], '#23272a').box([0.48, 1.33, -0.02], [0.94, 0.06, 1.2], '#23272a').box([0, 0.95, 0.56], [1.96, 0.08, 0.06], '#284d33').box([0, 0.5, 0.545], [1.92, 0.08, 0.05], '#284d33').box([-0.8, 0.09, 0], [0.12, 0.18, 0.8], '#17191b').box([0.8, 0.09, 0], [0.12, 0.18, 0.8], '#17191b')
@@ -212,11 +213,53 @@ const fountainWater = () => {
   s.lathe([[2.86, 0.4], [2.82, 1.1], [2.74, 1.7], [2.64, 2.215]], c, o).lathe([[1.46, 2.1], [1.42, 2.6], [1.36, 3.0], [1.28, 3.325]], c, o)
   return s.lathe([[0.3, 3.3], [0.2, 3.8], [0.13, 4.3], [0.05, 4.65]], c, { sides: 12, crease: 80 })
 }
+/** Two metres of picket fence along x, with a post at the left end. */
+const fence = () => {
+  const s = S(), white = '#ece9df', shade = '#dcd8cb'
+  s.box([-0.97, 0.52, 0], [0.1, 1.04, 0.1], white).box([-0.97, 1.07, 0], [0.13, 0.06, 0.13], shade)
+  for (const y of [0.28, 0.74]) s.box([0.03, y, -0.03], [1.94, 0.08, 0.035], shade)
+  for (let k = 0; k < 11; k++) { const x = -0.79 + k * 0.172; s.box([x, 0.45, 0.005], [0.085, 0.78, 0.022], white).box([x, 0.89, 0.005], [0.085, 0.1, 0.022], white, { top: [0.1, 1] }) }
+  return s
+}
+const chance = k => { const a = Math.sin(k * 12.9898 + 4.1) * 43758.5453; return a - Math.floor(a) }
+/** Two metres of clipped hedge along x. */
+const longHedge = () => {
+  const s = S(), greens = ['#38602a', '#446f30', '#2f5424', '#4f7b36']
+  s.box([0, 0.5, 0], [2.02, 1.0, 0.62], '#27451d')
+  for (let k = 0; k < 64; k++) {
+    const x = chance(k) * 1.9 - 0.95, top = k % 3 === 0, side = k % 2 ? 1 : -1, r = 0.13 + chance(k + 200) * 0.09
+    s.box(top ? [x, 1.0, (chance(k + 100) - 0.5) * 0.56] : [x, 0.08 + chance(k + 100) * 0.9, side * 0.31], [r * 1.7, r * 1.2, r * 1.5], greens[k % 4], { rot: [chance(k + 300) * 80 - 40, chance(k + 400) * 180, chance(k + 500) * 80 - 40] })
+  }
+  return s
+}
+/** The lawn ornament of its time. */
+const flamingo = () => {
+  const s = S(), pink = '#f2648f', deep = '#d9406f'
+  s.ball([0, 0.62, 0], 0.13, pink, { sides: 10, rows: 7, squash: [0.75, 0.8, 1.5] }).ball([0, 0.64, -0.17], 0.07, deep, { sides: 8, rows: 5, squash: [0.7, 0.6, 1.5] })
+  const neck = [[0, 0.65, 0.16], [0, 0.76, 0.24], [0, 0.88, 0.22], [0, 0.97, 0.16], [0, 1.05, 0.18], [0, 1.08, 0.25]]
+  for (let k = 0; k < 5; k++) s.bar(neck[k], neck[k + 1], 0.045, pink)
+  s.ball([0, 1.075, 0.27], 0.042, pink, { sides: 8, rows: 5, squash: [0.8, 0.9, 1.2] }).bar([0, 1.07, 0.3], [0, 1.02, 0.37], 0.026, '#f3e3b0').bar([0, 1.02, 0.37], [0, 0.99, 0.375], 0.024, '#1c1a19')
+  return s.bar([0.03, 0, 0], [0.03, 0.56, 0], 0.014, '#4b4b4d').bar([-0.03, 0, 0.03], [-0.03, 0.56, 0.02], 0.014, '#4b4b4d')
+}
+/** Outline of a kidney-shaped pool, `grow` metres outside the water. */
+const kidney = grow => Array.from({ length: 48 }, (_, i) => {
+  const a = i / 48 * Math.PI * 2, r = 1 - 0.27 * Math.exp(-(((a - Math.PI / 2) / 0.55) ** 2))
+  return [Math.cos(a) * (4.0 * r + grow), Math.sin(a) * (2.4 * r + grow)]
+})
+const pool = () => {
+  const s = S(), rims = [[0, 0.32, 0.13, '#e9e2d2'], [0.32, 1.15, 0.09, '#c9b79c']]
+  for (const [from, to, h, c] of rims) { const a = kidney(from), b = kidney(to); for (let i = 0; i < 48; i++) { const j = (i + 1) % 48; s.hexa([[a[i][0], 0, a[i][1]], [b[i][0], 0, b[i][1]], [b[j][0], 0, b[j][1]], [a[j][0], 0, a[j][1]], [a[i][0], h, a[i][1]], [b[i][0], h, b[i][1]], [b[j][0], h, b[j][1]], [a[j][0], h, a[j][1]]], c, { crease: 5 }) } }
+  for (const x of [-0.25, 0.25]) s.bar([x + 3.2, 0.1, 1.95], [x + 3.2, 0.85, 1.8], 0.045, '#d5dade').bar([x + 3.2, 0.85, 1.8], [x + 3.2, 0.75, 1.3], 0.045, '#d5dade').bar([x + 3.2, 0.75, 1.3], [x + 3.2, 0.02, 1.2], 0.045, '#d5dade')
+  return s
+}
+/** In fans, because piece() wants convex shapes. */
+const poolWater = () => { const s = S(), e = kidney(0.02); for (let i = 0; i < 48; i++) { const j = (i + 1) % 48; s.piece([[[0, 0.07, 0], [e[i][0], 0.07, e[i][1]], [e[j][0], 0.07, e[j][1]]], [[0, 0, 0], [e[i][0], 0, e[i][1]], [e[j][0], 0, e[j][1]]]], '#ffffff', { crease: 5 }) } return s }
 export function writeModels(dir) {
   const out = (name, nodes) => writeGlb(`${dir}/${name}.glb`, nodes, MATERIALS)
   out('Guns', guns())
   out('Fountain', [{ name: 'Fountain', mats: { Solid: fountain() } }])
   out('FountainWater', [{ name: 'FountainWater', mats: { Solid: fountainWater() } }])
+  for (const [name, make] of Object.entries({ Fence: fence, Hedge: longHedge, Flamingo: flamingo, Pool: pool, PoolWater: poolWater })) out(name, [{ name, mats: { Solid: make() } }])
   out('Parapet', [{ name: 'Parapet', mats: { Solid: parapet() } }])
   for (const [name, make] of Object.entries(roofs)) out(name[0].toUpperCase() + name.slice(1), [{ name, mats: { Solid: make() } }])
   for (const [name, c] of [['AwningRed', '#b8322f'], ['AwningTeal', '#1f8a86'], ['AwningNavy', '#2b3f6b']]) out(name, [{ name, mats: { Solid: awning(c) } }])

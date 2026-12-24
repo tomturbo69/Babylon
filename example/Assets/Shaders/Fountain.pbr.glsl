@@ -1,4 +1,5 @@
 // @name Fountain water
+// @uniform float still = 0.0 [0, 1] "Garden pool"
 // Basins with rings running outwards, and curtains of falling water. A fountain stands in the middle of its block.
 // The material's emissive red is the amount of night, set by DayNight.ts.
 
@@ -30,7 +31,7 @@ void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0);
   vec3 n = s.normal, w = s.worldPosition;
   vec2 q = mod(w.xz + 315.0, 90.0) - 45.0;
-  float r = length(q), turn = atan(q.y, q.x);
+  float r = still > 0.5 ? 60.0 : length(q), turn = atan(q.y, q.x);
   vec3 lamps = vec3(0.10, 0.62, 0.70);
   s.metallic = 0.0;
   if (n.y > 0.7) {
@@ -48,7 +49,7 @@ void surface(inout Surface s) {
     c *= 0.85 + 0.5 * pow(valueNoise(q * 2.4 + slope + time * 0.3), 3.0);
     s.albedo = mix(c, vec3(0.85), foam * 0.8);
     s.roughness = mix(0.06, 0.7, foam);
-    s.emissive = s.albedo * (lamps * (0.5 + 1.6 * exp(-r * 0.3)) + lampLight(w, vec3(0.0, 1.0, 0.0))) * night;
+    s.emissive = s.albedo * (lamps * (0.5 + 0.7 * still + 1.6 * exp(-r * 0.3)) + lampLight(w, vec3(0.0, 1.0, 0.0))) * night;
     return;
   }
   // The falling sheet tears into strands on its way down.
