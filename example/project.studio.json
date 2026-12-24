@@ -1,0 +1,30 @@
+{
+  "formatVersion": 1,
+  "name": "Neon Bay",
+  "version": "1.0.0",
+  "startScene": "Assets/Scenes/City.scene.json",
+  "window": {
+    "title": "Neon Bay",
+    "width": 1280,
+    "height": 720,
+    "fullscreen": false,
+    "resizable": true
+  },
+  "rendering": {
+    "antialias": true,
+    "maxPixelRatio": 2
+  },
+  "physics": {
+    "gravity": {
+      "x": 0,
+      "y": -9.81,
+      "z": 0
+    },
+    "fixedTimeStep": 0.016666666666666666
+  },
+  "build": {
+    "includeAllAssets": false,
+    "maxTextureSize": 2048,
+    "icon": ""
+  }
+}

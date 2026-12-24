@@ -1,0 +1,201 @@
+// Generates models, materials, prefabs and the city scene. Run: node tools/build-world.mjs   (Node 24+, no packages)
+// Overwrites Assets/Scenes/City.scene.json, so hand edits to that scene belong in here, or stop running this.
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { BLOCKS, CURB, HALF, LAND, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
+import { writeModels } from './models.mjs'
+
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
+const write = (path, value) => { mkdirSync(ROOT + path.slice(0, path.lastIndexOf('/')), { recursive: true }); writeFileSync(ROOT + path, JSON.stringify(value, null, 2) + '\n') }
+let seed = 20261
+const random = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 2 ** 32 }
+const range = (a, b) => a + random() * (b - a)
+const pick = list => list[Math.floor(random() * list.length)]
+
+writeModels(`${ROOT}Assets/Models`)
+
+// --- Materials ----------------------------------------------------------------------------------------------------------
+const base = { color: '#ffffff', emissive: '#000000', metallic: 0, roughness: 0.85, clearCoat: 0, alpha: 1 }
+const material = (name, def) => { write(`Assets/Materials/${name}.mat.json`, { ...base, ...def }); return `Assets/Materials/${name}.mat.json` }
+const shaded = (name, shader, shaderParams) => material(name, { shader: `Assets/Shaders/${shader}.pbr.glsl`, shaderParams })
+const facade = (name, p) => shaded(`Building_${name}`, 'Building', p)
+const M = {
+  street: shaded('Street', 'Street', {}), sea: shaded('Sea', 'Sea', {}), sky: shaded('Sky', 'Sky', {}),
+  concrete: shaded('Block_Concrete', 'Block', { yard: '#8f8d88', organic: 0 }),
+  grass: shaded('Block_Grass', 'Block', { yard: '#5d8f3d', organic: 1 }),
+  asphalt: shaded('Block_Asphalt', 'Block', { yard: '#4b4d53', organic: 0.2 }),
+  towers: [
+    facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
+    facade('Onyx', { wall: '#3a3f47', trim: '#23262b', glass: '#1b2a38', bay: 1.9, storey: 3.6, fill: 0.86, shops: true }),
+    facade('Ivory', { wall: '#d8d2c4', trim: '#8a8478', glass: '#2c4152', bay: 2.8, storey: 3.5, fill: 0.62, shops: true }),
+  ],
+  mid: [
+    facade('Brick', { wall: '#9c5540', trim: '#4a3a33', glass: '#26313c', bay: 3.1, storey: 3.5, fill: 0.46, shops: true }),
+    facade('Sand', { wall: '#d3b68c', trim: '#6f5c47', glass: '#2a3946', bay: 3.4, storey: 3.5, fill: 0.5, shops: true }),
+    facade('Slate', { wall: '#7e8a94', trim: '#3f474f', glass: '#22313d', bay: 3.0, storey: 3.5, fill: 0.58, shops: true }),
+  ],
+  deco: [
+    facade('Pink', { wall: '#f0a8b8', trim: '#c65d7f', glass: '#2b4a5a', bay: 3.6, storey: 3.4, fill: 0.6, shops: true }),
+    facade('Mint', { wall: '#a5dccb', trim: '#3f8f86', glass: '#264553', bay: 3.6, storey: 3.4, fill: 0.6, shops: true }),
+    facade('Lemon', { wall: '#f3dd9c', trim: '#c08a3e', glass: '#2b4450', bay: 3.6, storey: 3.4, fill: 0.6, shops: true }),
+  ],
+  shed: [
+    facade('ShedBlue', { wall: '#5f7f96', trim: '#39505f', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false }),
+    facade('ShedRust', { wall: '#97664a', trim: '#5a4134', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false }),
+  ],
+  white: facade('Hospital', { wall: '#eef1f2', trim: '#8fa3ad', glass: '#2e5a70', bay: 3.0, storey: 3.6, fill: 0.7, shops: false }),
+  navy: facade('Police', { wall: '#54657e', trim: '#2b3648', glass: '#1d2a3a', bay: 3.2, storey: 3.6, fill: 0.6, shops: false }),
+}
+
+// --- Entities -----------------------------------------------------------------------------------------------------------
+const entities = []
+const ids = new Map()
+const v = (x, y, z) => ({ x: +x.toFixed(3), y: +y.toFixed(3), z: +z.toFixed(3) })
+function entity(name, parent, { at = [0, 0, 0], rot = [0, 0, 0], scale = [1, 1, 1], tags, ...components } = {}) {
+  const stem = name.toLowerCase().replace(/\W+/g, '_'), n = (ids.get(stem) ?? 0) + 1
+  ids.set(stem, n)
+  const id = n === 1 ? stem : `${stem}_${n}`
+  entities.push({ id, name: n === 1 ? name : `${name} ${n}`, parent, enabled: true, ...(tags ? { tags } : {}), transform: { position: v(...at), rotation: v(...rot), scale: v(...scale) }, components })
+  return id
+}
+const FIXED = { body: 'static', shape: 'box', mass: 1, friction: 0.7, restitution: 0.05 }
+const shape = (kind, castShadows = true) => ({ kind: 'primitive', shape: kind, castShadows, receiveShadows: true })
+const model = (name, castShadows = true) => ({ kind: 'model', src: `Assets/Models/${name}.glb`, castShadows, receiveShadows: true })
+const scripts = (...list) => { const found = list.map(s => (typeof s === 'string' ? { src: s } : s)).filter(s => existsSync(ROOT + `Assets/Scripts/${s.src}.ts`)).map(s => ({ src: `Assets/Scripts/${s.src}.ts`, enabled: true, ...(s.props ? { props: s.props } : {}) })); return found.length ? { scripts: found } : {} }
+
+entity('Camera', null, {
+  at: [0, 6, blockCenter(1) - 60], rot: [12, 0, 0],
+  camera: { fovDeg: 60, near: 0.15, far: 1400, main: true, postFx: { toneMapping: 'aces', exposure: 1.05, contrast: 1.12, bloom: true, bloomWeight: 0.28, bloomThreshold: 0.8, vignette: true, vignetteWeight: 1.1, fxaa: true, msaaSamples: 2, chromaticAberration: 0, grain: 0, ssao: false, depthOfField: false, focusDistance: 10 } },
+  ...scripts('CameraRig'),
+})
+entity('Sun', null, { at: [40, 80, -60], rot: [52, -33, 0], light: { kind: 'directional', color: '#fff1da', intensity: 3.2, castShadows: true }, ...scripts('DayNight') })
+entity('Game', null, scripts('Game', 'Effects', 'Traffic', 'Wanted', 'Missions', 'Hud'))
+
+const world = entity('World', null)
+entity('Sky', world, { scale: [1300, 1300, 1300], mesh: shape('sphere', false), material: { ...base, color: '#000000' } })
+entities.at(-1).components.mesh.receiveShadows = false
+entities.at(-1).transform.scale = v(-1300, 1300, 1300) // seen from inside
+entities.at(-1).components.material = M.sky
+entity('Sea', world, { at: [0, -1.3, 0], scale: [700, 1, 700], mesh: shape('ground', false), material: M.sea })
+entity('Land', world, { at: [0, -5, 0], scale: [LAND * 2, 10, LAND * 2], mesh: shape('box', false), material: M.street, physics: FIXED })
+// The seabed keeps things from falling forever; Game.ts rescues whoever lands there.
+entity('Seabed', world, { at: [0, -14, 0], scale: [3000, 2, 3000], physics: FIXED })
+
+const city = entity('City', null), decor = entity('Props', null)
+const building = (name, mat, x, z, w, h, d, parent = city) => entity(name, parent, { at: [x, CURB + h / 2 - 0.05, z], scale: [w, h, d], mesh: shape('box'), material: mat, physics: FIXED })
+const breakable = (name, file, x, z, yaw = 0, scale = 1, y = CURB) => entity(name, decor, { at: [x, y, z], rot: [0, yaw, 0], scale: [scale, scale, scale], tags: ['breakable'], mesh: model(file) })
+const sign = (x, y, z, w, h, color, yaw = 0) => entity('Neon sign', city, { at: [x, y, z], rot: [0, yaw, 0], scale: [w, h, 0.3], mesh: shape('box', false), material: { ...base, color, emissive: color, emissiveIntensity: 1.6 } })
+const NEON = ['#ff3d9a', '#2de2ff', '#ffd23f', '#9b5cff', '#52ff9a']
+
+const kindOf = (i, j) => {
+  if (i === 6) return 'docks'
+  if (j === 0) return 'beach'
+  if (i === 3 && (j === 3 || j === 1)) return 'park'
+  if (i >= 2 && i <= 4 && j >= 2 && j <= 4) return 'downtown'
+  if (i === 0 || j === 6) return 'suburb'
+  return 'midtown'
+}
+const special = { '1,2': 'hospital', '5,3': 'police', '2,4': 'bank', '4,1': 'guns', '5,1': 'garage' }
+
+for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
+  const x = blockCenter(i), z = blockCenter(j), kind = special[`${i},${j}`] ?? kindOf(i, j)
+  const green = kind === 'park' || kind === 'suburb' || kind === 'beach'
+  entity('Block', world, { at: [x, CURB / 2 - 0.5, z], scale: [74, 1 + CURB, 74], mesh: shape('box', false), material: green ? M.grass : kind === 'docks' ? M.asphalt : M.concrete, physics: FIXED })
+  const quarters = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
+
+  if (kind === 'downtown') {
+    for (const [a, b] of quarters) {
+      const w = range(22, 27), d = range(22, 27), h = range(34, 78) * (i === 3 ? 1.3 : 1), mat = pick(M.towers), px = x + a * 17, pz = z + b * 17
+      building('Tower', mat, px, pz, w, h, d)
+      if (random() < 0.75) building('Tower top', mat, px, pz, w * 0.7, h + range(8, 20), d * 0.7)
+      if (random() < 0.5) sign(px, range(9, 14), pz + b * (d / 2 + 0.2), w * 0.5, 2.2, pick(NEON))
+    }
+  } else if (kind === 'midtown' || kind === 'beach') {
+    const set = kind === 'beach' ? M.deco : M.mid
+    const depth = 20, rows = kind === 'beach' ? [1] : [-1, 1]
+    for (const b of rows) {
+      let left = -32
+      while (left < 20) {
+        const w = Math.min(range(14, 23), 32 - left), h = kind === 'beach' ? range(12, 26) : range(9, 27)
+        building('Building', pick(set), x + left + w / 2, z + b * (32 - depth / 2), w - 0.6, h, depth)
+        if (random() < 0.45) sign(x + left + w / 2, 5.2, z + b * 32.3, w * 0.6, 1.1, pick(NEON))
+        left += w
+      }
+    }
+    if (kind === 'beach') for (let k = -3; k <= 3; k++) breakable('Palm', 'Palm', x + k * 9 + range(-1, 1), z - range(14, 28), range(0, 360), range(0.85, 1.2))
+    else for (const s of [-1, 1]) breakable('Tree', 'Tree', x + s * range(8, 25), z + range(-5, 5), range(0, 360), range(0.9, 1.3))
+  } else if (kind === 'suburb') {
+    for (const [a, b] of quarters) {
+      entity('House', city, { at: [x + a * 17, CURB, z + b * 19], rot: [0, b > 0 ? 0 : 180, 0], scale: [1.25, 1.25, 1.25], mesh: model('House'), physics: FIXED })
+      breakable('Tree', 'Tree', x + a * range(3, 7), z + b * range(8, 28), range(0, 360), range(0.8, 1.4))
+      breakable('Tree', 'Tree', x + a * range(27, 31), z + b * range(3, 28), range(0, 360), range(0.8, 1.2))
+    }
+  } else if (kind === 'park') {
+    entity('Fountain', city, { at: [x, CURB + 0.3, z], scale: [13, 0.6, 13], mesh: shape('cylinder'), material: { ...base, color: '#cfc8ba' }, physics: { ...FIXED, shape: 'cylinder' } })
+    entity('Fountain water', city, { at: [x, CURB + 0.62, z], scale: [11.8, 0.1, 11.8], mesh: shape('cylinder', false), material: { ...base, color: '#1f8fa8', roughness: 0.05, metallic: 0.2 } })
+    entity('Fountain spout', city, { at: [x, CURB + 1.6, z], scale: [1.4, 2.6, 1.4], mesh: shape('cone'), material: { ...base, color: '#cfc8ba' }, physics: { ...FIXED, shape: 'convex' } })
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2, r = range(17, 29); breakable(k % 3 ? 'Tree' : 'Palm', k % 3 ? 'Tree' : 'Palm', x + Math.cos(a) * r, z + Math.sin(a) * r, range(0, 360), range(0.9, 1.4)) }
+    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2; breakable('Bench', 'Bench', x + Math.sin(a) * 10.5, z + Math.cos(a) * 10.5, k * 60 + 180) }
+  } else if (kind === 'docks') {
+    const seaside = 1
+    building('Warehouse', pick(M.shed), x - 16, z + (j % 2 ? 14 : -14), 28, range(9, 13), 34)
+    for (let k = 0; k < 7; k++) {
+      const row = k % 4, high = k > 3
+      entity('Container', city, { at: [x + 8 + (row % 2) * 13, CURB + (high ? 3.9 : 1.3), z - 22 + Math.floor(row / 2) * 14 + (high ? 0.4 : 0)], rot: [0, 90 * (row === 3 ? 1 : 0), 0], scale: [12, 2.6, 2.6], mesh: shape('box'), material: { ...base, color: pick(['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178']), metallic: 0.3, roughness: 0.6 }, physics: FIXED })
+    }
+    if (j % 2) entity('Crane', city, { at: [x + 24 * seaside, CURB, z + 24], rot: [0, 90, 0], mesh: model('Crane'), physics: { ...FIXED, shape: 'mesh' } })
+  } else {
+    const h = { hospital: 24, police: 16, bank: 13, guns: 9, garage: 6 }[kind]
+    const mat = { hospital: M.white, police: M.navy, bank: M.towers[2], guns: M.mid[0], garage: M.shed[0] }[kind]
+    if (kind === 'garage') {
+      building('Garage', mat, x + 18, z - 12, 24, h, 18); building('Garage', mat, x + 18, z + 12, 24, h, 18)
+      sign(x + 30.3, 5.2, z - 12, 12, 1.4, '#c792ff', 90)
+      building('Building', M.mid[2], x - 18, z, 26, 18, 60)
+    } else {
+      building(kind[0].toUpperCase() + kind.slice(1), mat, x, z - 18, 50, h, 24)
+      sign(x, Math.min(h - 1.5, 7), z - 30.3, { hospital: 16, police: 14, bank: 18, guns: 12 }[kind], 1.8, { hospital: '#ff4058', police: '#3f8cff', bank: '#5dff87', guns: '#ffc53d' }[kind])
+      if (kind === 'hospital') { sign(x - 14, 17, z - 30.3, 5, 1.6, '#ff4058'); sign(x - 14, 17, z - 30.35, 1.6, 5, '#ff4058') }
+      if (kind === 'bank') for (let k = -4; k <= 4; k++) entity('Column', city, { at: [x + k * 5, 5, z - 31.2], scale: [1.1, 8, 1.1], mesh: shape('cylinder'), material: { ...base, color: '#e6dfcf' }, physics: { ...FIXED, shape: 'cylinder' } })
+      building('Building', pick(M.mid), x - 16, z + 20, 28, range(10, 22), 22); building('Building', pick(M.mid), x + 16, z + 20, 28, range(10, 22), 22)
+    }
+  }
+
+  // Street furniture along the kerb.
+  for (const [a, b] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const yaw = a ? a * 90 : b > 0 ? 0 : 180
+    for (const t of [-20, 20]) breakable('Lamp post', 'Lamp', x + (a ? a * 36.2 : t), z + (b ? b * 36.2 : t), yaw)
+    if (kind !== 'docks') for (const t of [-8, 8]) if (random() < 0.7) breakable(j < 2 ? 'Palm' : 'Tree', j < 2 ? 'Palm' : 'Tree', x + (a ? a * 35.8 : t), z + (b ? b * 35.8 : t), range(0, 360), j < 2 ? range(0.8, 1.05) : range(0.65, 0.85))
+    if (random() < 0.4) breakable('Hydrant', 'Hydrant', x + (a ? a * 36.1 : 27), z + (b ? b * 36.1 : 27))
+    if (random() < 0.4) breakable('Bin', 'Bin', x + (a ? a * 35.9 : -14), z + (b ? b * 35.9 : -14))
+  }
+}
+
+// Traffic lights at the inner crossings. Each faces the drivers coming towards it from their stop line.
+for (let i = 1; i < BLOCKS; i++) for (let j = 1; j < BLOCKS; j++) {
+  const x = roadLine(i), z = roadLine(j)
+  for (const [dx, dz, yaw, axis] of [[8.8, 8.8, 0, 'ns'], [-8.8, -8.8, 180, 'ns'], [8.8, -8.8, 90, 'ew'], [-8.8, 8.8, -90, 'ew']])
+    entity('Signal', decor, { at: [x + dx, CURB, z + dz], rot: [0, yaw, 0], tags: ['breakable', `signal-${axis}`], mesh: model('Signal') })
+}
+
+// Stunt ramps: [x, z, yaw, length, height]
+for (const [x, z, yaw, length, height] of [[roadLine(3), blockCenter(0) - 5, 0, 13, 2.6], [blockCenter(2), -HALF - 24, 90, 13, 2.8], [blockCenter(4), -HALF - 24, -90, 13, 2.8], [HALF + 24, blockCenter(3), 0, 14, 3.4], [-HALF - 24, blockCenter(4), 180, 14, 3.2]]) {
+  const slope = Math.atan2(height, length) * 180 / Math.PI
+  entity('Ramp', city, { at: [x, height / 2 - 0.18, z], rot: [-slope, yaw, 0], scale: [6.5, 0.4, Math.hypot(length, height)], mesh: shape('box'), material: { ...base, color: '#e07b1f', roughness: 0.6 }, physics: FIXED })
+}
+
+// --- Player and prefabs -------------------------------------------------------------------------------------------------
+const person = { mesh: model('Human'), physics: { body: 'dynamic', shape: 'capsule', mass: 80, friction: 0, restitution: 0, linearDamping: 0, angularDamping: 0.6 } }
+entity('Player', null, { at: [PLACES.start.x, CURB + 0.05, PLACES.start.z], tags: ['player'], ...person, ...scripts('Player') })
+
+const prefab = (name, components) => write(`Assets/Prefabs/${name}.prefab.json`, { formatVersion: 1, name, entities: [{ id: name.toLowerCase(), name, parent: null, enabled: true, transform: { position: v(0, 0, 0), rotation: v(0, 0, 0), scale: v(1, 1, 1) }, components }] })
+prefab('Person', { ...person, ...scripts('Npc') })
+const CARS = { Sedan: 1300, Taxi: 1350, Police: 1600, Sports: 1200, Suv: 1800, Pickup: 1800, Van: 2100 }
+for (const [name, mass] of Object.entries(CARS)) prefab(name, { mesh: model(name), physics: { body: 'dynamic', shape: 'box', mass, friction: 0.3, restitution: 0.1, linearDamping: 0.02, angularDamping: 0.4 }, ...scripts({ src: 'Vehicle', props: { kind: name } }) })
+prefab('Helicopter', { mesh: model('Helicopter'), physics: { body: 'kinematic', shape: 'box', mass: 2000, friction: 0.3, restitution: 0.1 }, ...scripts('Helicopter') })
+
+write('Assets/Scenes/City.scene.json', {
+  formatVersion: 1, name: 'City',
+  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.6, iblTexture: '', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0016 } },
+  entities,
+})
+console.log(`${entities.length} entities`)

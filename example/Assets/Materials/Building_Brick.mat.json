@@ -1,0 +1,18 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.85,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Building.pbr.glsl",
+  "shaderParams": {
+    "wall": "#9c5540",
+    "trim": "#4a3a33",
+    "glass": "#26313c",
+    "bay": 3.1,
+    "storey": 3.5,
+    "fill": 0.46,
+    "shops": true
+  }
+}

@@ -1,0 +1,44 @@
+{
+  "formatVersion": 1,
+  "name": "Helicopter",
+  "entities": [
+    {
+      "id": "helicopter",
+      "name": "Helicopter",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Helicopter.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "kinematic",
+          "shape": "box",
+          "mass": 2000,
+          "friction": 0.3,
+          "restitution": 0.1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+{
+  "extends": "./.studio/tsconfig.base.json",
+  "include": [
+    "Assets"
+  ]
+}

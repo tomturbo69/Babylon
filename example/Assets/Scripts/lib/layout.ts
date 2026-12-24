@@ -1,0 +1,31 @@
+/**
+ * The street grid. Scripts and tools/build-world.mjs both read this file, so the scene and the AI always agree.
+ * Roads run along x = roadLine(i) and z = roadLine(i); block (i, j) lies between roads i and i + 1.
+ */
+export const BLOCKS = 7
+export const PITCH = 90
+export const ROAD = 16
+export const HALF = (BLOCKS * PITCH) / 2
+/** Edge of the island. Beyond it is the sea. */
+export const LAND = HALF + 50
+export const CURB = 0.15
+/** Distance of the two lanes on each side from the centre line. */
+export const LANES = [2.2, 5.8] as const
+/** Half size of the square people walk around each block. */
+export const WALK = PITCH / 2 - ROAD / 2 - 1.8
+
+export const roadLine = (i: number): number => i * PITCH - HALF
+export const blockCenter = (i: number): number => roadLine(i) + PITCH / 2
+
+export interface Place { name: string; x: number; z: number; /** Minimap letter and colour. */ icon: string; color: string }
+const at = (i: number, j: number, dx: number, dz: number) => ({ x: blockCenter(i) + dx, z: blockCenter(j) + dz })
+/** dx/dz put each place on the pavement in front of its building. */
+export const PLACES = {
+  start: { name: 'Ocean Drive', ...at(3, 1, 0, -35), icon: '', color: '#ffffff' },
+  hospital: { name: 'Hospital', ...at(1, 2, 0, -34), icon: 'H', color: '#ff5d73' },
+  police: { name: 'Police station', ...at(5, 3, 0, -34), icon: 'P', color: '#5aa9ff' },
+  bank: { name: 'Bay National Bank', ...at(2, 4, 0, -34), icon: '$', color: '#7dff8a' },
+  guns: { name: 'Gun shop', ...at(4, 1, 0, -34), icon: 'G', color: '#ffd166' },
+  garage: { name: 'Respray garage', ...at(5, 1, 34.5, 0), icon: 'R', color: '#c792ff' },
+  docks: { name: 'Docks', ...at(6, 5, 0, 0), icon: '', color: '#ffffff' },
+} satisfies Record<string, Place>

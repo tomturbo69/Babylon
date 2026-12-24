@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "name": "Person",
+  "entities": [
+    {
+      "id": "person",
+      "name": "Person",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Human.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "capsule",
+          "mass": 80,
+          "friction": 0,
+          "restitution": 0,
+          "linearDamping": 0,
+          "angularDamping": 0.6
+        }
+      }
+    }
+  ]
+}
