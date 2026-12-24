@@ -7,6 +7,7 @@
 // @uniform color tint = #ffffff "Yard tint"
 // @uniform float yardSize = 2.0 [0.5, 8] "Yard texture size"
 // @uniform float organic = 0.0 [0, 1] "Grass amount"
+// @uniform float homes = 0.0 [0, 1] "Garden paths and driveways"
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -72,6 +73,20 @@ void surface(inout Surface s) {
   lawn = mix(lawn, dot(lawn, vec3(0.4, 0.5, 0.1)) * vec3(1.45, 1.18, 0.62), burnt * 0.65);
   lawn = mix(lawn, vec3(0.20, 0.15, 0.10) * (0.7 + 0.6 * fine), bare * 0.8);
   yard = mix(yard, lawn, organic);
+  if (homes > 0.5) {
+    // From each of the four front doors to the pavement, and a drive with tyre marks beside the house.
+    vec2 g = vec2(local.x - 17.0, local.y);
+    float ragged = 0.05 * (fine - 0.5), out_ = step(24.0, g.y);
+    float path = smoothstep(0.80, 0.74, abs(g.x) + ragged) * out_;
+    float drive = smoothstep(1.62, 1.55, abs(local.x - 8.4) + ragged) * smoothstep(11.9, 12.0, g.y);
+    vec2 stone = vec2(g.x, g.y / 1.2);
+    vec3 slabs = texture(walkColor, p / 2.4).rgb * vec3(1.6, 1.5, 1.38) * (0.75 + 0.35 * hash21(floor(stone + 40.0)));
+    slabs *= 1.0 - 0.5 * smoothstep(0.46, 0.49, abs(fract(stone.y) - 0.5));
+    vec3 cement = texture(walkColor, p / 3.1).rgb * vec3(1.35, 1.30, 1.24) * (0.8 + 0.3 * soft);
+    cement *= 1.0 - 0.28 * smoothstep(0.35, 0.1, abs(abs(local.x - 8.4) - 0.75)) - 0.35 * smoothstep(0.5, 0.0, abs(local.x - 8.4)) * smoothstep(0.5, 0.8, fine);
+    yard = mix(mix(yard, slabs, path), cement, drive);
+    yd = mix(yd, texture(walkDetail, p / 2.4).rgb, max(path, drive));
+  }
 
   float isWalk = smoothstep(32.95, 33.0, d), isKerb = smoothstep(36.66, 36.7, d);
   vec3 c = mix(yard, walk, isWalk);

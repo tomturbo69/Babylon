@@ -4941,7 +4941,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -5981,7 +5981,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -7056,7 +7056,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -8061,7 +8061,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -9136,7 +9136,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -10316,7 +10316,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -22912,7 +22912,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -35747,7 +35747,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -49019,7 +49019,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -61418,7 +61418,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -74130,7 +74130,7 @@
           "castShadows": false,
           "receiveShadows": true
         },
-        "material": "Assets/Materials/Block_Grass.mat.json",
+        "material": "Assets/Materials/Block_Suburb.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",

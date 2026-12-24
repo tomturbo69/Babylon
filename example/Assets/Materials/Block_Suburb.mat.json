@@ -1,0 +1,19 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.85,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Block.pbr.glsl",
+  "shaderParams": {
+    "walkColor": "Assets/Textures/Sidewalk_c.jpg",
+    "walkDetail": "Assets/Textures/Sidewalk_n.jpg",
+    "yardColor": "Assets/Textures/Grass_c.jpg",
+    "yardDetail": "Assets/Textures/Grass_n.jpg",
+    "tint": "#b2c78e",
+    "yardSize": 1.7,
+    "organic": 1,
+    "homes": 1
+  }
+}

@@ -28,6 +28,7 @@ const M = {
   house: shaded('Building_House', 'House', { plasterColor: scan('Plaster_c'), plasterDetail: scan('Plaster_n') }),
   concrete: block('Concrete', 'Sidewalk', { tint: '#ffffff', yardSize: 4 }),
   grass: block('Grass', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1 }),
+  suburb: block('Suburb', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1, homes: 1 }),
   asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
   towers: [
     facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#24506f', bay: 2.4, storey: 3.6, fill: 0.92, shops: true }),
@@ -119,7 +120,7 @@ const special = { '1,2': 'hospital', '5,3': 'police', '2,4': 'bank', '4,1': 'gun
 for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
   const x = blockCenter(i), z = blockCenter(j), kind = special[`${i},${j}`] ?? kindOf(i, j)
   const green = kind === 'park' || kind === 'suburb' || kind === 'beach'
-  entity('Block', world, { at: [x, CURB / 2 - 0.5, z], scale: [74, 1 + CURB, 74], mesh: shape('box', false), material: green ? M.grass : kind === 'docks' ? M.asphalt : M.concrete, physics: FIXED })
+  entity('Block', world, { at: [x, CURB / 2 - 0.5, z], scale: [74, 1 + CURB, 74], mesh: shape('box', false), material: kind === 'suburb' ? M.suburb : green ? M.grass : kind === 'docks' ? M.asphalt : M.concrete, physics: FIXED })
   const quarters = [[-1, -1], [1, -1], [-1, 1], [1, 1]]
 
   if (kind === 'downtown') {
