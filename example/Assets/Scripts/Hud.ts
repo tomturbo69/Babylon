@@ -16,7 +16,7 @@ const CSS = `
 .nb-stars.search b{animation:nb-blink .7s steps(2) infinite}
 .nb-gun{margin-top:6px;font-size:16px}.nb-gun b{font-size:23px;font-variant-numeric:tabular-nums}
 .nb-map{left:28px;bottom:30px;width:232px}
-.nb-map canvas{display:block;width:232px;height:168px;border-radius:6px;box-shadow:0 2px 14px rgba(0,0,0,.45)}
+.nb-map canvas{position:static;display:block;width:232px;height:168px;border-radius:6px;box-shadow:0 2px 14px rgba(0,0,0,.45)}
 .nb-bars{display:flex;gap:5px;margin-top:6px}.nb-bars i{flex:1;height:8px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden}
 .nb-bars u{display:block;height:100%;width:100%;transform-origin:left;background:#ff5fa2}.nb-bars i+i u{background:#4fdcff}
 .nb-speed{right:32px;bottom:30px;text-align:right;font-variant-numeric:tabular-nums}.nb-speed b{font:italic 800 48px/1 "Segoe UI",system-ui}.nb-speed small{display:block;font-size:14px;opacity:.85}

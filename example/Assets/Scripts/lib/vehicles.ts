@@ -45,4 +45,4 @@ export const SPECS = {
 } satisfies Record<string, Spec>
 export type Kind = keyof typeof SPECS
 export const specOf = (kind: string): Spec => (SPECS as Record<string, Spec>)[kind] ?? SPECS.Sedan
-export const vehicleFile = (kind: string): string => `Assets/Prefabs/Vehicles/${kind}.prefab.json`
+export const vehicleFile = (kind: string): string => 'Assets/Prefabs/Vehicles/' + kind + '.prefab.json' // The export takes along every folder it finds written out.

@@ -191,7 +191,7 @@ export function beaconMaterial(scene: Scene): PBRMaterial {
   m.emissiveColor = new Color3(1.6, 0.42, 0.75)
   // Bright at the ground, gone at the top.
   const fade = new DynamicTexture('beacon fade', { width: 4, height: 128 }, scene, true), g = fade.getContext() as CanvasRenderingContext2D, ramp = g.createLinearGradient(0, 0, 0, 128)
-  ramp.addColorStop(0, 'rgba(255,255,255,0)'); ramp.addColorStop(0.55, 'rgba(255,255,255,.16)'); ramp.addColorStop(0.95, 'rgba(255,255,255,.75)'); ramp.addColorStop(1, 'rgba(255,255,255,1)')
+  ramp.addColorStop(0, 'rgba(255,255,255,0)'); ramp.addColorStop(0.5, 'rgba(255,255,255,.05)'); ramp.addColorStop(0.94, 'rgba(255,255,255,.5)'); ramp.addColorStop(1, 'rgba(255,255,255,1)')
   g.fillStyle = ramp
   g.fillRect(0, 0, 4, 128)
   fade.hasAlpha = true

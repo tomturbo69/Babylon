@@ -10,5 +10,5 @@ export const CAST = {
 } as const
 export type Part = keyof typeof CAST
 export const FEMALE: ReadonlySet<string> = new Set(['Rose', 'Violet', 'Blonde', 'Disco', 'Trainer'])
-export const personFile = (name: string): string => `Assets/Prefabs/People/${name}.prefab.json`
+export const personFile = (name: string): string => 'Assets/Prefabs/People/' + name + '.prefab.json' // The export takes along every folder it finds written out.
 export const anyone = (part: Part): string => pick(CAST[part])
