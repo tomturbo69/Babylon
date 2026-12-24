@@ -24,5 +24,7 @@ void surface(inout Surface s) {
   float foam = smoothstep(4.5, 0.0, dist + sin(time * 0.8 + p.x * 0.08 + p.y * 0.06) * 2.0 + slope.y * 12.0);
   s.albedo = mix(s.albedo, vec3(0.92), foam * 0.8);
   s.metallic = 0.0;
-  s.roughness = mix(0.12, 0.8, foam);
+  // Far away the small waves blur into a rougher mirror.
+  s.roughness = mix(mix(0.32, 0.12, calm), 0.8, foam);
+  s.albedo *= 0.85;
 }

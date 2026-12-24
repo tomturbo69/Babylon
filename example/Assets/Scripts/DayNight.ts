@@ -77,7 +77,7 @@ export default class DayNight extends Behaviour {
       })
     }
     this.turnReflections(0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
-    scene.environmentIntensity = 0.95 - this.night * 0.68
+    scene.environmentIntensity = 0.95 - this.night * 0.68 - dusk * 0.25
     const ambient = scene.getLightByName('__ambient')
     if (ambient) { ambient.intensity = 0.34 + this.night * 0.12; ambient.diffuse.copyFrom(mix('ambient')) }
     if (light) {

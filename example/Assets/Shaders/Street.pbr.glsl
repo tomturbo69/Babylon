@@ -100,6 +100,7 @@ void surface(inout Surface s) {
     float dunes = valueNoise(p * 0.12) * 0.6 + valueNoise(p * 1.7) * 0.4;
     vec2 a = p / 2.6, b = vec2(p.y, -p.x) / 9.1;
     vec3 c = texture(sandColor, a).rgb * 0.6 + texture(sandColor, b).rgb * 0.4;
+    c *= vec3(0.74, 0.70, 0.64);
     vec3 d = texture(sandDetail, a).rgb;
     float edge = max(abs(p.x), abs(p.y)) + dunes * 5.0;
     float damp = smoothstep(352.0, 361.0, edge);

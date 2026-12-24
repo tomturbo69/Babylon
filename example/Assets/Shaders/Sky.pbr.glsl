@@ -21,8 +21,10 @@ void surface(inout Surface s) {
   vec3 dusk = textureLod(duskPhoto, vec2(u + 0.6900, v), 0.0).rgb;
   // Miami: the haze over the sea takes the whole scale from gold through pink to violet.
   float toSun = 0.5 + 0.5 * cos(u * 6.2831853);
-  vec3 glow = mix(vec3(1.10, 0.80, 0.82), vec3(1.42, 0.92, 0.60), toSun * smoothstep(0.35, 0.0, h));
+  vec3 glow = mix(vec3(1.10, 0.80, 0.82), vec3(1.12, 0.62, 0.36), toSun * smoothstep(0.45, 0.0, h));
   dusk = max(mix(vec3(dot(dusk, vec3(0.2126, 0.7152, 0.0722))), dusk, 1.55), 0.0);
+  // The photograph is burnt out round the sun; hold the brightest parts back so that they keep their colour.
+  dusk /= 1.0 + 0.55 * max(dusk.r, max(dusk.g, dusk.b)) * toSun;
   dusk *= mix(glow, vec3(0.70, 0.86, 1.12), smoothstep(0.05, 0.75, h));
   vec3 late = textureLod(latePhoto, vec2(u + 0.5950, v), 0.0).rgb * mix(vec3(0.95, 0.48, 0.62), vec3(0.42, 0.40, 0.85), smoothstep(0.0, 0.5, h)) * 0.55;
   vec3 dark = mix(vec3(0.062, 0.042, 0.082), vec3(0.010, 0.014, 0.038), pow(h, 0.45));
@@ -31,6 +33,12 @@ void surface(inout Surface s) {
   c = mix(c, late, smoothstep(0.02, 0.5, night));
   c = mix(c, dark, smoothstep(0.45, 1.0, night));
   float low = smoothstep(0.0, 0.05, h);
+  // The sun itself, at the height DayNight.ts gives it. Low down the haze turns it orange.
+  float high = max(0.1, 1.12 * sin(clamp((turn * 2.0 - 0.55) / 0.9, 0.0, 1.0) * 3.14159265)), side = turn * 6.2831853;
+  float off = acos(clamp(dot(d, vec3(sin(side) * cos(high), sin(high), cos(side) * cos(high))), -1.0, 1.0));
+  vec3 sunColor = mix(vec3(1.0, 0.42, 0.14), vec3(1.0, 0.93, 0.82), smoothstep(0.12, 0.6, high));
+  float up = 1.0 - smoothstep(0.25, 0.8, night);
+  c += sunColor * up * (9.0 * smoothstep(0.024, 0.019, off) + 0.45 * exp(-off * 14.0) + 0.14 * exp(-off * 3.5));
   vec2 g = vec2(u * 260.0, v * 120.0);
   float star = step(0.988, skyHash(floor(g))) * smoothstep(0.16, 0.0, length((fract(g) - 0.5) * vec2(max(1.0 - v, 0.2) + 0.2, 1.0)));
   c += star * smoothstep(0.75, 1.0, night) * low * 0.8;
