@@ -17,15 +17,16 @@ export default class Boat extends Vehicle {
     const live = this.driver !== 'none' && !this.wrecked, t = this.time.elapsed, p = this.node.position
     turn(q, 0, 0, 1, f); turn(q, 1, 0, 0, right)
     body.getLinearVelocityToRef(v)
-    const along = v.x * f.x + v.z * f.z, across = v.x * right.x + v.z * right.z, fast = clamp(Math.abs(along) / spec.top, 0, 1)
+    // Along the water, not along the raised nose, or a little speed would be lost at every step.
+    const flat = Math.hypot(f.x, f.z) || 1, side = Math.hypot(right.x, right.z) || 1
+    const along = (v.x * f.x + v.z * f.z) / flat, across = (v.x * right.x + v.z * right.z) / side, fast = clamp(Math.abs(along) / spec.top, 0, 1)
     this.speed = along
     this.grounded = 0
     const wave = Math.sin(t * 0.9 + p.x * 0.09) * 0.1 + Math.sin(t * 1.4 + p.z * 0.13) * 0.07, level = SEA - 0.12 + wave * (1 + fast) + fast * 0.28 - (this.wrecked ? 1.6 : 0)
     body.setGravityFactor(0)
     const push = live ? this.throttle * (this.throttle < 0 ? 0.4 : 1) * spec.power * clamp(1.1 - fast ** 2 * 1.1, 0, 1) : 0
-    const drag = 0.22 + fast * 0.05
+    const drag = 0.1 + fast * 0.04
     const next = along + (push - along * drag) * dt, slip = across * Math.exp(-2.2 * dt)
-    const flat = Math.hypot(f.x, f.z) || 1, side = Math.hypot(right.x, right.z) || 1
     v.set(f.x / flat * next + right.x / side * slip, damp(v.y, clamp((level - p.y) * 5, -4, 4), 6, dt), f.z / flat * next + right.z / side * slip)
     body.setLinearVelocity(v)
     this.wheel = damp(this.wheel, live ? this.steer : 0, 4, dt)
