@@ -56160,7 +56160,7 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Human.glb",
+          "src": "Assets/Models/People/Hero.glb",
           "castShadows": true,
           "receiveShadows": true
         },

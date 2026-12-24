@@ -12,8 +12,7 @@ const MATERIALS = {
   TailLight: { color: '#c1121f', emissive: '#a00812', roughness: 0.3 },
   SirenRed: { color: '#ff2030', emissive: '#ff1020' }, SirenBlue: { color: '#2060ff', emissive: '#1040ff' },
   TaxiSign: { color: '#ffd34d', emissive: '#d99a10' },
-  Skin: { color: '#d9a06f', roughness: 0.7 }, Shirt: { color: '#3b82c4', roughness: 0.9 }, Pants: { color: '#2f3645', roughness: 0.9 },
-  Hair: { color: '#2b1c12', roughness: 0.9 }, Shoes: { color: '#1b1b1e', roughness: 0.6 }, Gun: { roughness: 0.4, metallic: 0.6 },
+  Gun: { roughness: 0.38, metallic: 0.55 },
   Solid: { roughness: 0.85 }, Metal: { roughness: 0.45, metallic: 0.6 }, Leaves: { roughness: 0.9 },
   Lamp: { color: '#ffdca0', emissive: '#ffb84d' },
   LightRed: { color: '#ff2a1a', emissive: '#ff2010' }, LightGreen: { color: '#1aff6a', emissive: '#10e050' },
@@ -101,30 +100,29 @@ const van = () => car({
   front: { x: 0.7, y: 0.8, z: 2.36, size: [0.32, 0.2, 0.16] }, rear: { x: 0.9, y: 1.1, z: -2.58, size: [0.14, 0.44, 0.08] },
 })
 
-function human() {
-  const part = (name, at, mats, children = [], pitch) => ({ name, at, mats, children, pitch })
-  const limb = (r0, r1, len, o = {}) => S().lathe([[r0 * 0.6, 0.05], [r0, 0], [(r0 + r1) / 2 * 1.04, -len * 0.45], [r1, -len], [r1 * 0.6, -len - 0.03]], '#ffffff', { sides: 8, ...o })
-  const arm = (side, x, extra = []) => part(`UpperArm${side}`, [x, 0.47, 0], { Shirt: limb(0.066, 0.052, 0.27) }, [
-    part(`Forearm${side}`, [0, -0.28, 0], { Skin: limb(0.047, 0.036, 0.23).ball([0, -0.29, 0.005], 0.052, '#ffffff', { sides: 7, rows: 4, squash: [0.75, 1.2, 1] }) }, extra)])
-  const leg = (side, x) => part(`Thigh${side}`, [x, 0, 0], { Pants: limb(0.092, 0.068, 0.42) }, [
-    part(`Shin${side}`, [0, -0.44, 0], { Pants: limb(0.066, 0.05, 0.4), Shoes: S().box([0, -0.455, 0.05], [0.105, 0.09, 0.28], '#ffffff', { top: [0.8, 0.72], shift: [0, -0.03] }) })])
-  const dark = '#2a2d33', steel = '#80868f'
-  const guns = {
-    pistol: S().box([0, 0.045, 0.07], [0.034, 0.05, 0.21], steel).box([0, -0.03, -0.005], [0.03, 0.11, 0.05], dark, { rot: undefined }),
-    smg: S().box([0, 0.04, 0.09], [0.05, 0.085, 0.3], dark).lathe([[0.013, 0.24], [0.013, 0.34]], steel, { axis: 'z', sides: 6, at: [0, 0.05, 0] }).box([0, -0.05, 0], [0.034, 0.12, 0.05], dark).box([0, -0.07, 0.12], [0.03, 0.18, 0.045], steel).bar([0, 0.05, -0.06], [0, 0.03, -0.28], 0.022, steel),
-    shotgun: S().lathe([[0.016, 0.05], [0.016, 0.7]], steel, { axis: 'z', sides: 6, at: [0, 0.06, 0] }).lathe([[0.02, 0.2], [0.024, 0.45]], '#6b4423', { axis: 'z', sides: 6, at: [0, 0.028, 0] }).box([0, 0.04, 0.06], [0.045, 0.075, 0.24], dark).box([0, -0.005, -0.18], [0.04, 0.1, 0.28], '#6b4423', { top: [1, 0.9] }),
-    rifle: S().box([0, 0.045, 0.1], [0.045, 0.08, 0.42], dark).lathe([[0.012, 0.3], [0.012, 0.66]], steel, { axis: 'z', sides: 6, at: [0, 0.055, 0] }).box([0, -0.055, 0], [0.032, 0.12, 0.05], dark).box([0, -0.07, 0.15], [0.03, 0.19, 0.07], steel).box([0, 0.02, -0.22], [0.035, 0.1, 0.24], dark).box([0, 0.11, 0.08], [0.02, 0.04, 0.16], dark),
-    launcher: S().lathe([[0.075, -0.5], [0.05, -0.38], [0.05, 0.55], [0.068, 0.62]], '#4b5a3a', { axis: 'z', sides: 9, at: [0, 0.1, 0] }).lathe([[0.02, 0.86], [0.062, 0.72], [0.05, 0.6]], '#b5432a', { axis: 'z', sides: 8, at: [0, 0.1, 0] }).box([0, -0.02, 0], [0.034, 0.13, 0.05], dark),
-  }
-  const gunNodes = Object.entries(guns).map(([k, g]) => part(`Gun_${k}`, [0, -0.29, 0.02], { Gun: g }, [], 90))
-  const torso = S().loft([[0.125, 0.09, 0], [0.135, 0.1, 0.12], [0.175, 0.115, 0.34], [0.185, 0.105, 0.46], [0.11, 0.07, 0.53]].map(([w, d, y]) => Array.from({ length: 12 }, (_, i) => { const a = (i + 0.5) / 12 * Math.PI * 2, c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.75 * w, y, Math.sign(s) * Math.abs(s) ** 0.75 * d] })), '#ffffff', { crease: 60 })
-  const head = S().lathe([[0.05, -0.1], [0.052, 0]], '#ffffff', { sides: 8 }).ball([0, 0.09, 0.005], 0.115, '#ffffff', { sides: 10, rows: 7, squash: [0.85, 1.13, 0.97] }).box([0, 0.075, 0.118], [0.028, 0.05, 0.035], '#ffffff', { top: [0.6, 0.3] })
-  const eyes = S().box([-0.036, 0.105, 0.104], [0.026, 0.014, 0.014], '#101010').box([0.036, 0.105, 0.104], [0.026, 0.014, 0.014], '#101010')
-  const hair = S().ball([0, 0.135, -0.018], 0.118, '#ffffff', { sides: 10, rows: 6, squash: [0.92, 0.86, 1] })
-  const cap = S().lathe([[0.108, 0.13], [0.135, 0.2], [0.125, 0.235], [0.03, 0.245]], '#1c2740', { sides: 12 }).box([0, 0.135, 0.12], [0.17, 0.015, 0.1], '#0c0d10').box([0, 0.185, 0.128], [0.04, 0.045, 0.02], '#e6b93c')
-  return [part('Rig', [0, 0, 0], {}, [part('Hips', [0, 0.94, 0], { Pants: S().lathe([[0.1, -0.07], [0.142, -0.02], [0.136, 0.06]], '#ffffff', { sides: 10, squash: [1, 0.76] }) }, [
-    part('Torso', [0, 0.05, 0], { Shirt: torso }, [part('Head', [0, 0.6, 0], { Skin: head, Shoes: eyes }, [part('HairTop', [0, 0, 0], { Hair: hair }), part('Cap', [0, 0, 0], { Solid: cap })]), arm('L', -0.225), arm('R', 0.225, gunNodes)]),
-    leg('L', -0.085), leg('R', 0.085)])])]
+/** Weapons point along +Z with the grip at the origin. */
+function guns() {
+  const blue = '#26282c', steel = '#8a8f96', black = '#141517', wood = '#5a341b'
+  const tube = (s, r, z0, z1, y, c, sides = 12) => s.lathe([[r * 0.6, z0], [r, z0 + 0.002], [r, z1 - 0.002], [r * 0.6, z1]], c, { axis: 'z', sides, at: [0, y, 0] })
+  const guard = (s, y, z) => s.bar([0, y, z - 0.03], [0, y - 0.035, z - 0.02], 0.006, black).bar([0, y - 0.035, z - 0.02], [0, y - 0.035, z + 0.025], 0.006, black).bar([0, y - 0.035, z + 0.025], [0, y, z + 0.035], 0.006, black).bar([0, y, z + 0.004], [0, y - 0.024, z + 0.01], 0.005, steel)
+  const pistol = S().box([0, 0.062, 0.075], [0.027, 0.032, 0.195], steel, { top: [0.8, 1] }).box([0, 0.037, 0.06], [0.025, 0.02, 0.15], blue).box([0, -0.018, -0.008], [0.028, 0.1, 0.046], wood, { top: [0.95, 1.05], shift: [0, 0.012] })
+  tube(pistol, 0.0075, 0.17, 0.182, 0.062, black); guard(pistol, 0.027, 0.05)
+  pistol.box([0, 0.081, 0.16], [0.004, 0.008, 0.012], black).box([0, 0.081, -0.012], [0.016, 0.008, 0.008], black).box([0, 0.06, -0.03], [0.008, 0.02, 0.014], black)
+  for (let i = 0; i < 5; i++) pistol.box([0, 0.062, -0.01 + i * 0.007], [0.0285, 0.026, 0.0025], blue)
+  const smg = S().box([0, 0.052, 0.045], [0.042, 0.058, 0.25], blue, { top: [0.86, 1] }).box([0, -0.03, 0], [0.034, 0.13, 0.044], black).box([0, -0.125, 0], [0.024, 0.09, 0.034], steel)
+  tube(smg, 0.011, 0.17, 0.29, 0.055, black); guard(smg, 0.022, 0.05)
+  smg.bar([0.016, 0.05, -0.08], [0.016, 0.05, -0.25], 0.007, steel).bar([-0.016, 0.05, -0.08], [-0.016, 0.05, -0.25], 0.007, steel).box([0, 0.03, -0.25], [0.044, 0.07, 0.008], steel).box([0, 0.088, 0.05], [0.012, 0.016, 0.02], black)
+  const shotgun = S().box([0, 0.045, 0.06], [0.04, 0.065, 0.2], blue, { top: [0.8, 1] }).box([0, 0.0, -0.09], [0.032, 0.055, 0.14], wood, { rot: undefined }).box([0, -0.022, -0.25], [0.04, 0.12, 0.22], wood, { top: [0.9, 1] }).box([0, -0.022, -0.365], [0.041, 0.122, 0.014], black)
+  tube(shotgun, 0.0125, 0.15, 0.66, 0.062, blue); tube(shotgun, 0.0115, 0.15, 0.56, 0.034, blue); tube(shotgun, 0.023, 0.27, 0.45, 0.034, wood); guard(shotgun, 0.014, 0.0)
+  for (let i = 0; i < 9; i++) tube(shotgun, 0.0242, 0.285 + i * 0.017, 0.291 + i * 0.017, 0.034, '#3b2110')
+  const rifle = S().box([0, 0.05, 0.05], [0.036, 0.062, 0.21], blue).box([0, -0.035, 0], [0.03, 0.1, 0.042], black, { shift: [0, 0.014] }).box([0, -0.04, 0.105], [0.024, 0.15, 0.062], blue, { shift: [0, -0.014] }).box([0, 0.026, -0.2], [0.034, 0.1, 0.23], black, { top: [0.9, 1] }).box([0, 0.052, -0.075], [0.026, 0.036, 0.06], black)
+  rifle.lathe([[0.02, 0.155], [0.029, 0.165], [0.024, 0.4], [0.018, 0.405]], black, { axis: 'z', sides: 12, at: [0, 0.055, 0] })
+  tube(rifle, 0.0085, 0.4, 0.69, 0.055, blue); tube(rifle, 0.0125, 0.68, 0.72, 0.055, blue); guard(rifle, 0.018, 0.05)
+  rifle.bar([0, 0.085, -0.03], [0, 0.125, -0.01], 0.01, blue).bar([0, 0.125, -0.01], [0, 0.125, 0.12], 0.012, blue).bar([0, 0.125, 0.12], [0, 0.085, 0.135], 0.01, blue).bar([0, 0.06, 0.43], [0, 0.118, 0.45], 0.008, blue)
+  for (let i = 0; i < 8; i++) tube(rifle, 0.028 - i * 0.0004, 0.185 + i * 0.026, 0.193 + i * 0.026, 0.055, '#202226')
+  const launcher = S().lathe([[0.03, -0.52], [0.078, -0.5], [0.048, -0.38], [0.046, 0.56], [0.054, 0.6], [0.03, 0.6]], '#4c5638', { axis: 'z', sides: 18, at: [0, 0.1, 0] }).lathe([[0.004, 0.86], [0.03, 0.8], [0.043, 0.7], [0.03, 0.6]], '#5d6640', { axis: 'z', sides: 14, at: [0, 0.1, 0] }).box([0, 0.0, 0], [0.03, 0.12, 0.044], black).box([0, 0.0, 0.17], [0.03, 0.11, 0.04], wood).box([0.055, 0.17, 0.02], [0.03, 0.06, 0.12], black)
+  guard(launcher, 0.052, 0.05)
+  return Object.entries({ pistol, smg, shotgun, rifle, launcher }).map(([k, g]) => ({ name: `Gun_${k}`, at: [0, 0, 0], mats: { Gun: g } }))
 }
 
 const leafBlob = (s, at, r, c) => s.ball(at, r, c, { sides: 8, rows: 5, crease: 30, squash: [1, 0.8, 1] })
@@ -183,6 +181,6 @@ export function writeModels(dir) {
     for (const s of [-1, 1]) paint.box([s * 0.925, 0.7, -0.05], [0.03, 0.44, 1.7], '#f2f4f7')
   })), { name: 'SirenL', mats: { SirenRed: S().box([-0.3, 1.59, -0.45], [0.46, 0.14, 0.24], '#ffffff', { top: [0.9, 0.7] }) } }, { name: 'SirenR', mats: { SirenBlue: S().box([0.3, 1.59, -0.45], [0.46, 0.14, 0.24], '#ffffff', { top: [0.9, 0.7] }) } }])
   out('Sports', carNodes(sports())); out('Suv', carNodes(suv())); out('Pickup', carNodes(pickup())); out('Van', carNodes(van()))
-  out('Human', human())
+  out('Guns', guns())
   for (const [name, nodes] of Object.entries(props)) out(name[0].toUpperCase() + name.slice(1), nodes)
 }

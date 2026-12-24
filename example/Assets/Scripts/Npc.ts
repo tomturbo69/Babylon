@@ -1,7 +1,8 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity } from '@studio/runtime'
-import { HumanRig, LOOKS, randomLook } from './lib/human'
+import { HumanRig } from './lib/human'
 import { BLOCKS, CURB, WALK, blockCenter } from './lib/layout'
+import { FEMALE, type Part } from './lib/people'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
 import { angleDelta, cast, clamp, damp, flatDistance, inCity, personBody, pick, rand } from './lib/util'
@@ -14,6 +15,10 @@ const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const
 
 /** Everyone who is not the hero: strollers, police officers and gang members. Traffic, Wanted and Missions place them. */
 export default class Npc extends Behaviour implements Target {
+  /** Which of the people this is, from the prefab. */
+  look = 'Polo'
+  /** What this person was hired to play. */
+  part: Part = 'citizen'
   role: Role = 'citizen'
   health = 100
   /** Knocked out or dead. */
@@ -41,7 +46,8 @@ export default class Npc extends Behaviour implements Target {
   private weapon: WeaponId = 'fists'
   private cooldown = 0
   private burst = 0
-  private look = 0
+  private glance = 0
+  private talk = 0
   private sees = false
   private detour = 0
   private detourSide = 1
@@ -50,7 +56,7 @@ export default class Npc extends Behaviour implements Target {
   private grounded = true
 
   onStart() {
-    this.rig = new HumanRig(this.entity)
+    this.rig = new HumanRig(this.entity, FEMALE.has(this.look))
     G.npcs.add(this)
     G.targets.set(this.entity.id, this)
     this.entity.enabled = false
@@ -71,7 +77,6 @@ export default class Npc extends Behaviour implements Target {
     this.node.rotationQuaternion?.set(0, 0, 0, 1)
     this.entity.enabled = true
     if (this.body) personBody(this.body, this.scene, true)
-    this.rig.dress(role === 'cop' ? LOOKS.cop : role === 'gang' ? LOOKS.gang : randomLook())
     this.rig.hold(weapon)
     this.rig.visible = true
     this.rig.yaw = rand(-3, 3)
@@ -90,7 +95,8 @@ export default class Npc extends Behaviour implements Target {
     const c = CORNERS[this.corner]!, w = WALK + rand(-0.9, 1.1)
     this.goal.set(blockCenter(this.block[0]) + c[0] * w, 0, blockCenter(this.block[1]) + c[1] * w)
   }
-  remove() { this.idle = true; this.onDown = null; this.car = null; this.entity.enabled = false }
+  async arm() { this.rig.equip(await this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 })) }
+  remove() { this.idle = true; this.rig.visible = false; this.onDown = null; this.car = null; this.entity.enabled = false }
   scare(at: Vector3, seconds = 9) { if (this.role === 'citizen') { this.fear = Math.max(this.fear, seconds * rand(0.7, 1.3)); this.threat.copyFrom(at) } }
 
   onFixedUpdate(dt: number) {
@@ -147,8 +153,8 @@ export default class Npc extends Behaviour implements Target {
   private walkTo(to: { x: number; z: number }, speed: number, dt: number) {
     const p = this.node.position
     let yaw = Math.atan2(to.x - p.x, to.z - p.z)
-    if ((this.look -= dt) < 0) {
-      this.look = rand(0.25, 0.45)
+    if ((this.glance -= dt) < 0) {
+      this.glance = rand(0.25, 0.45)
       const free = (turn: number) => !cast(this.scene, a.set(p.x, p.y + 0.8, p.z), b.set(p.x + Math.sin(yaw + turn) * 2.2, p.y + 0.8, p.z + Math.cos(yaw + turn) * 2.2), this.body)
       if (free(0)) this.detour = 0
       else { const s = this.detourSide; this.detour = free(s * 0.8) ? s * 0.8 : free(-s * 0.8) ? -s * 0.8 : free(s * 1.6) ? s * 1.6 : -s * 1.6; if (Math.abs(this.detour) > 1) this.detourSide = Math.sign(this.detour) }
@@ -162,13 +168,12 @@ export default class Npc extends Behaviour implements Target {
     const player = G.player!, p = this.node.position, d = flatDistance(p, target)
     this.cooldown -= dt
     this.strafe -= dt
-    if ((this.look -= dt) < 0) {
-      this.look = rand(0.3, 0.5)
+    if ((this.glance -= dt) < 0) {
+      this.glance = rand(0.3, 0.5)
       const ignore = this.body
       const hit = cast(this.scene, a.set(p.x, p.y + 1.5, p.z), b.set(target.x, target.y + 1.1, target.z), ignore)
       this.sees = !hit || hit.id === player.entity.id || (!!player.car && hit.id === player.car.entity.id) || !!G.targets.get(hit.id ?? '')
       if (this.sees && this.role === 'cop') G.wanted?.spotted()
-      this.look += 0
     }
     // One star: the police want an arrest, not a shoot-out.
     const arrest = this.role === 'cop' && G.wanted?.stars === 1 && player.calm > 6

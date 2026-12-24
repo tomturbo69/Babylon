@@ -36,7 +36,7 @@ vec3 lampLight(vec3 p, vec3 n) {
   return vec3(1.0, 0.56, 0.22) * sum;
 }
 float cellNoise(vec3 p) {
-  p = fract(p * vec3(0.1031, 0.1030, 0.0973));
+  p = fract(floor(p + 0.5) * vec3(0.1031, 0.1030, 0.0973));
   p += dot(p, p.yxz + 33.33);
   return fract((p.x + p.y) * p.z);
 }
@@ -90,7 +90,7 @@ void surface(inout Surface s) {
   float inner = inBand(c0.x, halfPane.x - frame.x, w.x) * inBand(c0.y, halfPane.y - frame.y, w.y);
   float bars = max(inBand(c0.x, frame.x * 0.45, w.x), ground ? 0.0 : inBand(c0.y - halfPane.y * 0.25, frame.y * 0.45, w.y));
   float pane = inner * (1.0 - bars);
-  float rnd = cellNoise(vec3(cell, floor(side) + 7.0));
+  float rnd = cellNoise(vec3(cell, floor(side - dot(n, alongZ ? vec3(1, 0, 0) : vec3(0, 0, 1)) * 0.37) + 7.0));
 
   // Stucco: scanned grain, sun-bleached at the top, streaks under the sills, grime near the pavement.
   vec2 st = vec2(u, p.y) / 2.4;

@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { BLOCKS, CURB, LANES, PITCH, blockCenter, roadLine } from './lib/layout'
 import { G } from './lib/state'
+import { CAST, anyone, personFile, type Part } from './lib/people'
 import { angleDelta, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
 import Vehicle from './Vehicle'
@@ -13,7 +14,8 @@ const PREFABS: Record<string, string> = {
   Sedan: 'Assets/Prefabs/Sedan.prefab.json', Taxi: 'Assets/Prefabs/Taxi.prefab.json', Police: 'Assets/Prefabs/Police.prefab.json', Sports: 'Assets/Prefabs/Sports.prefab.json',
   Suv: 'Assets/Prefabs/Suv.prefab.json', Pickup: 'Assets/Prefabs/Pickup.prefab.json', Van: 'Assets/Prefabs/Van.prefab.json',
 }
-const PERSON = 'Assets/Prefabs/Person.prefab.json'
+/** Kept ready for police, gangs and missions. */
+const RESERVE: readonly Part[] = ['cop', 'gang', 'cop', 'swat', 'citizen', 'cop', 'gang', 'swat', 'soldier', 'gang', 'cop', 'gang', 'swat', 'citizen', 'soldier', 'cop', 'gang', 'swat', 'gang', 'cop']
 /** Follows the right-hand lane from crossing to crossing. */
 export interface Route { i: number; j: number; way: Way; next: Way; blocked: number; back: number }
 
@@ -30,8 +32,6 @@ export default class Traffic extends Behaviour {
   parked = 9
   /** People on the pavement. @range 0 60 1 */
   people = 26
-  /** Bodies kept ready for police and gangs. @range 0 40 1 */
-  reserve = 16
 
   private readonly routes = new Map<Vehicle, Route>()
   private readonly fleet: Vehicle[] = []
@@ -43,12 +43,19 @@ export default class Traffic extends Behaviour {
   async onStart() {
     G.traffic = this
     const kinds = ['Sedan', 'Taxi', 'Suv', 'Sedan', 'Van', 'Pickup', 'Sports', 'Sedan', 'Suv', 'Taxi']
-    const person = async (list: Npc[]) => { const n = (await this.instantiate(PERSON, { x: 0, y: -8, z: 0 })).get(Npc); if (n) list.push(n) }
-    for (let n = 0; n < Math.max(this.cars, this.people, this.parked, this.reserve); n++) {
+    const person = async (list: Npc[], part: Part, look: string) => {
+      const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
+      if (!n) return
+      n.part = part
+      if (part !== 'citizen') await n.arm()
+      list.push(n)
+    }
+    for (let n = 0; n < Math.max(this.cars, this.people, this.parked, RESERVE.length); n++) {
       if (n < this.cars) { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }
       if (n < this.parked) { const c = await this.create(pick(['Sedan', 'Sports', 'Suv', 'Pickup', 'Sedan'])); if (c) { this.standing.push(c); this.park(c, 12) } }
-      if (n < this.people) { await person(this.crowd); const p = this.crowd.at(-1); if (p) this.placePerson(p, 8) }
-      if (n < this.reserve) await person(this.pool)
+      if (n < this.people) { await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); const p = this.crowd.at(-1); if (p) this.placePerson(p, 8) }
+      const part = RESERVE[n]
+      if (part) await person(this.pool, part, anyone(part))
     }
   }
   onDestroy() { if (G.traffic === this) G.traffic = null }
@@ -59,8 +66,8 @@ export default class Traffic extends Behaviour {
     return e.get(Vehicle)
   }
   /** Borrows someone from the reserve. */
-  recruit(role: Role, at: Vector3, weapon: WeaponId): Npc | null {
-    const n = this.pool.find(p => p.idle) ?? this.pool.filter(p => p.down && p.downTime > 5 && !p.onDown).sort((x, y) => y.downTime - x.downTime)[0]
+  recruit(role: Role, at: Vector3, weapon: WeaponId, part: Part = role): Npc | null {
+    const n = this.pool.find(p => p.idle && p.part === part) ?? this.pool.filter(p => p.part === part && p.down && p.downTime > 5 && !p.onDown).sort((x, y) => y.downTime - x.downTime)[0]
     if (!n) return null
     n.spawn(role, at.x, at.y, at.z, weapon)
     return n

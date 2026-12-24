@@ -1,0 +1,37 @@
+{
+  "formatVersion": 1,
+  "name": "Guns",
+  "entities": [
+    {
+      "id": "guns",
+      "name": "Guns",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Guns.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    }
+  ]
+}

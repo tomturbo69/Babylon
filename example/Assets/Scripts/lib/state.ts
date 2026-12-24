@@ -39,3 +39,6 @@ export const G = {
   /** Until the first click, the game shows the title and ignores the controls. */
   started: false,
 }
+
+/** For the browser console and automated play tests: neonBay.player.give('rifle', 90) */
+Object.assign(globalThis, { neonBay: G })

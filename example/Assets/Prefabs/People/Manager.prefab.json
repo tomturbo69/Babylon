@@ -1,10 +1,10 @@
 {
   "formatVersion": 1,
-  "name": "Person",
+  "name": "Manager",
   "entities": [
     {
-      "id": "person",
-      "name": "Person",
+      "id": "manager",
+      "name": "Manager",
       "parent": null,
       "enabled": true,
       "transform": {
@@ -27,7 +27,7 @@
       "components": {
         "mesh": {
           "kind": "model",
-          "src": "Assets/Models/Human.glb",
+          "src": "Assets/Models/People/Manager.glb",
           "castShadows": true,
           "receiveShadows": true
         },
@@ -43,7 +43,10 @@
         "scripts": [
           {
             "src": "Assets/Scripts/Npc.ts",
-            "enabled": true
+            "enabled": true,
+            "props": {
+              "look": "Manager"
+            }
           }
         ]
       }

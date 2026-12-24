@@ -1,6 +1,6 @@
 // Generates models, materials, prefabs and the city scene. Run: node tools/build-world.mjs   (Node 24+, no packages)
 // Overwrites Assets/Scenes/City.scene.json, so hand edits to that scene belong in here, or stop running this.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { BLOCKS, CURB, HALF, LAND, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
 import { writeModels } from './models.mjs'
@@ -189,11 +189,15 @@ for (const [x, z, yaw, length, height] of [[roadLine(3), blockCenter(0) - 5, 0, 
 }
 
 // --- Player and prefabs -------------------------------------------------------------------------------------------------
-const person = { mesh: model('Human'), physics: { body: 'dynamic', shape: 'capsule', mass: 80, friction: 0, restitution: 0, linearDamping: 0, angularDamping: 0.6 } }
-entity('Player', null, { at: [PLACES.start.x, CURB + 0.05, PLACES.start.z], tags: ['player'], ...person, ...scripts('Player') })
+const person = name => ({ mesh: model(`People/${name}`), physics: { body: 'dynamic', shape: 'capsule', mass: 80, friction: 0, restitution: 0, linearDamping: 0, angularDamping: 0.6 } })
+entity('Player', null, { at: [PLACES.start.x, CURB + 0.05, PLACES.start.z], tags: ['player'], ...person('Hero'), ...scripts('Player') })
 
-const prefab = (name, components) => write(`Assets/Prefabs/${name}.prefab.json`, { formatVersion: 1, name, entities: [{ id: name.toLowerCase(), name, parent: null, enabled: true, transform: { position: v(0, 0, 0), rotation: v(0, 0, 0), scale: v(1, 1, 1) }, components }] })
-prefab('Person', { ...person, ...scripts('Npc') })
+const prefab = (path, components, name = path.split('/').pop()) => write(`Assets/Prefabs/${path}.prefab.json`, { formatVersion: 1, name, entities: [{ id: name.toLowerCase(), name, parent: null, enabled: true, transform: { position: v(0, 0, 0), rotation: v(0, 0, 0), scale: v(1, 1, 1) }, components }] })
+for (const file of readdirSync(new URL('../Assets/Models/People/', import.meta.url))) {
+  const name = file.replace('.glb', '')
+  if (name !== 'Hero') prefab(`People/${name}`, { ...person(name), ...scripts({ src: 'Npc', props: { look: name } }) })
+}
+prefab('Guns', { mesh: model('Guns') })
 const CARS = { Sedan: 1300, Taxi: 1350, Police: 1600, Sports: 1200, Suv: 1800, Pickup: 1800, Van: 2100 }
 for (const [name, mass] of Object.entries(CARS)) prefab(name, { mesh: model(name), physics: { body: 'dynamic', shape: 'box', mass, friction: 0.3, restitution: 0.1, linearDamping: 0.02, angularDamping: 0.4 }, ...scripts({ src: 'Vehicle', props: { kind: name } }) })
 prefab('Helicopter', { mesh: model('Helicopter'), physics: { body: 'kinematic', shape: 'box', mass: 2000, friction: 0.3, restitution: 0.1 }, ...scripts('Helicopter') })

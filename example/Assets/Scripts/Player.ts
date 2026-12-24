@@ -1,6 +1,6 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
-import { HumanRig, LOOKS } from './lib/human'
+import { HumanRig } from './lib/human'
 import { CURB, PLACES } from './lib/layout'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
@@ -45,7 +45,7 @@ export default class Player extends Behaviour implements Target {
 
   onStart() {
     this.rig = new HumanRig(this.entity)
-    this.rig.dress(LOOKS.player)
+    void this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 }).then(guns => this.rig.equip(guns))
     this.rig.hold(this.weapon)
     if (this.body) personBody(this.body, this.scene, true)
     this.money = Number(localStorage.getItem(SAVE)) || 250
