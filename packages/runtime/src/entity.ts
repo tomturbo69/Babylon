@@ -1,0 +1,214 @@
+import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup'
+import type { InstantiatedEntries } from '@babylonjs/core/assetContainer'
+import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera'
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
+import { HemisphericLight } from '@babylonjs/core/Lights/hemisphericLight'
+import type { Light } from '@babylonjs/core/Lights/light'
+import { PointLight } from '@babylonjs/core/Lights/pointLight'
+import { SpotLight } from '@babylonjs/core/Lights/spotLight'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import type { Scene } from '@babylonjs/core/scene'
+import { defaultMaterial } from './defaults'
+import { protectGeometry, type GeometryLibrary } from './geometry'
+import type { LogFn } from './log'
+import type { Batcher } from './instancing'
+import { InlineMaterial, linearColor, safeSpecular, type MaterialLibrary, type StudioMaterial } from './materials'
+import type { ModelLibrary } from './models'
+import type { ShadowController } from './shadows'
+import type { CameraComponent, EntityComponents, EntityDef, LightComponent, MaterialDef, MeshComponent, Transform } from './types'
+
+export interface EntityServices {
+  scene: Scene; mode: 'edit' | 'play'; geometry: GeometryLibrary; materials: MaterialLibrary; models: ModelLibrary; shadows: ShadowController; batcher: Batcher; log: LogFn
+}
+const RAD = Math.PI / 180
+const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
+/** What decides the geometry, as opposed to flags that can be changed on the existing meshes. */
+const geometryKey = (m: MeshComponent | undefined) => (!m ? '' : m.kind === 'primitive' ? `primitive:${m.shape}` : `model:${m.src}`)
+
+/** The live counterpart of an EntityDef. `node` never changes during its lifetime, whatever is edited. */
+export class EntityRuntime {
+  /** A Mesh even when the entity draws nothing, so that geometry can come and go. */
+  readonly node: Mesh
+  /** Everything this entity itself draws: the node, or the meshes of its model. */
+  meshes: AbstractMesh[] = []
+  light: Light | null = null
+  camera: TargetCamera | null = null
+  animations: AnimationGroup[] = []
+  /** Settles when models and materials of the last update are in place. */
+  ready: Promise<void> = Promise.resolve()
+  private model: InstantiatedEntries | null = null
+  private material: InlineMaterial | StudioMaterial | null = null
+  private meshSequence = 0
+  private disposed = false
+  private initialized = false
+
+  constructor(public def: EntityDef, private readonly services: EntityServices) {
+    this.node = new Mesh(def.name, services.scene)
+    this.node.id = def.id
+    this.node.metadata = { entityId: def.id }
+    protectGeometry(this.node)
+  }
+
+  /** Applies only what differs from the current definition. */
+  update(next: EntityDef): Promise<void> {
+    const prev = this.initialized ? this.def : null
+    this.def = next
+    this.initialized = true
+    const a = prev?.components, b = next.components
+    this.node.name = next.name
+    if (!prev || prev.enabled !== next.enabled) this.node.setEnabled(next.enabled)
+    if (!prev || !same(prev.transform, next.transform)) this.applyTransform(next.transform)
+    if (!same(a?.light, b.light)) this.applyLight(a?.light, b.light)
+    if (!same(a?.camera, b.camera)) this.applyCamera(b.camera)
+    const rebuild = !prev || geometryKey(a?.mesh) !== geometryKey(b.mesh)
+    if (rebuild) this.ready = this.rebuildMesh(b)
+    else {
+      const meshChanged = !same(a?.mesh, b.mesh)
+      if (meshChanged) this.applyAnimation(b.mesh)
+      if (meshChanged || !same(a?.material, b.material)) this.ready = this.applyLook(b)
+    }
+    return this.ready
+  }
+
+  applyTransform({ position: p, rotation: r, scale: s }: Transform): void {
+    this.node.position.set(p.x, p.y, p.z)
+    this.node.rotationQuaternion = null
+    this.node.rotation.set(r.x * RAD, r.y * RAD, r.z * RAD)
+    this.node.scaling.set(s.x, s.y, s.z)
+  }
+
+  /** Forces the model to be cloned again after its file changed. */
+  reloadMesh(): Promise<void> { return (this.ready = this.rebuildMesh(this.def.components)) }
+
+  private async rebuildMesh(c: EntityComponents): Promise<void> {
+    const sequence = ++this.meshSequence
+    const stale = () => this.disposed || sequence !== this.meshSequence
+    if (c.mesh?.kind === 'model' && c.mesh.src) {
+      const { src } = c.mesh
+      let model: InstantiatedEntries | null = null
+      try { model = await this.services.models.instantiate(src) }
+      catch (e) { if (!stale()) this.services.log('error', `Model ${src}: ${(e as Error).message}`, { path: src, entityId: this.def.id }) }
+      if (stale()) { model?.dispose(); return }
+      // The previous geometry stays visible until the new one is ready.
+      this.clearMesh()
+      this.model = model ?? this.services.models.placeholder()
+      for (const root of this.model.rootNodes) root.parent = this.node
+      if (!model) return
+      this.meshes = model.rootNodes.flatMap(root => [...(root instanceof Mesh ? [root] : []), ...root.getChildMeshes(false)]).filter(m => m.getTotalVertices() > 0)
+      for (const m of this.meshes) if (m instanceof Mesh) protectGeometry(m)
+      this.animations = model.animationGroups
+    } else {
+      this.clearMesh()
+      if (c.mesh?.kind === 'primitive') {
+        this.services.geometry.apply(c.mesh.shape, this.node)
+        this.meshes = [this.node]
+      }
+    }
+    // The definition may have been edited while the model was loading.
+    const latest = this.def.components
+    if (this.material && latest.mesh?.kind === 'model' && latest.material === undefined) { this.release(this.material); this.material = null }
+    this.applyAnimation(latest.mesh)
+    await this.applyLook(latest)
+  }
+  private clearMesh(): void {
+    for (const mesh of this.meshes) this.services.batcher.delete(mesh)
+    this.meshes = []
+    this.animations = []
+    this.model?.dispose()
+    this.model = null
+    this.node.geometry?.releaseForMesh(this.node, true)
+    this.node.subMeshes = []
+  }
+  /** Material and shadow flags of everything the entity draws. */
+  private applyLook(c: EntityComponents): Promise<void> {
+    const { materials, batcher } = this.services
+    const previous = this.material
+    // A model keeps the materials from its file unless the entity overrides them.
+    const wanted = this.meshes.length > 0 && (c.mesh?.kind === 'primitive' || c.material !== undefined)
+    if (previous && !wanted && this.model) return this.rebuildMesh(c)
+    this.material = !wanted ? null : typeof c.material === 'string' ? materials.asset(c.material) : this.inlineMaterial(c.material ?? defaultMaterial())
+    const look = { material: this.material, castShadows: c.mesh?.castShadows ?? true, receiveShadows: c.mesh?.receiveShadows ?? true }
+    for (const m of this.meshes) if (m instanceof Mesh) batcher.set(m, look)
+    if (previous && previous !== this.material) this.release(previous)
+    return batcher.settle(this.meshes)
+  }
+  private inlineMaterial(def: MaterialDef): InlineMaterial {
+    const { material } = this
+    if (!(material instanceof InlineMaterial)) return new InlineMaterial(`${this.def.id}:material`, def)
+    material.update(def)
+    return material
+  }
+  private release(material: InlineMaterial | StudioMaterial): void {
+    const babylon = material instanceof InlineMaterial ? material.own : material
+    if (babylon) this.services.materials.releaseIfUnused(babylon)
+  }
+  private applyAnimation(mesh: MeshComponent | undefined): void {
+    if (this.services.mode !== 'play' || mesh?.kind !== 'model') return
+    for (const g of this.animations) g.stop()
+    if (!mesh.animation) return
+    if (!this.playAnimation(mesh.animation, mesh.animationLoop ?? true)) this.services.log('warn', `"${this.def.name}" has no animation named "${mesh.animation}". Available: ${this.animations.map(g => g.name).join(', ') || 'none'}`, { path: mesh.src, entityId: this.def.id })
+  }
+  playAnimation(name: string, loop = true): AnimationGroup | null {
+    const group = this.animations.find(g => g.name === name) ?? null
+    group?.start(loop)
+    return group
+  }
+
+  private applyLight(prev: LightComponent | undefined, next: LightComponent | undefined): void {
+    const { scene, shadows } = this.services
+    if (this.light && prev?.kind !== next?.kind) {
+      if (!(this.light instanceof HemisphericLight)) shadows.removeLight(this.light as DirectionalLight)
+      this.light.dispose()
+      this.light = null
+    }
+    if (!next) return
+    if (!this.light) {
+      const { id, name } = this.def
+      const forward = new Vector3(0, 0, 1)
+      switch (next.kind) {
+        case 'directional': this.light = new DirectionalLight(name, forward, scene); break
+        case 'point': this.light = new PointLight(name, Vector3.Zero(), scene); break
+        case 'spot': this.light = new SpotLight(name, Vector3.Zero(), forward, Math.PI / 4, 2, scene); break
+        case 'hemispheric': this.light = new HemisphericLight(name, Vector3.Up(), scene); break
+      }
+      this.light.id = `${id}:light`
+      this.light.parent = this.node
+    }
+    const light = this.light
+    light.diffuse = linearColor(next.color)
+    light.specular = safeSpecular(light.diffuse)
+    light.intensity = next.intensity
+    if (light instanceof HemisphericLight) { light.groundColor = linearColor(next.groundColor, '#1a1f2e'); return }
+    light.range = next.range && next.range > 0 ? next.range : Number.MAX_VALUE
+    if (light instanceof SpotLight) { light.angle = Math.min(Math.max(next.angleDeg ?? 45, 1), 170) * RAD; light.innerAngle = light.angle * 0.7 }
+    if (light instanceof PointLight || light instanceof SpotLight) { light.shadowMinZ = 0.1; light.shadowMaxZ = next.range && next.range > 0 ? next.range : 100 }
+    shadows.setLight(light as DirectionalLight | PointLight | SpotLight, !!next.castShadows)
+  }
+
+  private applyCamera(next: CameraComponent | undefined): void {
+    if (!next) { this.camera?.dispose(); this.camera = null; return }
+    if (!this.camera) {
+      this.camera = new TargetCamera(`${this.def.name} camera`, Vector3.Zero(), this.services.scene, false)
+      this.camera.id = `${this.def.id}:camera`
+      this.camera.parent = this.node
+    }
+    this.camera.fov = Math.min(Math.max(next.fovDeg, 1), 170) * RAD
+    this.camera.minZ = next.near
+    this.camera.maxZ = next.far
+  }
+
+  /** Child entities must be detached first. */
+  dispose(): void {
+    if (this.disposed) return
+    this.disposed = true
+    this.clearMesh()
+    if (this.material) this.release(this.material)
+    this.material = null
+    if (this.light) { if (!(this.light instanceof HemisphericLight)) this.services.shadows.removeLight(this.light as DirectionalLight); this.light.dispose(); this.light = null }
+    this.camera?.dispose()
+    this.camera = null
+    this.node.dispose(false, false)
+  }
+}

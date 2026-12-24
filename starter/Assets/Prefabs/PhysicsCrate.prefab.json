@@ -1,0 +1,45 @@
+{
+  "formatVersion": 1,
+  "name": "Physics Crate",
+  "entities": [
+    {
+      "id": "physics_crate",
+      "name": "Physics Crate",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,347 @@
+{
+  "format": "babylon-unity-studio-project",
+  "version": "2.0",
+  "exportedAt": "2026-12-24T14:20:06.275Z",
+  "projectMeta": {
+    "name": "BabylonStudioProject",
+    "gridVisible": true,
+    "wireframeMode": false,
+    "gizmoMode": "move",
+    "gizmoSpace": "local",
+    "camera": {
+      "alpha": -1.2083,
+      "beta": 1.0134,
+      "radius": 13,
+      "fov": 0.8029,
+      "target": {
+        "x": 0,
+        "y": 1.2,
+        "z": 0
+      }
+    }
+  },
+  "scene": {
+    "env": {
+      "clearColor": "#171b24",
+      "ambientIntensity": 0.45,
+      "envIntensity": 1,
+      "showGrid": true
+    },
+    "cameraEntity": {
+      "id": "main_camera",
+      "name": "Main Camera",
+      "type": "camera",
+      "category": "camera",
+      "visible": true,
+      "position": {
+        "x": 3.91,
+        "y": 8.08,
+        "z": -10.32
+      },
+      "rotationDeg": {
+        "x": 31.9,
+        "y": -20.8,
+        "z": 0
+      },
+      "direction": {
+        "x": -0.301,
+        "y": -0.529,
+        "z": 0.793
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "camera": {
+        "fovDeg": 46,
+        "acesToneMapping": true,
+        "exposure": 1.1,
+        "contrast": 1.15,
+        "bloomEnabled": true,
+        "bloomWeight": 0.32,
+        "vignetteEnabled": true,
+        "fxaaEnabled": true
+      },
+      "scripts": [
+        "Assets/Scripts/CameraOrbitFX.js"
+      ]
+    },
+    "entities": [
+      {
+        "id": "light_my1ney3r_2",
+        "name": "Sun Directional Light",
+        "type": "directionalLight",
+        "category": "light",
+        "visible": true,
+        "position": {
+          "x": 8,
+          "y": 12,
+          "z": -8
+        },
+        "rotationDeg": {
+          "x": 46.7,
+          "y": -45,
+          "z": 0
+        },
+        "direction": {
+          "x": -0.485,
+          "y": -0.728,
+          "z": 0.485
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "light": {
+          "color": "#fff7ed",
+          "intensity": 1.6
+        },
+        "scripts": [
+          "Assets/Scripts/SunCycle.js"
+        ]
+      },
+      {
+        "id": "light_my1ney3y_3",
+        "name": "Cyan Rim Light",
+        "type": "pointLight",
+        "category": "light",
+        "visible": true,
+        "position": {
+          "x": -4.5,
+          "y": 3.5,
+          "z": 3
+        },
+        "rotationDeg": {
+          "x": 32.9,
+          "y": 123.7,
+          "z": 0
+        },
+        "direction": {
+          "x": 0.699,
+          "y": -0.543,
+          "z": -0.466
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        },
+        "light": {
+          "color": "#38bdf8",
+          "intensity": 1.2
+        },
+        "scripts": []
+      },
+      {
+        "id": "mesh_my1ney41_4",
+        "name": "Hero Crate",
+        "type": "box",
+        "category": "mesh",
+        "visible": true,
+        "position": {
+          "x": 0,
+          "y": 1.2,
+          "z": 0
+        },
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "direction": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        },
+        "material": {
+          "color": "#0ea5e9",
+          "emissive": "#082f49",
+          "metallic": 0.75,
+          "roughness": 0.22,
+          "clearCoat": 0.7,
+          "alpha": 1,
+          "texturePattern": "grid"
+        },
+        "scripts": [
+          "Assets/Scripts/SpinFloat.js"
+        ]
+      },
+      {
+        "id": "mesh_my1ney44_6",
+        "name": "Chrome Orb",
+        "type": "sphere",
+        "category": "mesh",
+        "visible": true,
+        "position": {
+          "x": 3,
+          "y": 1.2,
+          "z": -0.6
+        },
+        "rotationDeg": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "direction": {
+          "x": 0,
+          "y": 0,
+          "z": 1
+        },
+        "scale": {
+          "x": 1.5,
+          "y": 1.5,
+          "z": 1.5
+        },
+        "material": {
+          "color": "#f1f5f9",
+          "emissive": "#000000",
+          "metallic": 0.98,
+          "roughness": 0.07,
+          "clearCoat": 1,
+          "alpha": 1,
+          "texturePattern": ""
+        },
+        "scripts": []
+      },
+      {
+        "id": "mesh_my1ney48_7",
+        "name": "Energy Ring",
+        "type": "torus",
+        "category": "mesh",
+        "visible": true,
+        "position": {
+          "x": -2.8,
+          "y": 1.4,
+          "z": -0.4
+        },
+        "rotationDeg": {
+          "x": 35,
+          "y": 20,
+          "z": 0
+        },
+        "direction": {
+          "x": 0.28,
+          "y": -0.574,
+          "z": 0.77
+        },
+        "scale": {
+          "x": 1.3,
+          "y": 1.3,
+          "z": 1.3
+        },
+        "material": {
+          "color": "#a855f7",
+          "emissive": "#4c1d95",
+          "metallic": 0.8,
+          "roughness": 0.18,
+          "clearCoat": 0.85,
+          "alpha": 1,
+          "texturePattern": ""
+        },
+        "scripts": [
+          "Assets/Scripts/PulseGlow.js"
+        ]
+      }
+    ]
+  },
+  "vfs": [
+    {
+      "path": "Assets",
+      "type": "folder"
+    },
+    {
+      "path": "Assets/Scripts",
+      "type": "folder"
+    },
+    {
+      "path": "Assets/Prefabs",
+      "type": "folder"
+    },
+    {
+      "path": "Assets/Materials",
+      "type": "folder"
+    },
+    {
+      "path": "Assets/Textures",
+      "type": "folder"
+    },
+    {
+      "path": "Assets/Scenes",
+      "type": "folder"
+    },
+    {
+      "path": "Assets/Scripts/SpinFloat.js",
+      "type": "file",
+      "content": "// SpinFloat.js — Smoothly rotates and floats any mesh\nlet baseY = 0;\nlet time = 0;\n\nfunction onStart(target, scene, api) {\n  baseY = target.position.y;\n  time = 0;\n}\n\nfunction onUpdate(target, dt, scene, api) {\n  time += dt;\n  target.rotation.y += dt * 1.1;\n  target.position.y = baseY + Math.sin(time * 2.2) * 0.25;\n}\n"
+    },
+    {
+      "path": "Assets/Scripts/PulseGlow.js",
+      "type": "file",
+      "content": "// PulseGlow.js — Pulses a PBR material's emissive color\nlet t = 0;\n\nfunction onStart(target, scene, api) {\n  t = 0;\n}\n\nfunction onUpdate(target, dt, scene, api) {\n  t += dt * 3.0;\n  if (target.material && target.material.emissiveColor) {\n    const s = 0.5 + 0.5 * Math.sin(t);\n    target.material.emissiveColor.set(0.05, 0.35 * s + 0.15, 0.75 * s + 0.2);\n  }\n}\n"
+    },
+    {
+      "path": "Assets/Scripts/SunCycle.js",
+      "type": "file",
+      "content": "// SunCycle.js — Attach to a Directional Light to animate sun direction & intensity\nlet angle = 0;\n\nfunction onStart(target, scene, api) {\n  angle = 0;\n  api.log(api.entity.name + \" SunCycle started.\");\n}\n\nfunction onUpdate(target, dt, scene, api) {\n  angle += dt * 0.45;\n  const x = Math.cos(angle) * 0.75;\n  const y = -Math.max(0.25, Math.abs(Math.sin(angle)));\n  const z = Math.sin(angle) * 0.65;\n  if (api.light && api.light.direction) {\n    api.light.direction.set(x, y, z).normalize();\n    api.light.intensity = 0.7 + 0.9 * Math.abs(Math.sin(angle));\n  }\n}\n"
+    },
+    {
+      "path": "Assets/Scripts/CameraOrbitFX.js",
+      "type": "file",
+      "content": "// CameraOrbitFX.js — Attach to Main Camera for cinematic orbit & post-processing\nfunction onStart(camera, scene, api) {\n  api.log(\"CameraOrbitFX active on \" + api.entity.name);\n  if (camera && camera.attachPostProcess) {\n    const pp = new BABYLON.ChromaticAberrationPostProcess(\"CamChromaticFX\", 1024, 1024, 1.0, camera);\n    pp.aberrationAmount = 14;\n    pp.radialIntensity = 0.8;\n    api.registerCleanup(() => pp.dispose(camera));\n  }\n}\n\nfunction onUpdate(camera, dt, scene, api) {\n  if (camera && typeof camera.alpha === \"number\") {\n    camera.alpha += dt * 0.28;\n  }\n}\n"
+    },
+    {
+      "path": "Assets/Prefabs/NeonCrate.prefab.json",
+      "type": "file",
+      "content": "{\n  \"name\": \"Neon Crate\",\n  \"type\": \"box\",\n  \"scale\": {\n    \"x\": 1.4,\n    \"y\": 1.4,\n    \"z\": 1.4\n  },\n  \"material\": {\n    \"color\": \"#0ea5e9\",\n    \"emissive\": \"#0284c7\",\n    \"metallic\": 0.75,\n    \"roughness\": 0.25,\n    \"clearCoat\": 0.6,\n    \"alpha\": 1,\n    \"texturePattern\": \"grid\"\n  },\n  \"scripts\": [\n    \"Assets/Scripts/SpinFloat.js\"\n  ]\n}"
+    },
+    {
+      "path": "Assets/Prefabs/ChromeOrb.prefab.json",
+      "type": "file",
+      "content": "{\n  \"name\": \"Chrome Orb\",\n  \"type\": \"sphere\",\n  \"scale\": {\n    \"x\": 1.5,\n    \"y\": 1.5,\n    \"z\": 1.5\n  },\n  \"material\": {\n    \"color\": \"#e2e8f0\",\n    \"emissive\": \"#000000\",\n    \"metallic\": 0.98,\n    \"roughness\": 0.08,\n    \"clearCoat\": 0.9,\n    \"alpha\": 1,\n    \"texturePattern\": \"\"\n  },\n  \"scripts\": []\n}"
+    },
+    {
+      "path": "Assets/Prefabs/EnergyTorus.prefab.json",
+      "type": "file",
+      "content": "{\n  \"name\": \"Energy Torus\",\n  \"type\": \"torus\",\n  \"scale\": {\n    \"x\": 1.3,\n    \"y\": 1.3,\n    \"z\": 1.3\n  },\n  \"material\": {\n    \"color\": \"#a855f7\",\n    \"emissive\": \"#581c87\",\n    \"metallic\": 0.8,\n    \"roughness\": 0.2,\n    \"clearCoat\": 0.8,\n    \"alpha\": 1,\n    \"texturePattern\": \"\"\n  },\n  \"scripts\": [\n    \"Assets/Scripts/SpinFloat.js\",\n    \"Assets/Scripts/PulseGlow.js\"\n  ]\n}"
+    },
+    {
+      "path": "Assets/Materials/BrushedSteel.mat.json",
+      "type": "file",
+      "content": "{\n  \"color\": \"#cbd5e1\",\n  \"emissive\": \"#000000\",\n  \"metallic\": 0.92,\n  \"roughness\": 0.24,\n  \"clearCoat\": 0.3,\n  \"alpha\": 1,\n  \"texturePattern\": \"\"\n}"
+    },
+    {
+      "path": "Assets/Materials/ClearCoatRuby.mat.json",
+      "type": "file",
+      "content": "{\n  \"color\": \"#e11d48\",\n  \"emissive\": \"#1f020a\",\n  \"metallic\": 0.35,\n  \"roughness\": 0.14,\n  \"clearCoat\": 1,\n  \"alpha\": 1,\n  \"texturePattern\": \"\"\n}"
+    },
+    {
+      "path": "Assets/Textures/TechGrid.tex.json",
+      "type": "file",
+      "content": "{\n  \"pattern\": \"grid\",\n  \"primary\": \"#38bdf8\",\n  \"secondary\": \"#0f172a\"\n}"
+    },
+    {
+      "path": "Assets/Textures/Checker.tex.json",
+      "type": "file",
+      "content": "{\n  \"pattern\": \"checker\",\n  \"primary\": \"#f8fafc\",\n  \"secondary\": \"#334155\"\n}"
+    },
+    {
+      "path": "Assets/Scenes/MainScene.scene.json",
+      "type": "file",
+      "content": "{\n  \"name\": \"MainScene\",\n  \"description\": \"Default PBR Studio Scene\"\n}"
+    }
+  ],
+  "workspace": {
+    "openTabs": [],
+    "activeTabId": "scene",
+    "currentFolder": "Assets",
+    "assetViewMode": "grid",
+    "assetThumbSize": 84
+  }
+}

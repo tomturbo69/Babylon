@@ -1,0 +1,14 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0.1,
+  "roughness": 0.75,
+  "clearCoat": 0,
+  "alpha": 1,
+  "texturePattern": "",
+  "albedoTexture": "Assets/Textures/TechGrid.tex.json",
+  "tiling": {
+    "u": 5,
+    "v": 5
+  }
+}

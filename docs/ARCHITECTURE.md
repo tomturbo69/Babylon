@@ -1,0 +1,130 @@
+# Architecture
+
+Tauri 2 desktop editor. Rust owns files, compilation, the language server, search, thumbnails, builds and network.
+Vue 3 owns the UI. Babylon.js 9 (WebGL2) renders. One runtime package is shared by the editor viewport and shipped games,
+so what plays in the editor is what ships.
+
+```
+crates/studio-compile   TS/JS -> ES module, script field analysis, *.pbr.glsl compiler (pure functions, no I/O)
+crates/studio-project   Project: sandboxed file ops, settings, starter project, legacy import, references, search, thumbnails
+crates/studio-pak       Pak archive: writer, reader, append to / find in an executable
+crates/studio-build     Export pipeline: web folder and standalone executable
+crates/studio-player    Small wry/tao window that serves an embedded pak (no Tauri, no editor code)
+src-tauri               Commands, project:// protocol, watcher, LSP broker, preview server, AI, credential store
+packages/runtime        @studio/runtime: World, materials, shaders, physics, input, audio, Behaviour
+player                  Vite entry that turns the runtime into the web player ("lean" and "full" variants)
+starter                 Starter project content, embedded into studio-project
+src                     Editor UI
+```
+
+## Conventions
+- Project paths: relative to project root, forward slashes, e.g. `Assets/Scripts/Spin.ts`. Never absolute, never `..`.
+- Asset type by suffix: `.ts/.js` script; `.pbr.glsl` shader; `.mat.json`; `.prefab.json`; `.scene.json`; `.tex.json` procedural
+  texture (`{pattern, primary, secondary}`); png/jpg/jpeg/webp/bmp/tga/gif texture; glb/gltf model; mp3/ogg/wav audio; env/hdr environment.
+- Project root contains `project.studio.json` (ProjectSettings), `Assets/`, `tsconfig.json` (extends `.studio/tsconfig.base.json`),
+  `.gitignore`, and generated, ignorable `.studio/`.
+- Data model: `packages/runtime/src/types.ts`. Editor <-> Rust commands: `src/lib/backend.ts`. These two files are the contract; Rust
+  serde types use camelCase to match them exactly. Change them only when unavoidable, and update both sides.
+
+## project:// protocol
+Origin is `http://project.localhost/` on Windows/Android, `project://localhost/` elsewhere (`ProjectInfo.assetOrigin`).
+All responses carry `Access-Control-Allow-Origin: *`, correct MIME types and `Cache-Control: no-store`; ranges are supported.
+- `/asset/<rev>/<path>`  the *compiled* asset: scripts -> JS module, `.pbr.glsl` -> CompiledShader JSON, everything else raw.
+  `<rev>` is any opaque token; changing it defeats the browser's module cache for a script and its relative imports.
+- `/thumb/<size>/<path>?v=<modified>`  PNG thumbnail of an image.
+Compile failure -> HTTP 422 with a JSON `Diagnostic[]`.
+A build uses the same relative layout: `game/<path>` holds the same compiled bytes, so the runtime only changes its base URL.
+One exception: in a build, `X.ts` is published as `X.ts.js` (static hosts serve `.ts` as MPEG video, which browsers refuse to run as a
+module). Relative imports are already rewritten; the player's `AssetSource` must append `.js` to paths ending in `.ts`. `.js` scripts keep their name.
+
+## Scripts
+Modules default-export `class X extends Behaviour`. The Rust compiler strips types, resolves relative imports to a real file name
+(`./util` -> `./util.ts`), and replaces bare imports with reads from a host global, preserving line numbers:
+- `@studio/runtime` -> `globalThis.__STUDIO__.runtime`
+- `@babylonjs/core`, `@babylonjs/core/...`, `babylonjs` -> `globalThis.__STUDIO__.babylon` (namespace imports allowed)
+- any other bare import -> diagnostic error.
+Legacy template scripts (`.js`, no import/export, top-level `onStart`/`onUpdate`) become
+`export default function __legacy(BABYLON){ ...; return { onStart, onUpdate } }`, instantiated once per entity.
+Public class fields with literal initialisers are inspector fields. JSDoc on a field: description = tooltip, `@range min max [step]`,
+`@label text`, `@color`, `@asset`. Names starting with `_`, and `private`/`protected`/`static`/`readonly`/`declare` fields, are skipped.
+`{x:..,y:..,z:..}` literals and `new Vector3(a,b,c)` are vec3 (default given as {x,y,z}).
+`import * as` of Babylon, or a legacy script, or a name outside `lean-names.json`, forces the "full" player.
+
+## Surface shaders (`*.pbr.glsl`)
+```glsl
+// @name Hologram
+// @uniform float scanDensity = 40.0 [0, 200] "Scan density"
+// @uniform color tint = #22d3ee "Tint"
+// @texture noiseMap "Noise"
+float helper(float x) { return x * x; }
+void vertex(inout Vertex v) { v.position += v.normal * sin(time) * 0.02; }
+void surface(inout Surface s) { s.albedo *= tint; s.emissive += tint * helper(s.uv.x); }
+```
+- `struct Vertex { vec3 position; vec3 normal; vec2 uv; }` (object space)
+- `struct Surface { vec3 albedo; float alpha; float metallic; float roughness; vec3 normal; vec3 emissive; vec2 uv; vec3 worldPosition; vec3 viewDirection; }`
+  (albedo/emissive linear; normal world space; albedo etc. arrive holding the material's own values.)
+- Globals in both stages: `float time` (seconds), all uniforms (color -> `vec3`, linear) and textures (`sampler2D`).
+- Injected into Babylon's PBR material via MaterialPluginBase, so lights, IBL, shadows, clear coat and fog still apply.
+- The compiler returns the *bodies*, not the signatures, for `vertex` and `surface`, and everything else in `definitions`.
+  The runtime wraps them: `void studioSurface(inout Surface s){ <body> }`.
+
+## Runtime API (`@studio/runtime`)
+- `class World` (`packages/runtime/src/world.ts`):
+  `static create(opts: WorldOptions): Promise<World>`; `WorldOptions = { engine: AbstractEngine; canvas: HTMLCanvasElement; assets: AssetSource; mode: 'edit' | 'play'; settings: ProjectSettings; onLog?(level: 'info'|'warn'|'error', message: string, source?: {path?: string; entityId?: string}): void }`
+  `scene: Scene`; `load(doc: SceneDoc): Promise<void>`; `applyEntity(def: EntityDef): Promise<void>` (create or minimal in-place update; transform/material/light/camera
+  edits never rebuild the mesh); `removeEntity(id)`; `setEnvironment(env)`; `getNode(id): TransformNode | undefined`; `entityIdOf(node: Node): string | null`;
+  `invalidateAsset(path)` (reload a changed material/texture/shader/model everywhere it is used); `start(): Promise<void>` (play mode: physics, scripts, audio, main camera);
+  `paused: boolean`; `tick()` (advance and render one frame); `stats(): {fps, drawCalls, meshes, triangles}`; `dispose()`.
+  Physics and scripts exist only in play mode. In edit mode the host supplies `scene.activeCamera`.
+- `class AssetSource { constructor(base: string); url(path): string; json<T>(path): Promise<T>; invalidate(path) }` (`assets.ts`)
+- `abstract class Behaviour` (`behaviour.ts`): `entity: Entity`, `world`, `scene`, `input`, `time`, `node`, `body`, `light`, `camera`; hooks `onStart`, `onUpdate(dt)`,
+  `onFixedUpdate(dt)`, `onLateUpdate(dt)`, `onCollisionEnter(other: Entity, info)`, `onCollisionExit(other)`, `onTriggerEnter(other)`, `onTriggerExit(other)`, `onDestroy`; helpers `log`,
+  `instantiate(prefabPath, position?)`, `destroy(entity?)`, `find(name)`, `findByTag(tag)`, `loadScene(path)`, `onCleanup(fn)`, `startCoroutine(gen)`.
+- `installHostGlobals(babylon: object)` sets `globalThis.__STUDIO__ = { babylon, runtime }`.
+- `defaults.ts`: `createEntity(partial)`, `defaultMaterial()`, `defaultLight(kind)`, `defaultCamera()`, `defaultPhysics()`, `defaultEnvironment()`, `defaultPostFx()`, `defaultSettings(name)`, `newId()`.
+Runtime code imports Babylon by deep path (`@babylonjs/core/Meshes/mesh`) so the lean player tree-shakes; side-effect imports are explicit.
+
+## Editor stores (plain Vue `reactive`/`shallowReactive` modules, no Pinia)
+Babylon objects are never made reactive (use plain module variables or `markRaw`).
+- `src/stores/ui.ts`: `ui` (state: `logs`, `toasts`, `dialog`); `log(level, message, source?)`; `toast(message, level?)`;
+  `confirmDialog({title,message,confirmLabel?,danger?}): Promise<boolean>`; `promptDialog({title,message,value?,validate?}): Promise<string|null>`;
+  `openPanel(id: PanelId)`; `registerPanelOpener(fn)`; `reportError(context, e)`.
+  `PanelId = 'viewport'|'hierarchy'|'inspector'|'project'|'console'|'problems'|'search'|'assistant'|'build'|'settings'`
+  Also `saveChangesDialog({title,message}): Promise<'save'|'discard'|'cancel'>`, `showContextMenu(event, entries)`, `clearLogs()`.
+- `src/stores/commands.ts`: `registerCommand({ id, title, category?, key?: 'Ctrl+S', when?: () => boolean, run })`, `runCommand(id)`, `commands`, `handleKeydown(e)`.
+- `src/stores/project.ts`: `project` (`info: ProjectInfo|null`, `files`, `currentFolder`, `selectedPath`, `rev`); `openProject(root)`, `createProject(parent,name)`,
+  `importLegacy(json,parent)`, `closeProject()`, `refresh()`, `saveSettings()`, `filesOfType(type)`, `assetUrl(path)`, `thumbUrl(entry,size)`, `onFilesChanged(cb): () => void`
+  (central fan-out of the Rust event, already refreshed `files` and bumped `rev`), `scriptInfo(path): Promise<ScriptInfo>` (cached, invalidated on change).
+- `src/stores/scene.ts`: `sceneState` (`path`, `doc: SceneDoc|null`, `selection: string[]`, `dirty`, `playState: 'stopped'|'starting'|'playing'|'paused'`, `tool: 'select'|'move'|'rotate'|'scale'`,
+  `space: 'local'|'world'`, `snap`, `showGrid`, `wireframe`, `stats`); `openScene(path)`, `saveScene()`, `newScene()`, `entity(id)`, `selected` (computed first selected EntityDef),
+  `select(ids)`; `edit(label, ids: string[], fn: () => void, coalesceKey?: string)` (**the only way to mutate entities**: snapshots `ids` before/after, records undo, syncs the
+  viewport; to create or remove, mutate `doc.entities` within fn and include the ids); `editEnvironment(label, fn, coalesceKey?)`; `undo()`, `redo()`, `canUndo`, `canRedo`;
+  `addEntity(def)`, `removeEntities(ids)`, `duplicateEntities(ids)`, `reparent(ids, parent, beforeId?)`, `instantiatePrefab(path, position?)`, `saveAsPrefab(id)`; `play()`, `pause()`, `stop()`;
+  `registerSceneSync(sync: SceneSync)` where the viewport implements `SceneSync = { loadDoc(doc), applyEntity(def), removeEntity(id), setEnvironment(env), play(doc), pause(paused), stop() }`.
+- `src/stores/documents.ts`: open text files. `openFile(path, pos?: {line,column})`, `saveDocument(path)`, `saveAll()`, `isDirty`, `closeDocument(path)`, `problems` (Map<path, Diagnostic[]>), `setProblems(source, path, list)`.
+  Each document is a dock panel with component `code` and id `code:<path>`.
+- `src/layout.ts`: dockview setup, `showCodePanel(path)`, layout persistence per user in localStorage, "Reset layout".
+Panels are `src/panels/<Name>Panel.vue`, one component per PanelId, plus `CodePanel.vue` (prop `params.params.path`). Reusable inputs live in `src/components/`.
+
+OS file drops: Tauri's native drop handler must stay off (`dragDropEnabled: false`), because on Windows it disables HTML5 drag and drop, which docking
+and asset dragging use. `components/shell/fileDrop.ts` reads dropped files and sends bytes to `fs_import_bytes`. An element with `data-drop-folder="Assets/x"` receives into that folder.
+
+## Look
+Template palette as Tailwind 4 theme colours: `bg-bg #1e1e1e`, `panel #282828`, `header #323232`, `input #181818`, `line #3d3d3d`, `hover #3a3a3a`, `accent #2c5d87`, `accent-bright #3b82f6`.
+Inter for UI at 12px, JetBrains Mono for code, Font Awesome Free icons, all bundled locally. No CDN use anywhere, in the editor or in games.
+
+## Security
+Opening a project never runs its code; Play does, inside the editor window, so only play projects you trust (as with any engine).
+File commands are confined to the open project root, the preview server binds to 127.0.0.1, and the editor webview has a CSP.
+
+## Work rules while several agents edit this tree
+- Edit only files you own. If a contract file must change, make the smallest edit and say so in your report.
+- Rust: run only `cargo test -p <your crate>` / `cargo clippy -p <your crate>`. The target dir lock is shared; do not set another target dir and never run `cargo clean`.
+- TS: `pnpm exec vue-tsc --noEmit 2>&1 | grep <your files>`; errors in files other agents are still writing are expected.
+- Do not run `pnpm add`, start `tauri dev`, commit, or kill processes you did not start. Report a missing dependency instead.
+- Runtime split: `world.ts` owns `World`; `play.ts` owns `class PlaySession { static start(world: World): Promise<PlaySession>; update(dt: number): void; dispose(): void; entityAdded(id: string): void; entityRemoved(id: string): void }`.
+  `World.entities: Map<string, EntityRuntime>` where `EntityRuntime = { def: EntityDef; node: TransformNode; meshes: AbstractMesh[]; light?: Light; camera?: TargetCamera }` (type in `world.ts`).
+
+## Testing the real app
+`tests/e2e/harness.mjs` launches a private copy of an exe with its own profile; give every concurrent run its own port. Build with
+`pnpm prepare:resources && pnpm build && cargo build -p babylonunity-studio --features tauri/custom-protocol` (production frontend and CSP), then `node tests/e2e/editor.mjs <exe> [screenshot dir]`.

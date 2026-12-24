@@ -1,0 +1,21 @@
+{
+  "color": "#0c4a6e",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.08,
+  "clearCoat": 0,
+  "alpha": 0.8,
+  "texturePattern": "",
+  "shader": "Assets/Shaders/Water.pbr.glsl",
+  "shaderParams": {
+    "shallow": "#2dd4bf",
+    "deep": "#0c4a6e",
+    "waveScale": 1.2,
+    "waveHeight": 0.35,
+    "waveSpeed": 1,
+    "flow": [
+      0.15,
+      0.08
+    ]
+  }
+}

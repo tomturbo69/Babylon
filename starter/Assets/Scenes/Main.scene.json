@@ -1,0 +1,1477 @@
+{
+  "formatVersion": 1,
+  "name": "Main",
+  "environment": {
+    "clearColor": "#171b24",
+    "ambientIntensity": 0.45,
+    "ambientColor": "#ffffff",
+    "iblIntensity": 1,
+    "iblTexture": "",
+    "skybox": false,
+    "fog": {
+      "enabled": false,
+      "color": "#171b24",
+      "density": 0.01
+    }
+  },
+  "entities": [
+    {
+      "id": "main_camera",
+      "name": "Main Camera",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 5.5,
+          "z": -16
+        },
+        "rotation": {
+          "x": 22,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "camera": {
+          "fovDeg": 50,
+          "near": 0.1,
+          "far": 300,
+          "main": true,
+          "postFx": {
+            "toneMapping": "aces",
+            "exposure": 1.1,
+            "contrast": 1.15,
+            "bloom": true,
+            "bloomWeight": 0.32,
+            "bloomThreshold": 0.72,
+            "vignette": true,
+            "vignetteWeight": 1.4,
+            "fxaa": true,
+            "msaaSamples": 4,
+            "chromaticAberration": 0,
+            "grain": 0,
+            "ssao": false,
+            "depthOfField": false,
+            "focusDistance": 10
+          }
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/FollowCamera.ts",
+            "enabled": true,
+            "props": {
+              "targetName": "Player"
+            }
+          },
+          {
+            "src": "Assets/Scripts/CameraOrbitFX.ts",
+            "enabled": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "sun",
+      "name": "Sun Directional Light",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 8,
+          "y": 12,
+          "z": -8
+        },
+        "rotation": {
+          "x": 46.7,
+          "y": -45,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "light": {
+          "kind": "directional",
+          "color": "#fff7ed",
+          "intensity": 3,
+          "castShadows": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/SunCycle.ts",
+            "enabled": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "rim_light",
+      "name": "Cyan Rim Light",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -4.5,
+          "y": 3.5,
+          "z": 3
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "light": {
+          "kind": "point",
+          "color": "#38bdf8",
+          "intensity": 60,
+          "range": 25,
+          "castShadows": false
+        }
+      }
+    },
+    {
+      "id": "game_manager",
+      "name": "Game Manager",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "scripts": [
+          {
+            "src": "Assets/Scripts/GameManager.ts",
+            "enabled": true,
+            "props": {
+              "nextScene": "Assets/Scenes/Main.scene.json"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "player",
+      "name": "Player",
+      "parent": null,
+      "enabled": true,
+      "tags": [
+        "player"
+      ],
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.6,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "sphere",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ClearCoatRuby.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.9,
+          "restitution": 0.2,
+          "linearDamping": 0.4,
+          "angularDamping": 0.6
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/PlayerController.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "exhibits",
+      "name": "Exhibits",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {}
+    },
+    {
+      "id": "hero_crate",
+      "name": "Hero Crate",
+      "parent": "exhibits",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 1.4,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#ffffff",
+          "emissive": "#0b3f63",
+          "metallic": 0.45,
+          "roughness": 0.22,
+          "clearCoat": 0.7,
+          "alpha": 1,
+          "texturePattern": "grid"
+        },
+        "physics": {
+          "body": "kinematic",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/SpinFloat.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "chrome_orb",
+      "name": "Chrome Orb",
+      "parent": "exhibits",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 3,
+          "y": 0.75,
+          "z": -0.6
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.5,
+          "y": 1.5,
+          "z": 1.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "sphere",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#f1f5f9",
+          "emissive": "#000000",
+          "metallic": 0.98,
+          "roughness": 0.07,
+          "clearCoat": 1,
+          "alpha": 1,
+          "texturePattern": ""
+        },
+        "physics": {
+          "body": "static",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "energy_ring",
+      "name": "Energy Ring",
+      "parent": "exhibits",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -2.8,
+          "y": 1.4,
+          "z": -0.4
+        },
+        "rotation": {
+          "x": 35,
+          "y": 20,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.3,
+          "y": 1.3,
+          "z": 1.3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#a855f7",
+          "emissive": "#4c1d95",
+          "metallic": 0.8,
+          "roughness": 0.18,
+          "clearCoat": 0.85,
+          "alpha": 1,
+          "texturePattern": ""
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/PulseGlow.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "hologram",
+      "name": "Hologram",
+      "parent": "exhibits",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 9,
+          "y": 1.5,
+          "z": 9
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.5,
+          "y": 1.5,
+          "z": 1.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "capsule",
+          "castShadows": false,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Hologram.mat.json"
+      }
+    },
+    {
+      "id": "dissolving_orb",
+      "name": "Dissolving Orb",
+      "parent": "exhibits",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -9,
+          "y": 1.2,
+          "z": -5
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 2.4,
+          "y": 2.4,
+          "z": 2.4
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "sphere",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Dissolve.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "arena",
+      "name": "Arena",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {}
+    },
+    {
+      "id": "floor",
+      "name": "Floor",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": -0.5,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 40,
+          "y": 1,
+          "z": 40
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ArenaFloor.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.8,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "wall_north",
+      "name": "Wall North",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.75,
+          "z": 20.25
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 41,
+          "y": 2.5,
+          "z": 0.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ArenaWall.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "wall_south",
+      "name": "Wall South",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.75,
+          "z": -20.25
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 41,
+          "y": 2.5,
+          "z": 0.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ArenaWall.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "wall_east",
+      "name": "Wall East",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 20.25,
+          "y": 0.75,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.5,
+          "y": 2.5,
+          "z": 40
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ArenaWall.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "wall_west",
+      "name": "Wall West",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -20.25,
+          "y": 0.75,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.5,
+          "y": 2.5,
+          "z": 40
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ArenaWall.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "ramp",
+      "name": "Ramp",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 14,
+          "y": 0.6287,
+          "z": 4.0303
+        },
+        "rotation": {
+          "x": -14.0362,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 4,
+          "y": 0.25,
+          "z": 6.1847
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/BrushedSteel.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.9,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "platform",
+      "name": "Platform",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 14,
+          "y": 0.75,
+          "z": 10
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 6,
+          "y": 1.5,
+          "z": 6
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/ArenaWall.mat.json",
+        "physics": {
+          "body": "static",
+          "shape": "box",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "water",
+      "name": "Water",
+      "parent": "arena",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": -11,
+          "y": 0.03,
+          "z": 10
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 3,
+          "y": 1,
+          "z": 3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "ground",
+          "castShadows": false,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Water.mat.json"
+      }
+    },
+    {
+      "id": "crates",
+      "name": "Loose Crates",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {}
+    },
+    {
+      "id": "crate_1",
+      "name": "Crate 1",
+      "parent": "crates",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 8,
+          "y": 0.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "crate_2",
+      "name": "Crate 2",
+      "parent": "crates",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 9.1,
+          "y": 0.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "crate_3",
+      "name": "Crate 3",
+      "parent": "crates",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 10.2,
+          "y": 0.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "crate_4",
+      "name": "Crate 4",
+      "parent": "crates",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 8.55,
+          "y": 1.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "crate_5",
+      "name": "Crate 5",
+      "parent": "crates",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 9.65,
+          "y": 1.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "crate_6",
+      "name": "Crate 6",
+      "parent": "crates",
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 9.1,
+          "y": 2.5,
+          "z": -8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Checker.mat.json",
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 0.4,
+          "friction": 0.6,
+          "restitution": 0.1
+        }
+      }
+    },
+    {
+      "id": "pickups",
+      "name": "Pickups",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {}
+    },
+    {
+      "id": "pickup_1",
+      "name": "Pickup 1",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.8,
+          "z": 6
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_2",
+      "name": "Pickup 2",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": -6,
+          "y": 0.8,
+          "z": 2
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_3",
+      "name": "Pickup 3",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": 6,
+          "y": 0.8,
+          "z": 3
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_4",
+      "name": "Pickup 4",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": -11,
+          "y": 0.8,
+          "z": 10
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_5",
+      "name": "Pickup 5",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": 14,
+          "y": 2.3,
+          "z": 10
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_6",
+      "name": "Pickup 6",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": 9.1,
+          "y": 0.8,
+          "z": -12
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_7",
+      "name": "Pickup 7",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": -13,
+          "y": 0.8,
+          "z": -12
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "pickup_8",
+      "name": "Pickup 8",
+      "parent": "pickups",
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0.8,
+          "z": 15
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

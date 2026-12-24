@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "target": "ESNext", "module": "ESNext", "moduleResolution": "bundler", "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "strict": true, "noUnusedLocals": true, "noUnusedParameters": true, "noEmit": true, "skipLibCheck": true,
+    "isolatedModules": true, "verbatimModuleSyntax": true, "useDefineForClassFields": true, "types": ["vite/client", "node"],
+    "paths": { "@/*": ["./src/*"], "@studio/runtime": ["./packages/runtime/src/index.ts"], "@studio/runtime/*": ["./packages/runtime/src/*"] }
+  },
+  "include": ["src", "packages/runtime/src", "player", "tests", "*.config.ts"]
+}

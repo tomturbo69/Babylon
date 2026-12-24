@@ -1,0 +1,19 @@
+{
+  "color": "#22d3ee",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 1,
+  "clearCoat": 0,
+  "alpha": 0.85,
+  "texturePattern": "",
+  "doubleSided": true,
+  "shader": "Assets/Shaders/Hologram.pbr.glsl",
+  "shaderParams": {
+    "tint": "#22d3ee",
+    "scanDensity": 26,
+    "scanSpeed": 1.5,
+    "rimPower": 2.2,
+    "glow": 1.4,
+    "glitch": 0.05
+  }
+}

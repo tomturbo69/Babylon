@@ -1,0 +1,325 @@
+import '@babylonjs/core/Culling/ray'
+import '@babylonjs/core/Engines/Extensions/engine.renderTarget'
+import '@babylonjs/core/Materials/standardMaterial'
+import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine'
+import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera'
+import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation'
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
+import type { Node } from '@babylonjs/core/node'
+import type { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Scene } from '@babylonjs/core/scene'
+import type { AssetSource } from './assets'
+import { completeEntity, defaultEnvironment, defaultPostFx } from './defaults'
+import { EntityRuntime, type EntityServices } from './entity'
+import { EnvironmentController } from './environment'
+import { GeometryLibrary } from './geometry'
+import { Batcher } from './instancing'
+import type { LogFn, LogLevel, LogSource } from './log'
+import { MaterialLibrary } from './materials'
+import { ModelLibrary } from './models'
+import type { PlaySession } from './play'
+import { PostFxController } from './postfx'
+import { ShadowController } from './shadows'
+import type { EntityDef, EnvironmentDef, PostFx, ProjectSettings, SceneDoc } from './types'
+
+export interface WorldOptions {
+  engine: AbstractEngine; canvas: HTMLCanvasElement; assets: AssetSource; mode: 'edit' | 'play'; settings: ProjectSettings
+  onLog?(level: LogLevel, message: string, source?: LogSource): void
+}
+export interface WorldStats { fps: number; drawCalls: number; meshes: number; triangles: number }
+
+/** Definitions can be Vue proxies, which structuredClone rejects. They are plain JSON by contract. */
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T
+const MAX_FRAME = 0.1
+/** A .gltf refers to buffers and images beside or below it; those are not tracked individually. */
+const dependsOn = (model: string, path: string) =>
+  model === path || (/\.gltf$/i.test(model) && /\.(bin|png|jpe?g|webp)$/i.test(path) && path.startsWith(model.slice(0, model.lastIndexOf('/') + 1)))
+
+/** Everything bound to one Babylon scene. */
+interface Stage {
+  scene: Scene; materials: MaterialLibrary; models: ModelLibrary; shadows: ShadowController; batcher: Batcher
+  environment: EnvironmentController; postFx: PostFxController; instrumentation: SceneInstrumentation; services: EntityServices
+}
+
+/** A running scene: owns every Babylon object made from a SceneDoc. The editor viewport and shipped games both use it. */
+export class World {
+  readonly assets: AssetSource
+  readonly entities = new Map<string, EntityRuntime>()
+  private stage: Stage
+  /** Ids of the entities below each entity, including ones whose parent has not arrived yet. */
+  private readonly children = new Map<string, Set<string>>()
+  private readonly log: LogFn
+  private session: PlaySession | null = null
+  private fallbackCamera: TargetCamera | null = null
+  private cameraFx: { fx: PostFx; key: string } | null = null
+  private loadSequence = 0
+  private clock = 0
+  private isPaused = false
+  private disposed = false
+  private readonly reported = new Set<string>()
+  private loading = 0
+
+  static async create(options: WorldOptions): Promise<World> {
+    const world = new World(options)
+    await world.stage.environment.apply(defaultEnvironment())
+    return world
+  }
+
+  private constructor(readonly options: WorldOptions) {
+    this.assets = options.assets
+    this.log = (level, message, source) => (options.onLog ? options.onLog(level, message, source) : console[level](message))
+    this.stage = this.createStage()
+  }
+
+  /** The Babylon scene. Loading another scene while playing replaces it, so do not keep a reference across that. */
+  get scene(): Scene { return this.stage.scene }
+
+  private createStage(): Stage {
+    const { engine, assets, mode } = this.options, { log } = this
+    // The map lets Babylon find the meshes of a material without asking every mesh.
+    const scene = new Scene(engine, { useMaterialMeshMap: true })
+    scene.skipPointerMovePicking = true
+    // The null engine used by tests and headless checks has no render targets.
+    const gpu = !!(engine as { _gl?: unknown })._gl
+    const materials = new MaterialLibrary(scene, assets, log, () => this.clock)
+    const models = new ModelLibrary(scene, assets)
+    const shadows = new ShadowController(gpu, log)
+    const batcher = new Batcher(scene, mode, materials, shadows)
+    return {
+      scene, materials, models, shadows, batcher,
+      environment: new EnvironmentController(scene, assets, gpu, log),
+      postFx: new PostFxController(scene, gpu, log),
+      instrumentation: new SceneInstrumentation(scene),
+      services: { scene, mode, geometry: new GeometryLibrary(scene), materials, models, shadows, batcher, log },
+    }
+  }
+  private disposeStage({ scene, materials, models, shadows, batcher, environment, postFx, instrumentation }: Stage): void {
+    postFx.dispose()
+    environment.dispose()
+    batcher.dispose()
+    shadows.dispose()
+    materials.dispose()
+    models.dispose()
+    instrumentation.dispose()
+    scene.dispose()
+  }
+
+  /** Replaces the whole scene. Resolves when models and materials are in place; asset failures are logged, not thrown. */
+  async load(input: SceneDoc): Promise<void> {
+    const doc = copy(input)
+    const sequence = ++this.loadSequence
+    const played = this.session !== null
+    this.session?.dispose()
+    this.session = null
+    this.clear()
+    this.reported.clear()
+    if (played) {
+      // Scripts may have left meshes, observers, textures or changed settings behind; only a new scene is certain to have none.
+      this.disposeStage(this.stage)
+      this.stage = this.createStage()
+    }
+    const { scene, environment, models } = this.stage
+    // Every new material and light would otherwise make Babylon visit all meshes again.
+    this.loading++
+    scene.blockMaterialDirtyMechanism = true
+    try {
+      // Parents may come after their children; applyEntity links both ways.
+      await Promise.all([environment.apply(doc.environment ?? {}), ...(doc.entities ?? []).map(e => this.applyEntity(e))])
+    } finally { if (--this.loading === 0 && !this.disposed) this.scene.blockMaterialDirtyMechanism = false }
+    if (sequence !== this.loadSequence) return
+    await this.whenReady()
+    if (sequence === this.loadSequence) models.releaseUnused()
+  }
+
+  /** Creates the entity, or changes only what differs. Safe to call again before an earlier call has finished. */
+  async applyEntity(input: EntityDef): Promise<void> {
+    if (this.disposed) return
+    const def = completeEntity(copy(input))
+    if (this.formsCycle(def)) {
+      this.log('error', `"${def.name}" cannot be a child of its own descendant; it was placed at the root.`, { entityId: def.id })
+      def.parent = null
+    }
+    let entity = this.entities.get(def.id)
+    const created = !entity
+    if (!entity) { entity = new EntityRuntime(def, this.stage.services); this.entities.set(def.id, entity) }
+    const parentChanged = created || entity.def.parent !== def.parent
+    if (parentChanged) { this.unlinkChild(entity.def); this.linkChild(def) }
+    const done = entity.update(def)
+    if (parentChanged) entity.node.parent = def.parent === null ? null : this.entities.get(def.parent)?.node ?? null
+    if (created) for (const id of this.children.get(def.id) ?? []) { const child = this.entities.get(id); if (child) child.node.parent = entity.node }
+    this.cameraFx = null
+    await done
+    if (created && this.session && this.entities.get(def.id) === entity) this.session.entityAdded(def.id)
+  }
+
+  /** Removes the entity and everything below it. */
+  removeEntity(id: string): void {
+    const entity = this.entities.get(id)
+    if (!entity) return
+    for (const child of [...(this.children.get(id) ?? [])]) this.removeEntity(child)
+    this.unlinkChild(entity.def)
+    this.session?.entityRemoved(id)
+    this.entities.delete(id)
+    const wasActive = entity.camera !== null && this.scene.activeCamera === entity.camera
+    entity.dispose()
+    this.cameraFx = null
+    if (wasActive) { this.scene.activeCamera = null; if (this.session) this.activateMainCamera() }
+  }
+
+  private linkChild({ id, parent }: EntityDef): void {
+    if (parent === null) return
+    const siblings = this.children.get(parent)
+    if (siblings) siblings.add(id); else this.children.set(parent, new Set([id]))
+  }
+  private unlinkChild({ id, parent }: EntityDef): void {
+    if (parent === null) return
+    const siblings = this.children.get(parent)
+    if (siblings?.delete(id) && !siblings.size) this.children.delete(parent)
+  }
+
+  setEnvironment(environment: EnvironmentDef): Promise<void> { return this.stage.environment.apply(copy(environment ?? {})) }
+
+  getNode(id: string): TransformNode | undefined { return this.entities.get(id)?.node }
+  /** The entity a Babylon node belongs to, e.g. a mesh deep inside a model. */
+  entityIdOf(node: Node | null): string | null {
+    for (let n = node; n; n = n.parent) {
+      const id = (n.metadata as { entityId?: string } | null)?.entityId
+      if (id && this.entities.get(id)?.node === n) return id
+    }
+    return null
+  }
+
+  /** Reloads a changed file everywhere it is used. */
+  async invalidateAsset(path: string): Promise<void> {
+    this.assets.invalidate(path)
+    const users = [...this.entities.values()].filter(({ def: { components: { mesh } } }) => mesh?.kind === 'model' && dependsOn(mesh.src, path))
+    const { models, materials, environment } = this.stage
+    models.drop(path)
+    for (const { def: { components: { mesh } } } of users) {
+      if (mesh?.kind !== 'model' || mesh.src === path) continue
+      this.assets.invalidate(mesh.src)
+      models.drop(mesh.src)
+    }
+    await Promise.all([materials.invalidate(path), environment.invalidate(path), ...users.map(e => e.reloadMesh())])
+  }
+
+  /** Enters play: switches to the main camera and starts physics, scripts and audio. Only valid for mode 'play'. */
+  async start(): Promise<void> {
+    if (this.options.mode !== 'play') throw new Error("World.start() needs a world created with mode 'play'")
+    if (this.session || this.disposed) return
+    this.activateMainCamera()
+    const sequence = this.loadSequence
+    const { PlaySession } = await import('./play')
+    const session = await PlaySession.start(this)
+    if (this.disposed || this.session || sequence !== this.loadSequence) { session.dispose(); return }
+    this.session = session
+    session.setPaused(this.isPaused)
+  }
+
+  get paused(): boolean { return this.isPaused }
+  set paused(value: boolean) {
+    this.isPaused = value
+    this.session?.setPaused(value)
+  }
+
+  /** Advances the game and renders one frame. Call from the engine's render loop. */
+  tick(): void {
+    if (this.disposed) return
+    const dt = Math.min(this.options.engine.getDeltaTime() / 1000, MAX_FRAME)
+    // Whatever goes wrong in a script or observer, the next frame gets its chance.
+    try {
+      if (this.isPaused) this.session?.input.endFrame() // what was pressed meanwhile must not reach the game later
+      else this.session?.update(dt)
+    } catch (e) { this.report(e) }
+    // A script may have loaded another scene or disposed the world.
+    if (this.disposed) return
+    const { scene, postFx } = this.stage
+    const speed = this.isPaused ? 0 : Math.max(0, this.session?.time.scale ?? 1)
+    this.clock += dt * speed
+    scene.animationTimeScale = speed
+    // Time spent with animations switched off (while shaders compile) must not be caught up afterwards.
+    if (!scene.animationsEnabled) (scene as { _animationTimeLast?: number })._animationTimeLast = 0
+    if (!scene.activeCamera) return
+    try {
+      this.cameraFx ??= this.findPostFx()
+      postFx.update(scene.activeCamera, this.cameraFx.fx, this.cameraFx.key)
+      scene.render()
+    } catch (e) { this.report(e) }
+  }
+  /** Logs an error once, not on every frame it happens in. */
+  private report(error: unknown): void {
+    const message = error instanceof Error ? error.message || error.name : String(error)
+    const key = `${message}\n${error instanceof Error ? error.stack?.split('\n').slice(0, 3).join() : ''}`
+    if (this.reported.has(key) || this.reported.size > 100) return
+    this.reported.add(key)
+    const path = /(Assets\/[^?#()\n]+?\.[jt]s)(?:\.js)?(?:\?[^\s:)]*)?:(\d+)/.exec(error instanceof Error ? error.stack ?? '' : '')
+    this.log('error', `${path ? `${path[1]}:${path[2]}: ` : ''}${message} (while drawing a frame)`, path ? { path: path[1]! } : undefined)
+  }
+
+  stats(): WorldStats {
+    return {
+      fps: Math.round(this.options.engine.getFps()),
+      drawCalls: this.stage.instrumentation.drawCallsCounter.current,
+      meshes: this.stage.batcher.countVisible(this.scene.getActiveMeshes()),
+      triangles: Math.floor(this.scene.getActiveIndices() / 3),
+    }
+  }
+  /** The active camera's post-processing chain, for scripts. */
+  get pipeline(): DefaultRenderingPipeline | null { return this.stage.postFx.renderingPipeline }
+
+  /** Resolves when nothing is loading any more. */
+  async whenReady(): Promise<void> {
+    for (;;) {
+      const pending = [...this.entities.values()].map(e => e.ready)
+      await Promise.all(pending)
+      const now = [...this.entities.values()].map(e => e.ready)
+      if (now.length === pending.length && now.every((p, i) => p === pending[i])) return
+    }
+  }
+
+  dispose(): void {
+    if (this.disposed) return
+    this.loadSequence++
+    this.session?.dispose()
+    this.session = null
+    this.clear()
+    this.disposed = true
+    this.disposeStage(this.stage)
+  }
+
+  private clear(): void {
+    for (const id of [...this.entities.keys()]) this.removeEntity(id)
+    this.fallbackCamera?.dispose()
+    this.fallbackCamera = null
+    this.cameraFx = null
+  }
+  private formsCycle(def: EntityDef): boolean {
+    const seen = new Set<string>()
+    for (let id = def.parent; id !== null; id = this.entities.get(id)?.def.parent ?? null) {
+      if (id === def.id || seen.has(id)) return true
+      seen.add(id)
+    }
+    return false
+  }
+  private mainCamera(): EntityRuntime | undefined {
+    const cameras = [...this.entities.values()].filter(e => e.camera && e.node.isEnabled(true))
+    return cameras.find(e => e.def.components.camera?.main) ?? cameras[0]
+  }
+  private activateMainCamera(): void {
+    let camera = this.mainCamera()?.camera ?? null
+    if (!camera) {
+      this.log('warn', 'The scene has no enabled camera; using a default view.')
+      this.fallbackCamera ??= new TargetCamera('__fallback', new Vector3(0, 3, -10), this.scene, false)
+      this.fallbackCamera.setTarget(Vector3.Zero())
+      camera = this.fallbackCamera
+    }
+    this.scene.activeCamera = camera
+  }
+  /** Settings of the active camera, or of the main one when the editor looks through its own. */
+  private findPostFx(): { fx: PostFx; key: string } {
+    const active = [...this.entities.values()].find(e => e.camera && e.camera === this.scene.activeCamera) ?? this.mainCamera()
+    const fx = { ...defaultPostFx(), ...active?.def.components.camera?.postFx }
+    return { fx, key: JSON.stringify(fx) }
+  }
+}

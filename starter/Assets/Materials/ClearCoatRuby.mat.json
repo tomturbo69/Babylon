@@ -1,0 +1,9 @@
+{
+  "color": "#e11d48",
+  "emissive": "#1f020a",
+  "metallic": 0.35,
+  "roughness": 0.14,
+  "clearCoat": 1,
+  "alpha": 1,
+  "texturePattern": ""
+}

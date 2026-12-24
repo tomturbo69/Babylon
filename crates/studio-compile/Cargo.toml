@@ -1,0 +1,12 @@
+[package]
+name = "studio-compile"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+regex = "1"
+oxc = { version = "0.164", features = ["full"] }
+oxc_sourcemap = "11"

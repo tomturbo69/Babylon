@@ -1,0 +1,46 @@
+{
+  "formatVersion": 1,
+  "name": "Chrome Orb",
+  "entities": [
+    {
+      "id": "chrome_orb",
+      "name": "Chrome Orb",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.5,
+          "y": 1.5,
+          "z": 1.5
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "sphere",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#e2e8f0",
+          "emissive": "#000000",
+          "metallic": 0.98,
+          "roughness": 0.08,
+          "clearCoat": 0.9,
+          "alpha": 1,
+          "texturePattern": ""
+        }
+      }
+    }
+  ]
+}

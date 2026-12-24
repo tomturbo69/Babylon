@@ -1,0 +1,52 @@
+{
+  "formatVersion": 1,
+  "name": "Neon Crate",
+  "entities": [
+    {
+      "id": "neon_crate",
+      "name": "Neon Crate",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.4,
+          "y": 1.4,
+          "z": 1.4
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "box",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#0ea5e9",
+          "emissive": "#0284c7",
+          "metallic": 0.75,
+          "roughness": 0.25,
+          "clearCoat": 0.6,
+          "alpha": 1,
+          "texturePattern": "grid"
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/SpinFloat.ts",
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

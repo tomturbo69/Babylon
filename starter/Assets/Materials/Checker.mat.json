@@ -1,0 +1,10 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0.05,
+  "roughness": 0.6,
+  "clearCoat": 0,
+  "alpha": 1,
+  "texturePattern": "",
+  "albedoTexture": "Assets/Textures/Checker.tex.json"
+}

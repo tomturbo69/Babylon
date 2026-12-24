@@ -1,0 +1,2680 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BabylonUnity Studio — 3D Game Editor</title>
+
+  <!-- Fonts & Lightweight Icon Pack (replaces verbose inline SVGs) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css" />
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'], mono: ['JetBrains Mono', 'monospace'] },
+          colors: {
+            unity: {
+              bg: '#1e1e1e',
+              panel: '#282828',
+              header: '#323232',
+              input: '#181818',
+              border: '#3d3d3d',
+              hover: '#3a3a3a',
+              accent: '#2c5d87',
+              accentBright: '#3b82f6'
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Vue 3 & Babylon.js 7 -->
+  <script src="https://unpkg.com/vue@3.4.27/dist/vue.global.prod.js"></script>
+  <script src="https://cdn.babylonjs.com/babylon.js"></script>
+
+  <style>
+    * { box-sizing: border-box; }
+    html, body, #app { height: 100%; margin: 0; overflow: hidden; background: #1e1e1e; color: #e5e5e5; font-family: 'Inter', sans-serif; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #1e1e1e; }
+    ::-webkit-scrollbar-thumb { background: #454545; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #5a5a5a; }
+    input[type="range"] { accent-color: #3b82f6; }
+    input[type="color"] { background: transparent; border: 1px solid #4a4a4a; border-radius: 4px; cursor: pointer; padding: 0; }
+    canvas#renderCanvas { width: 100%; height: 100%; display: block; outline: none; touch-action: none; }
+    .cm-editor { height: 100% !important; font-family: 'JetBrains Mono', monospace !important; font-size: 12.5px !important; }
+    .cm-scroller { overflow: auto !important; }
+  </style>
+</head>
+<body class="select-none text-xs">
+<div id="app" class="flex flex-col h-screen w-screen overflow-hidden" @click="closeMenus" @dragover.prevent="onWindowDragOver" @dragleave="onWindowDragLeave" @drop.prevent="onWindowDrop">
+
+  <!-- Global Drop Overlay for .json Project / Scene Files -->
+  <div v-if="isDraggingExternalFile" class="fixed inset-0 z-50 bg-sky-900/60 backdrop-blur-xs border-4 border-dashed border-sky-400 flex items-center justify-center pointer-events-none">
+    <div class="bg-unity-panel px-6 py-4 rounded-xl shadow-2xl text-center border border-sky-400">
+      <i class="fa-solid fa-file-import text-3xl text-sky-400 mb-2"></i>
+      <div class="text-sm font-semibold text-white">Drop .json Project or Scene File to Import</div>
+    </div>
+  </div>
+
+  <!-- Top Menu & Toolbar -->
+  <header class="h-11 bg-unity-header border-b border-unity-border flex items-center justify-between px-2 gap-2 shrink-0 z-30">
+    <!-- Left: Brand, Menus, Project Name -->
+    <div class="flex items-center gap-1.5 min-w-0">
+      <div class="flex items-center gap-1.5 px-2 py-1 rounded bg-unity-bg border border-unity-border text-sky-400 font-semibold shrink-0">
+        <i class="fa-solid fa-cubes"></i>
+        <span class="hidden sm:inline text-neutral-100">BabylonUnity</span>
+      </div>
+
+      <!-- File Menu -->
+      <div class="relative">
+        <button @click.stop="toggleMenu('file')" class="px-2 py-1 rounded hover:bg-unity-hover text-neutral-200">File</button>
+        <div v-if="openMenu === 'file'" class="absolute left-0 mt-1 w-56 bg-unity-panel border border-unity-border rounded-md shadow-xl py-1 z-50">
+          <button @click="confirmAction('New Empty Scene', 'Clear all objects from the current scene?', () => { clearSceneObjects(); createDefaultScene(); }); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-file w-3.5"></i> New Demo Scene</button>
+          <div class="my-1 border-t border-unity-border"></div>
+          <button @click="exportFullProject(); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-download w-3.5 text-sky-400"></i> Export Full Project (.json)</button>
+          <button @click="triggerImportJson(); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-upload w-3.5 text-emerald-400"></i> Import Project / Scene (.json)</button>
+          <button @click="openProjectJsonModal(); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-code w-3.5 text-amber-400"></i> Inspect Project JSON...</button>
+          <div class="my-1 border-t border-unity-border"></div>
+          <button @click="exportSceneJson(); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-cube w-3.5"></i> Export Scene Only (.json)</button>
+          <button @click="confirmAction('Reset VFS', 'Restore default starter files and clear local VFS edits?', () => resetVfs()); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-red-700 hover:text-white text-red-300 flex items-center gap-2"><i class="fa-solid fa-rotate-left w-3.5"></i> Reset VFS to Defaults</button>
+        </div>
+      </div>
+
+      <!-- GameObject Menu -->
+      <div class="relative">
+        <button @click.stop="toggleMenu('gameobject')" class="px-2 py-1 rounded hover:bg-unity-hover text-neutral-200">GameObject</button>
+        <div v-if="openMenu === 'gameobject'" class="absolute left-0 mt-1 w-48 bg-unity-panel border border-unity-border rounded-md shadow-xl py-1 z-50">
+          <div class="px-3 py-1 text-[10px] uppercase tracking-wider text-neutral-500 font-semibold">3D Objects</div>
+          <button @click="spawnPrimitive('box'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-cube w-3.5 text-sky-400"></i> Cube</button>
+          <button @click="spawnPrimitive('sphere'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-circle w-3.5 text-sky-400"></i> Sphere</button>
+          <button @click="spawnPrimitive('cylinder'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-database w-3.5 text-sky-400"></i> Cylinder</button>
+          <button @click="spawnPrimitive('torus'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-regular fa-circle-dot w-3.5 text-sky-400"></i> Torus</button>
+          <button @click="spawnPrimitive('ground'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-square w-3.5 text-sky-400"></i> Plane / Ground</button>
+          <div class="my-1 border-t border-unity-border"></div>
+          <div class="px-3 py-1 text-[10px] uppercase tracking-wider text-neutral-500 font-semibold">Lights</div>
+          <button @click="spawnLight('directionalLight'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-sun w-3.5 text-yellow-300"></i> Directional Light</button>
+          <button @click="spawnLight('pointLight'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white flex items-center gap-2"><i class="fa-solid fa-lightbulb w-3.5 text-amber-400"></i> Point Light</button>
+        </div>
+      </div>
+
+      <!-- Editable Project Name -->
+      <input v-model="projectName" title="Project Name" class="hidden md:block w-36 bg-unity-input border border-unity-border rounded px-2 py-1 text-[11px] text-neutral-200 focus:outline-none focus:border-sky-500" />
+    </div>
+
+    <!-- Center: Transform Tools & Play Controls -->
+    <div class="flex items-center gap-2">
+      <!-- Gizmo Tools -->
+      <div class="hidden sm:flex items-center bg-unity-bg border border-unity-border rounded p-0.5 gap-0.5">
+        <button @click="setTool('select')" :class="activeTool === 'select' ? 'bg-unity-accent text-white' : 'text-neutral-400 hover:text-white'" class="px-2 py-1 rounded" title="Select (Q)"><i class="fa-solid fa-arrow-pointer"></i></button>
+        <button @click="setTool('move')" :class="activeTool === 'move' ? 'bg-unity-accent text-white' : 'text-neutral-400 hover:text-white'" class="px-2 py-1 rounded" title="Move (W)"><i class="fa-solid fa-arrows-up-down-left-right"></i></button>
+        <button @click="setTool('rotate')" :class="activeTool === 'rotate' ? 'bg-unity-accent text-white' : 'text-neutral-400 hover:text-white'" class="px-2 py-1 rounded" title="Rotate (E)"><i class="fa-solid fa-rotate"></i></button>
+        <button @click="setTool('scale')" :class="activeTool === 'scale' ? 'bg-unity-accent text-white' : 'text-neutral-400 hover:text-white'" class="px-2 py-1 rounded" title="Scale (R)"><i class="fa-solid fa-up-right-and-down-left-from-center"></i></button>
+        <button @click="toggleGizmoSpace" class="px-2 py-1 rounded text-[10px] font-medium text-neutral-300 hover:bg-unity-hover border-l border-unity-border ml-0.5" title="Toggle Local/World Space">{{ gizmoSpace === 'local' ? 'Local' : 'World' }}</button>
+      </div>
+
+      <!-- Play / Pause / Stop -->
+      <div class="flex items-center bg-unity-bg border border-unity-border rounded p-0.5 gap-0.5">
+        <button @click="togglePlayMode" :class="playState === 'playing' ? 'bg-sky-600 text-white' : 'text-emerald-400 hover:bg-unity-hover'" class="px-2.5 py-1 rounded transition-colors" title="Play Scene & Scripts">
+          <i class="fa-solid fa-play"></i>
+        </button>
+        <button @click="togglePauseMode" :disabled="playState === 'stopped'" :class="playState === 'paused' ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-unity-hover'" class="px-2.5 py-1 rounded disabled:opacity-35" title="Pause">
+          <i class="fa-solid fa-pause"></i>
+        </button>
+        <button @click="stopPlayMode" :disabled="playState === 'stopped'" class="px-2.5 py-1 rounded text-red-400 hover:bg-unity-hover disabled:opacity-35" title="Stop & Restore State">
+          <i class="fa-solid fa-stop"></i>
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Viewport Toggles & Quick Project Export/Import -->
+    <div class="flex items-center gap-1.5">
+      <button @click="sceneEnv.showGrid = !sceneEnv.showGrid; syncEnvironment()" :class="sceneEnv.showGrid ? 'bg-unity-accent text-white' : 'bg-unity-bg text-neutral-400'" class="px-2 py-1 rounded border border-unity-border hidden lg:flex items-center gap-1" title="Toggle Grid">
+        <i class="fa-solid fa-border-all"></i>
+      </button>
+      <button @click="toggleWireframe" :class="wireframeMode ? 'bg-unity-accent text-white' : 'bg-unity-bg text-neutral-400'" class="px-2 py-1 rounded border border-unity-border hidden lg:flex items-center gap-1" title="Toggle Wireframe">
+        <i class="fa-solid fa-draw-polygon"></i>
+      </button>
+      <button @click="exportFullProject" class="px-2 py-1 rounded bg-unity-bg hover:bg-unity-hover border border-unity-border text-sky-300 flex items-center gap-1" title="Export Full Project JSON">
+        <i class="fa-solid fa-download"></i><span class="hidden md:inline">Export</span>
+      </button>
+      <button @click="triggerImportJson" class="px-2 py-1 rounded bg-unity-bg hover:bg-unity-hover border border-unity-border text-emerald-300 flex items-center gap-1" title="Import Project JSON">
+        <i class="fa-solid fa-upload"></i><span class="hidden md:inline">Import</span>
+      </button>
+      <input ref="importInputRef" type="file" accept=".json,application/json" class="hidden" @change="handleImportJson" />
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="flex-1 flex min-h-0 overflow-hidden">
+
+    <!-- Left Panel: Hierarchy -->
+    <aside class="w-52 lg:w-60 bg-unity-panel border-r border-unity-border flex flex-col shrink-0">
+      <div class="h-8 px-2.5 bg-unity-header border-b border-unity-border flex items-center justify-between shrink-0">
+        <span class="font-semibold text-[11px] uppercase tracking-wider text-neutral-300"><i class="fa-solid fa-sitemap mr-1.5 text-sky-400"></i>Hierarchy</span>
+        <div class="relative">
+          <button @click.stop="toggleMenu('hierarchyAdd')" class="w-5 h-5 rounded hover:bg-unity-hover flex items-center justify-center text-neutral-200" title="Add GameObject">
+            <i class="fa-solid fa-plus text-[10px]"></i>
+          </button>
+          <div v-if="openMenu === 'hierarchyAdd'" class="absolute right-0 mt-1 w-44 bg-unity-panel border border-unity-border rounded-md shadow-xl py-1 z-50">
+            <button @click="spawnPrimitive('box'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white">+ Cube</button>
+            <button @click="spawnPrimitive('sphere'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white">+ Sphere</button>
+            <button @click="spawnPrimitive('cylinder'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white">+ Cylinder</button>
+            <button @click="spawnPrimitive('torus'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white">+ Torus</button>
+            <button @click="spawnLight('directionalLight'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white">+ Directional Light</button>
+            <button @click="spawnLight('pointLight'); closeMenus()" class="w-full text-left px-3 py-1.5 hover:bg-unity-accent hover:text-white">+ Point Light</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-1.5 border-b border-unity-border shrink-0">
+        <div class="relative">
+          <i class="fa-solid fa-magnifying-glass absolute left-2 top-1/2 -translate-y-1/2 text-neutral-500 text-[10px]"></i>
+          <input v-model="hierarchySearch" placeholder="Search scene..." class="w-full bg-unity-input border border-unity-border rounded pl-6 pr-2 py-1 text-[11px] focus:outline-none focus:border-sky-500" />
+        </div>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-1 space-y-0.5" @click.self="selectEntity(null)">
+        <div
+          v-for="entity in filteredEntities"
+          :key="entity.id"
+          @click="selectEntity(entity.id); switchTab('scene')"
+          :class="selectedId === entity.id ? 'bg-unity-accent text-white' : 'hover:bg-unity-hover text-neutral-300'"
+          class="group flex items-center justify-between px-2 py-1 rounded cursor-pointer transition-colors"
+        >
+          <div class="flex items-center gap-1.5 min-w-0">
+            <i v-if="entity.type === 'camera'" class="fa-solid fa-video text-emerald-400 w-3.5 text-center"></i>
+            <i v-else-if="entity.type === 'directionalLight'" class="fa-solid fa-sun text-yellow-300 w-3.5 text-center"></i>
+            <i v-else-if="entity.category === 'light'" class="fa-solid fa-lightbulb text-amber-400 w-3.5 text-center"></i>
+            <i v-else class="fa-solid fa-cube text-sky-300 w-3.5 text-center"></i>
+            <span class="truncate" :class="!entity.visible ? 'opacity-45 line-through' : ''">{{ entity.name }}</span>
+            <span v-if="entity.scripts && entity.scripts.length" title="Attached scripts" class="text-[9px] px-1 rounded bg-amber-500/25 text-amber-300 shrink-0 font-mono">JS</span>
+          </div>
+
+          <div class="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+            <button v-if="entity.category === 'mesh'" @click.stop="saveEntityAsPrefab(entity.id)" title="Save as Prefab" class="p-0.5 hover:text-sky-300"><i class="fa-solid fa-box-archive text-[10px]"></i></button>
+            <button v-if="entity.type !== 'camera'" @click.stop="toggleEntityVisibility(entity.id)" title="Toggle Visibility" class="p-0.5 hover:text-white"><i :class="entity.visible ? 'fa-solid fa-eye' : 'fa-solid fa-eye-slash'" class="text-[10px]"></i></button>
+            <button v-if="entity.category === 'mesh' || entity.category === 'light'" @click.stop="duplicateEntity(entity.id)" title="Duplicate" class="p-0.5 hover:text-white"><i class="fa-regular fa-copy text-[10px]"></i></button>
+            <button v-if="entity.type !== 'camera'" @click.stop="deleteEntity(entity.id)" title="Delete" class="p-0.5 hover:text-red-400"><i class="fa-solid fa-trash text-[10px]"></i></button>
+          </div>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Column: Tabbed Main View + Collapsible Bottom Project/Console -->
+    <main class="flex-1 flex flex-col min-w-0 overflow-hidden bg-unity-bg">
+
+      <!-- Tab Bar -->
+      <div class="h-8 bg-unity-header border-b border-unity-border flex items-center px-1 gap-1 overflow-x-auto shrink-0">
+        <!-- Permanent Scene Tab -->
+        <button
+          @click="switchTab('scene')"
+          :class="activeTabId === 'scene' ? 'bg-unity-bg text-white border-t-2 border-t-sky-500 border-x border-unity-border' : 'text-neutral-400 hover:bg-unity-hover'"
+          class="h-7 px-3 rounded-t flex items-center gap-1.5 text-[11px] font-medium shrink-0"
+        >
+          <i class="fa-solid fa-cube text-sky-400"></i>
+          <span>Scene</span>
+          <span v-if="playState === 'playing'" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+        </button>
+
+        <!-- Dynamic CodeMirror File Tabs -->
+        <div
+          v-for="tab in openTabs"
+          :key="tab.path"
+          @click="switchTab(tab.path)"
+          :class="activeTabId === tab.path ? 'bg-unity-bg text-white border-t-2 border-t-amber-400 border-x border-unity-border' : 'text-neutral-400 hover:bg-unity-hover'"
+          class="h-7 px-2.5 rounded-t flex items-center gap-1.5 text-[11px] cursor-pointer shrink-0 max-w-[190px]"
+        >
+          <i :class="fileIconClass(tab.path)" class="text-[11px]"></i>
+          <span class="truncate">{{ tab.name }}</span>
+          <span v-if="tab.dirty" class="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" title="Unsaved changes"></span>
+          <button @click.stop="closeTab(tab.path)" class="ml-1 text-neutral-500 hover:text-white"><i class="fa-solid fa-xmark text-[10px]"></i></button>
+        </div>
+      </div>
+
+      <!-- Main Tab Content -->
+      <div class="flex-1 relative min-h-0 overflow-hidden">
+
+        <!-- 3D Viewport (kept mounted with v-show to preserve WebGL context) -->
+        <div
+          v-show="activeTabId === 'scene'"
+          class="w-full h-full relative"
+          :class="isDraggingOverViewport ? 'ring-2 ring-inset ring-sky-400' : ''"
+          @dragover.prevent="isDraggingOverViewport = true"
+          @dragleave="isDraggingOverViewport = false"
+          @drop.prevent="handleViewportDrop"
+        >
+          <canvas id="renderCanvas" ref="canvasRef"></canvas>
+
+          <!-- Top-Left Viewport HUD -->
+          <div class="absolute top-2 left-2 flex flex-wrap items-center gap-1.5 pointer-events-none">
+            <div class="bg-black/60 backdrop-blur-xs border border-white/10 rounded px-2 py-1 text-[10px] font-mono text-neutral-200 flex items-center gap-2">
+              <span class="text-emerald-400 font-semibold">{{ stats.fps }} FPS</span>
+              <span class="text-neutral-400">|</span>
+              <span>{{ stats.meshes }} Meshes</span>
+              <span class="text-neutral-400">|</span>
+              <span>{{ stats.verts }} Verts</span>
+            </div>
+            <div v-if="playState !== 'stopped'" class="bg-sky-600/90 text-white rounded px-2 py-1 text-[10px] font-semibold uppercase tracking-wider flex items-center gap-1">
+              <i class="fa-solid fa-bolt"></i> {{ playState }}
+            </div>
+          </div>
+
+          <!-- Top-Right Camera Presets -->
+          <div class="absolute top-2 right-2 flex items-center gap-1 bg-black/60 backdrop-blur-xs border border-white/10 rounded p-0.5 text-[10px]">
+            <button @click="setCameraPreset('persp')" class="px-1.5 py-0.5 rounded hover:bg-white/15 text-neutral-200">Persp</button>
+            <button @click="setCameraPreset('top')" class="px-1.5 py-0.5 rounded hover:bg-white/15 text-neutral-200">Top</button>
+            <button @click="setCameraPreset('front')" class="px-1.5 py-0.5 rounded hover:bg-white/15 text-neutral-200">Front</button>
+            <button @click="setCameraPreset('side')" class="px-1.5 py-0.5 rounded hover:bg-white/15 text-neutral-200">Side</button>
+          </div>
+
+          <!-- Bottom-Left Viewport Hint -->
+          <div class="absolute bottom-2 left-2 bg-black/50 rounded px-2 py-1 text-[10px] text-neutral-400 pointer-events-none hidden sm:block">
+            LMB: Orbit / Pick • RMB: Pan • Wheel: Zoom • Q/W/E/R: Tools • Drag Prefabs/Materials/Scripts here
+          </div>
+        </div>
+
+        <!-- CodeMirror 6 Editor View -->
+        <div v-show="activeTabId !== 'scene'" class="w-full h-full flex flex-col bg-[#282c34]">
+          <!-- Code Editor Toolbar -->
+          <div class="h-9 bg-unity-panel border-b border-unity-border px-2.5 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0 text-[11px] font-mono text-neutral-300 truncate">
+              <i :class="fileIconClass(activeTabId)"></i>
+              <span class="truncate">{{ activeTabId }}</span>
+              <span v-if="activeTabObj?.dirty" class="text-[10px] text-amber-400">(modified)</span>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button
+                v-if="activeTabId.endsWith('.js')"
+                @click="attachScriptToSelected(activeTabId)"
+                :disabled="!selectedEntity"
+                class="px-2 py-1 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white text-[11px] disabled:opacity-40"
+                title="Attach script to selected object (mesh, light, or camera)"
+              >
+                <i class="fa-solid fa-link mr-1"></i>Attach to {{ selectedEntity ? selectedEntity.name : 'Selected' }}
+              </button>
+              <button @click="formatActiveCode" class="px-2 py-1 rounded bg-unity-bg border border-unity-border hover:bg-unity-hover text-neutral-200 text-[11px]">
+                <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>Format
+              </button>
+              <button @click="saveActiveTab" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-medium">
+                <i class="fa-solid fa-floppy-disk mr-1"></i>Save
+              </button>
+            </div>
+          </div>
+
+          <!-- CodeMirror Mount Container -->
+          <div class="flex-1 min-h-0 relative overflow-hidden">
+            <div ref="cmHostRef" v-show="!cmFallback" class="w-full h-full"></div>
+            <textarea
+              v-if="cmFallback"
+              v-model="fallbackCode"
+              @input="onFallbackCodeInput"
+              @keydown.ctrl.s.prevent="saveActiveTab"
+              @keydown.meta.s.prevent="saveActiveTab"
+              class="w-full h-full bg-[#282c34] text-neutral-200 font-mono text-xs p-3 resize-none focus:outline-none"
+            ></textarea>
+          </div>
+
+          <!-- Code Editor Status Bar -->
+          <div class="h-6 bg-unity-header border-t border-unity-border px-3 flex items-center justify-between text-[10px] text-neutral-400 shrink-0 font-mono">
+            <span>{{ cmFallback ? 'Plain Editor Fallback' : 'CodeMirror 6 • One Dark' }}</span>
+            <span>Ln {{ editorCursor.line }}, Col {{ editorCursor.col }} • Ctrl+S to Save</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Collapsible Bottom Panel: Project File Browser & Console -->
+      <section :style="{ height: bottomCollapsed ? '32px' : '225px' }" class="bg-unity-panel border-t border-unity-border flex flex-col shrink-0 transition-all duration-150">
+        <!-- Bottom Panel Header -->
+        <div class="h-8 bg-unity-header border-b border-unity-border px-2 flex items-center justify-between shrink-0">
+          <div class="flex items-center gap-1">
+            <button @click="bottomTab = 'project'; bottomCollapsed = false" :class="bottomTab === 'project' && !bottomCollapsed ? 'bg-unity-panel text-white' : 'text-neutral-400 hover:text-white'" class="px-2.5 py-1 rounded-t text-[11px] font-medium flex items-center gap-1.5">
+              <i class="fa-solid fa-folder-open text-amber-400"></i> Project
+            </button>
+            <button @click="bottomTab = 'console'; bottomCollapsed = false" :class="bottomTab === 'console' && !bottomCollapsed ? 'bg-unity-panel text-white' : 'text-neutral-400 hover:text-white'" class="px-2.5 py-1 rounded-t text-[11px] font-medium flex items-center gap-1.5">
+              <i class="fa-solid fa-terminal text-sky-400"></i> Console
+              <span class="px-1 rounded bg-unity-bg text-[10px] text-neutral-300">{{ logs.length }}</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <template v-if="bottomTab === 'project' && !bottomCollapsed">
+              <div class="hidden sm:flex items-center gap-1 text-[10px] text-neutral-400">
+                <i class="fa-solid fa-magnifying-glass-minus"></i>
+                <input type="range" min="64" max="124" step="4" v-model.number="assetThumbSize" class="w-16 h-1" />
+                <i class="fa-solid fa-magnifying-glass-plus"></i>
+              </div>
+              <button @click="assetViewMode = assetViewMode === 'grid' ? 'list' : 'grid'" class="px-1.5 py-0.5 rounded bg-unity-bg border border-unity-border text-neutral-300 hover:text-white" title="Toggle Grid/List View">
+                <i :class="assetViewMode === 'grid' ? 'fa-solid fa-list' : 'fa-solid fa-grip'"></i>
+              </button>
+            </template>
+            <button v-if="bottomTab === 'console' && !bottomCollapsed" @click="logs = []" class="px-2 py-0.5 rounded bg-unity-bg border border-unity-border text-[10px] text-neutral-300 hover:text-white">Clear</button>
+            <button @click="bottomCollapsed = !bottomCollapsed" class="w-6 h-6 rounded hover:bg-unity-hover text-neutral-300" title="Collapse/Expand">
+              <i :class="bottomCollapsed ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down'"></i>
+            </button>
+          </div>
+        </div>
+
+        <!-- Project File Browser Body -->
+        <div v-show="!bottomCollapsed && bottomTab === 'project'" class="flex-1 flex min-h-0 overflow-hidden">
+          <!-- Folder Tree Sidebar -->
+          <div class="w-40 sm:w-44 bg-unity-bg/60 border-r border-unity-border overflow-y-auto p-1.5 space-y-0.5 shrink-0">
+            <div
+              v-for="folder in vfsFolders"
+              :key="folder.path"
+              @click="currentFolder = folder.path; assetSearch = ''"
+              :style="{ paddingLeft: (folder.depth * 12 + 6) + 'px' }"
+              :class="currentFolder === folder.path ? 'bg-unity-accent text-white' : 'text-neutral-300 hover:bg-unity-hover'"
+              class="py-1 pr-2 rounded cursor-pointer flex items-center gap-1.5 text-[11px] truncate"
+            >
+              <i :class="currentFolder === folder.path ? 'fa-solid fa-folder-open text-amber-300' : 'fa-solid fa-folder text-amber-400/80'"></i>
+              <span class="truncate">{{ folder.name }}</span>
+            </div>
+          </div>
+
+          <!-- Right File Grid/List Area -->
+          <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
+            <!-- Breadcrumbs & Quick Create Bar -->
+            <div class="h-8 px-2 bg-unity-panel border-b border-unity-border flex items-center justify-between gap-2 shrink-0">
+              <div class="flex items-center gap-1 text-[11px] text-neutral-400 overflow-x-auto whitespace-nowrap">
+                <template v-for="(crumb, i) in folderBreadcrumbs" :key="crumb.path">
+                  <span v-if="i > 0" class="text-neutral-600">/</span>
+                  <button @click="currentFolder = crumb.path; assetSearch = ''" class="hover:text-white" :class="i === folderBreadcrumbs.length - 1 ? 'text-neutral-100 font-medium' : ''">{{ crumb.name }}</button>
+                </template>
+              </div>
+              <div class="flex items-center gap-1 shrink-0">
+                <input v-model="assetSearch" placeholder="Filter..." class="w-24 sm:w-32 bg-unity-input border border-unity-border rounded px-2 py-0.5 text-[11px] focus:outline-none focus:border-sky-500" />
+                <button @click="promptCreateVfsItem('script')" class="px-1.5 py-0.5 rounded bg-unity-bg border border-unity-border hover:bg-unity-hover text-amber-300 text-[10px]" title="New Script"><i class="fa-brands fa-js mr-0.5"></i>+JS</button>
+                <button @click="promptCreateVfsItem('material')" class="px-1.5 py-0.5 rounded bg-unity-bg border border-unity-border hover:bg-unity-hover text-pink-300 text-[10px]" title="New Material"><i class="fa-solid fa-palette mr-0.5"></i>+Mat</button>
+                <button @click="promptCreateVfsItem('folder')" class="px-1.5 py-0.5 rounded bg-unity-bg border border-unity-border hover:bg-unity-hover text-sky-300 text-[10px]" title="New Folder"><i class="fa-solid fa-folder-plus"></i></button>
+              </div>
+            </div>
+
+            <!-- Grid View -->
+            <div v-if="assetViewMode === 'grid'" class="flex-1 overflow-y-auto p-2.5 flex flex-wrap content-start gap-2.5">
+              <div
+                v-for="item in visibleAssets"
+                :key="item.path"
+                draggable="true"
+                @dragstart="handleAssetDragStart($event, item)"
+                @dblclick="handleAssetDoubleClick(item)"
+                @click="selectedAssetPath = item.path"
+                :style="{ width: assetThumbSize + 'px' }"
+                :class="selectedAssetPath === item.path ? 'ring-1 ring-sky-400 bg-unity-accent/30' : 'hover:bg-unity-hover/70'"
+                class="group relative flex flex-col items-center p-1.5 rounded-md cursor-pointer transition-colors"
+              >
+                <div :style="{ width: (assetThumbSize - 16) + 'px', height: (assetThumbSize - 16) + 'px' }" class="rounded overflow-hidden bg-unity-bg border border-unity-border flex items-center justify-center relative shadow-inner">
+                  <img v-if="assetThumbnails[item.path]" :src="assetThumbnails[item.path]" class="w-full h-full object-cover" :alt="item.name" />
+                  <i v-else :class="fileIconClass(item.path, item.type)" class="text-2xl opacity-75"></i>
+                  <!-- Quick Spawn Button for Prefabs -->
+                  <button v-if="item.name.endsWith('.prefab.json')" @click.stop="instantiatePrefab(item.path)" title="Spawn into Scene" class="absolute bottom-1 right-1 opacity-0 group-hover:opacity-100 bg-sky-600 hover:bg-sky-500 text-white text-[9px] px-1.5 py-0.5 rounded shadow">
+                    Spawn
+                  </button>
+                </div>
+                <span class="mt-1 text-[10px] text-center text-neutral-200 truncate w-full" :title="item.name">{{ item.name }}</span>
+                <!-- Hover Rename/Delete -->
+                <div class="absolute top-1 right-1 opacity-0 group-hover:opacity-100 flex gap-0.5">
+                  <button @click.stop="promptRenameVfsItem(item)" title="Rename" class="w-4 h-4 rounded bg-black/70 text-neutral-200 hover:text-sky-300 flex items-center justify-center"><i class="fa-solid fa-pen text-[8px]"></i></button>
+                  <button @click.stop="deleteVfsItem(item)" title="Delete" class="w-4 h-4 rounded bg-black/70 text-neutral-200 hover:text-red-400 flex items-center justify-center"><i class="fa-solid fa-trash text-[8px]"></i></button>
+                </div>
+              </div>
+              <div v-if="visibleAssets.length === 0" class="w-full text-center text-neutral-500 py-8">Empty folder. Use +JS, +Mat, or Save Prefab from Hierarchy.</div>
+            </div>
+
+            <!-- List View -->
+            <div v-else class="flex-1 overflow-y-auto p-1.5 space-y-0.5">
+              <div
+                v-for="item in visibleAssets"
+                :key="item.path"
+                draggable="true"
+                @dragstart="handleAssetDragStart($event, item)"
+                @dblclick="handleAssetDoubleClick(item)"
+                @click="selectedAssetPath = item.path"
+                :class="selectedAssetPath === item.path ? 'bg-unity-accent text-white' : 'hover:bg-unity-hover text-neutral-300'"
+                class="flex items-center justify-between px-2 py-1 rounded cursor-pointer text-[11px]"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <img v-if="assetThumbnails[item.path]" :src="assetThumbnails[item.path]" class="w-5 h-5 rounded object-cover border border-unity-border shrink-0" />
+                  <i v-else :class="fileIconClass(item.path, item.type)" class="w-5 text-center"></i>
+                  <span class="truncate">{{ item.name }}</span>
+                </div>
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button v-if="item.name.endsWith('.prefab.json')" @click.stop="instantiatePrefab(item.path)" class="px-1.5 py-0.5 rounded bg-sky-600 text-[10px] text-white">Spawn</button>
+                  <button @click.stop="promptRenameVfsItem(item)" class="p-0.5 hover:text-sky-300"><i class="fa-solid fa-pen text-[10px]"></i></button>
+                  <button @click.stop="deleteVfsItem(item)" class="p-0.5 hover:text-red-400"><i class="fa-solid fa-trash text-[10px]"></i></button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Console Body -->
+        <div v-show="!bottomCollapsed && bottomTab === 'console'" class="flex-1 overflow-y-auto p-2 font-mono text-[11px] space-y-1 bg-unity-bg/70">
+          <div v-for="(entry, idx) in logs" :key="idx" class="flex items-start gap-2 border-b border-unity-border/40 pb-1">
+            <span class="text-neutral-500 shrink-0">[{{ entry.time }}]</span>
+            <i :class="entry.type === 'error' ? 'fa-solid fa-circle-xmark text-red-400' : entry.type === 'warn' ? 'fa-solid fa-triangle-exclamation text-amber-400' : entry.type === 'action' ? 'fa-solid fa-bolt text-sky-400' : 'fa-solid fa-circle-info text-neutral-400'" class="mt-0.5 shrink-0"></i>
+            <span :class="entry.type === 'error' ? 'text-red-300' : entry.type === 'warn' ? 'text-amber-200' : 'text-neutral-200'" class="break-words">{{ entry.msg }}</span>
+          </div>
+          <div v-if="logs.length === 0" class="text-neutral-500 text-center py-6">Console is clean.</div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Right Panel: Inspector (Scene Tab) OR Gemini AI Code Assistant (Code Tab) -->
+    <aside class="w-72 lg:w-80 bg-unity-panel border-l border-unity-border flex flex-col shrink-0 overflow-hidden">
+
+      <!-- MODE A: INSPECTOR (when Scene tab is active) -->
+      <template v-if="activeTabId === 'scene'">
+        <div class="h-8 px-2.5 bg-unity-header border-b border-unity-border flex items-center justify-between shrink-0">
+          <span class="font-semibold text-[11px] uppercase tracking-wider text-neutral-300">
+            <i class="fa-solid fa-sliders mr-1.5 text-sky-400"></i>Inspector
+          </span>
+          <span v-if="selectedEntity" class="text-[10px] px-1.5 py-0.5 rounded bg-unity-bg text-sky-300 uppercase">{{ selectedEntity.type }}</span>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+          <!-- Selected Entity Inspector -->
+          <template v-if="selectedEntity">
+            <!-- Entity Header -->
+            <div class="flex items-center gap-2 bg-unity-bg/70 border border-unity-border rounded-md p-2">
+              <input v-if="selectedEntity.type !== 'camera'" type="checkbox" v-model="selectedEntity.visible" @change="syncVisibilityFromState(selectedEntity.id)" title="Active / Visible" class="rounded" />
+              <input v-model="selectedEntity.name" class="flex-1 bg-unity-input border border-unity-border rounded px-2 py-1 text-xs font-medium text-white focus:outline-none focus:border-sky-500" />
+            </div>
+
+            <!-- Universal Transform (Position, Rotation, Direction, Scale) for EVERY World Object -->
+            <div class="bg-unity-bg/60 border border-unity-border rounded-md overflow-hidden">
+              <div class="px-2.5 py-1.5 bg-unity-header/80 flex items-center justify-between font-semibold text-neutral-200">
+                <span><i class="fa-solid fa-up-down-left-right mr-1.5 text-sky-400"></i>Transform</span>
+                <button @click="resetTransform(selectedEntity.id)" class="text-[10px] font-normal text-neutral-400 hover:text-sky-400">Reset</button>
+              </div>
+              <div class="p-2.5 space-y-2">
+                <div>
+                  <div class="text-[11px] text-neutral-400 mb-1">Position</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-red-500/20 text-red-400 font-bold text-[10px]">X</span><input type="number" step="0.1" v-model.number="selectedEntity.position.x" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">Y</span><input type="number" step="0.1" v-model.number="selectedEntity.position.y" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-blue-500/20 text-blue-400 font-bold text-[10px]">Z</span><input type="number" step="0.1" v-model.number="selectedEntity.position.z" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[11px] text-neutral-400 mb-1">Rotation (°)</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-red-500/20 text-red-400 font-bold text-[10px]">X</span><input type="number" step="1" v-model.number="selectedEntity.rotationDeg.x" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">Y</span><input type="number" step="1" v-model.number="selectedEntity.rotationDeg.y" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-blue-500/20 text-blue-400 font-bold text-[10px]">Z</span><input type="number" step="1" v-model.number="selectedEntity.rotationDeg.z" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                  </div>
+                </div>
+                <div>
+                  <div class="flex items-center justify-between text-[11px] text-neutral-400 mb-1">
+                    <span>Direction</span>
+                    <button @click="normalizeDirection(selectedEntity.id)" class="text-[10px] text-sky-400 hover:text-sky-300">Normalize</button>
+                  </div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-red-500/20 text-red-400 font-bold text-[10px]">X</span><input type="number" step="0.05" v-model.number="selectedEntity.direction.x" @input="syncDirectionFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">Y</span><input type="number" step="0.05" v-model.number="selectedEntity.direction.y" @input="syncDirectionFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-blue-500/20 text-blue-400 font-bold text-[10px]">Z</span><input type="number" step="0.05" v-model.number="selectedEntity.direction.z" @input="syncDirectionFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                  </div>
+                </div>
+                <div>
+                  <div class="text-[11px] text-neutral-400 mb-1">Scale</div>
+                  <div class="grid grid-cols-3 gap-1.5">
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-red-500/20 text-red-400 font-bold text-[10px]">X</span><input type="number" step="0.1" v-model.number="selectedEntity.scale.x" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-emerald-500/20 text-emerald-400 font-bold text-[10px]">Y</span><input type="number" step="0.1" v-model.number="selectedEntity.scale.y" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                    <label class="flex items-center bg-unity-input border border-unity-border rounded overflow-hidden"><span class="px-1.5 py-1 bg-blue-500/20 text-blue-400 font-bold text-[10px]">Z</span><input type="number" step="0.1" v-model.number="selectedEntity.scale.z" @input="syncTransformFromState(selectedEntity.id)" class="w-full bg-transparent px-1 py-1 text-[11px] focus:outline-none" /></label>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- PBR Photorealistic Shader Material Component (Meshes) -->
+            <div v-if="selectedEntity.category === 'mesh' && selectedEntity.material" class="bg-unity-bg/60 border border-unity-border rounded-md overflow-hidden">
+              <div class="px-2.5 py-1.5 bg-unity-header/80 flex items-center justify-between font-semibold text-neutral-200">
+                <span><i class="fa-solid fa-palette mr-1.5 text-pink-400"></i>PBR Material</span>
+                <button @click="saveEntityAsPrefab(selectedEntity.id)" class="text-[10px] font-normal text-sky-400 hover:text-sky-300">Save Prefab</button>
+              </div>
+              <div class="p-2.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Albedo Color</span>
+                  <input type="color" v-model="selectedEntity.material.color" @input="syncMaterialFromState(selectedEntity.id)" class="w-7 h-5" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Emissive Color</span>
+                  <input type="color" v-model="selectedEntity.material.emissive" @input="syncMaterialFromState(selectedEntity.id)" class="w-7 h-5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Metallic</span><span>{{ selectedEntity.material.metallic.toFixed(2) }}</span></div>
+                  <input type="range" min="0" max="1" step="0.02" v-model.number="selectedEntity.material.metallic" @input="syncMaterialFromState(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Roughness</span><span>{{ selectedEntity.material.roughness.toFixed(2) }}</span></div>
+                  <input type="range" min="0.04" max="1" step="0.02" v-model.number="selectedEntity.material.roughness" @input="syncMaterialFromState(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">ClearCoat</span><span>{{ (selectedEntity.material.clearCoat || 0).toFixed(2) }}</span></div>
+                  <input type="range" min="0" max="1" step="0.05" v-model.number="selectedEntity.material.clearCoat" @input="syncMaterialFromState(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Alpha</span><span>{{ selectedEntity.material.alpha.toFixed(2) }}</span></div>
+                  <input type="range" min="0.1" max="1" step="0.05" v-model.number="selectedEntity.material.alpha" @input="syncMaterialFromState(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <span class="text-neutral-400">Texture</span>
+                  <select v-model="selectedEntity.material.texturePattern" @change="syncMaterialFromState(selectedEntity.id)" class="bg-unity-input border border-unity-border rounded px-2 py-0.5 text-[11px]">
+                    <option value="">None</option>
+                    <option value="grid">Tech Grid</option>
+                    <option value="checker">Checker</option>
+                    <option value="carbon">Carbon Fiber</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <!-- Camera & Photorealistic Post-Processing Component -->
+            <div v-if="selectedEntity.type === 'camera' && selectedEntity.camera" class="bg-unity-bg/60 border border-unity-border rounded-md overflow-hidden">
+              <div class="px-2.5 py-1.5 bg-unity-header/80 flex items-center justify-between font-semibold text-neutral-200">
+                <span><i class="fa-solid fa-camera mr-1.5 text-emerald-400"></i>Camera & Post-FX</span>
+                <button @click="resetCamera" class="text-[10px] font-normal text-sky-400 hover:text-sky-300">Reset View</button>
+              </div>
+              <div class="p-2.5 space-y-2">
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">FOV (°)</span><span>{{ selectedEntity.camera.fovDeg }}°</span></div>
+                  <input type="range" min="20" max="110" step="1" v-model.number="selectedEntity.camera.fovDeg" @input="syncCameraSettings(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">ACES Tone Mapping</span>
+                  <input type="checkbox" v-model="selectedEntity.camera.acesToneMapping" @change="syncCameraSettings(selectedEntity.id)" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Exposure</span><span>{{ selectedEntity.camera.exposure.toFixed(2) }}</span></div>
+                  <input type="range" min="0.4" max="2.5" step="0.05" v-model.number="selectedEntity.camera.exposure" @input="syncCameraSettings(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Contrast</span><span>{{ selectedEntity.camera.contrast.toFixed(2) }}</span></div>
+                  <input type="range" min="0.5" max="2.2" step="0.05" v-model.number="selectedEntity.camera.contrast" @input="syncCameraSettings(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Bloom</span>
+                  <input type="checkbox" v-model="selectedEntity.camera.bloomEnabled" @change="syncCameraSettings(selectedEntity.id)" />
+                </div>
+                <div v-if="selectedEntity.camera.bloomEnabled">
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Bloom Weight</span><span>{{ selectedEntity.camera.bloomWeight.toFixed(2) }}</span></div>
+                  <input type="range" min="0" max="1.2" step="0.05" v-model.number="selectedEntity.camera.bloomWeight" @input="syncCameraSettings(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Cinematic Vignette</span>
+                  <input type="checkbox" v-model="selectedEntity.camera.vignetteEnabled" @change="syncCameraSettings(selectedEntity.id)" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">FXAA Anti-Aliasing</span>
+                  <input type="checkbox" v-model="selectedEntity.camera.fxaaEnabled" @change="syncCameraSettings(selectedEntity.id)" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Light Component (Directional & Point Lights) -->
+            <div v-if="selectedEntity.category === 'light' && selectedEntity.light" class="bg-unity-bg/60 border border-unity-border rounded-md overflow-hidden">
+              <div class="px-2.5 py-1.5 bg-unity-header/80 flex items-center justify-between font-semibold text-neutral-200">
+                <span><i :class="selectedEntity.type === 'directionalLight' ? 'fa-solid fa-sun text-yellow-300' : 'fa-solid fa-lightbulb text-amber-400'" class="mr-1.5"></i>{{ selectedEntity.type === 'directionalLight' ? 'Directional Light' : 'Point Light' }}</span>
+                <button v-if="selectedEntity.type === 'directionalLight'" @click="aimLightAtOrigin(selectedEntity.id)" class="text-[10px] font-normal text-sky-400 hover:text-sky-300">Aim at Origin</button>
+              </div>
+              <div class="p-2.5 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Light Color</span>
+                  <input type="color" v-model="selectedEntity.light.color" @input="syncLightFromState(selectedEntity.id)" class="w-7 h-5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Intensity</span><span>{{ selectedEntity.light.intensity.toFixed(2) }}</span></div>
+                  <input type="range" min="0" max="4" step="0.05" v-model.number="selectedEntity.light.intensity" @input="syncLightFromState(selectedEntity.id)" class="w-full h-1.5" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Attached VFS Scripts (Universal for EVERY World Object) -->
+            <div class="bg-unity-bg/60 border border-unity-border rounded-md overflow-hidden">
+              <div class="px-2.5 py-1.5 bg-unity-header/80 flex items-center justify-between font-semibold text-neutral-200">
+                <span><i class="fa-brands fa-js mr-1.5 text-amber-400"></i>VFS Scripts (Play Mode)</span>
+                <span class="text-[10px] font-normal text-neutral-400">{{ selectedEntity.scripts ? selectedEntity.scripts.length : 0 }}</span>
+              </div>
+              <div class="p-2.5 space-y-2">
+                <div v-if="!selectedEntity.scripts || selectedEntity.scripts.length === 0" class="text-[11px] text-neutral-500">No scripts attached. Attach any .js script to animate meshes, lights, or camera post-FX.</div>
+                <div v-for="(sp, idx) in selectedEntity.scripts" :key="sp + idx" class="flex items-center justify-between gap-1 bg-unity-input px-2 py-1 rounded border border-unity-border">
+                  <span class="truncate font-mono text-[11px] text-amber-300" :title="sp">{{ sp.split('/').pop() }}</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button @click="openFileInTab(sp)" class="px-1.5 py-0.5 rounded bg-unity-accent text-[10px] text-white">Edit</button>
+                    <button @click="selectedEntity.scripts.splice(idx, 1)" class="px-1.5 py-0.5 rounded bg-red-700/80 text-[10px] text-white">×</button>
+                  </div>
+                </div>
+                <select @change="e => { if (e.target.value) { attachScriptToSelected(e.target.value); e.target.value = ''; } }" class="w-full bg-unity-input border border-unity-border rounded px-2 py-1 text-[11px] text-neutral-200">
+                  <option value="">+ Attach VFS Script...</option>
+                  <option v-for="s in vfsScripts" :key="s.path" :value="s.path">{{ s.name }}</option>
+                </select>
+              </div>
+            </div>
+          </template>
+
+          <!-- Scene Environment Inspector (when nothing selected) -->
+          <template v-else>
+            <div class="bg-unity-bg/60 border border-unity-border rounded-md overflow-hidden">
+              <div class="px-2.5 py-1.5 bg-unity-header/80 font-semibold text-neutral-200">
+                <i class="fa-solid fa-earth-americas mr-1.5 text-sky-400"></i>Scene Environment
+              </div>
+              <div class="p-2.5 space-y-2.5">
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Sky / Clear Color</span>
+                  <input type="color" v-model="sceneEnv.clearColor" @input="syncEnvironment" class="w-7 h-5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">Ambient Intensity</span><span>{{ sceneEnv.ambientIntensity.toFixed(2) }}</span></div>
+                  <input type="range" min="0" max="2" step="0.05" v-model.number="sceneEnv.ambientIntensity" @input="syncEnvironment" class="w-full h-1.5" />
+                </div>
+                <div>
+                  <div class="flex justify-between text-[11px]"><span class="text-neutral-400">IBL Reflection Strength</span><span>{{ sceneEnv.envIntensity.toFixed(2) }}</span></div>
+                  <input type="range" min="0" max="2" step="0.05" v-model.number="sceneEnv.envIntensity" @input="syncEnvironment" class="w-full h-1.5" />
+                </div>
+                <div class="flex items-center justify-between">
+                  <span class="text-neutral-400">Show Ground Grid</span>
+                  <input type="checkbox" v-model="sceneEnv.showGrid" @change="syncEnvironment" />
+                </div>
+              </div>
+            </div>
+            <div class="text-[11px] text-neutral-500 text-center px-2">
+              Select any Mesh, Directional Light, Point Light, or Main Camera in the Hierarchy or Viewport to inspect Transform, PBR Material, Post-FX, and Scripts.
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <!-- MODE B: GEMINI AI CODE ASSISTANT (when any Code Tab is active) -->
+      <template v-else>
+        <div class="h-8 px-2.5 bg-unity-header border-b border-unity-border flex items-center justify-between shrink-0">
+          <span class="font-semibold text-[11px] uppercase tracking-wider text-purple-300 flex items-center gap-1.5">
+            <i class="fa-solid fa-sparkles text-purple-400"></i>Gemini AI Assistant
+          </span>
+          <button @click="aiMessages = []" class="text-[10px] text-neutral-400 hover:text-white">Clear</button>
+        </div>
+
+        <div class="px-2.5 py-1.5 bg-purple-950/30 border-b border-unity-border text-[10px] text-purple-200 flex items-center justify-between shrink-0">
+          <span><i class="fa-solid fa-database mr-1"></i>Indexed {{ vfsFileCount }} VFS files + Scene</span>
+          <span class="font-mono text-purple-300">gemini-3-flash</span>
+        </div>
+
+        <!-- Quick Prompts -->
+        <div class="p-2 border-b border-unity-border flex flex-wrap gap-1 shrink-0">
+          <button @click="sendQuickPrompt('Explain the currently open file and suggest improvements.')" class="px-2 py-0.5 rounded bg-unity-bg border border-unity-border hover:border-purple-400 text-[10px] text-neutral-300">Explain File</button>
+          <button @click="sendQuickPrompt('Create a new camera post-processing script Assets/Scripts/NeonBloomFX.js with chromatic aberration and bloom.')" class="px-2 py-0.5 rounded bg-unity-bg border border-unity-border hover:border-purple-400 text-[10px] text-neutral-300">+ Camera FX</button>
+          <button @click="sendQuickPrompt('Create Assets/Scripts/OrbitLight.js that orbits a light smoothly around the scene.')" class="px-2 py-0.5 rounded bg-unity-bg border border-unity-border hover:border-purple-400 text-[10px] text-neutral-300">+ Orbit Light</button>
+        </div>
+
+        <!-- Chat Messages -->
+        <div ref="aiScrollRef" class="flex-1 overflow-y-auto p-2.5 space-y-2.5">
+          <div v-if="aiMessages.length === 0" class="text-center text-neutral-500 text-[11px] py-6 space-y-1">
+            <i class="fa-solid fa-robot text-2xl text-purple-400/60"></i>
+            <div>Ask Gemini to write or refactor scripts, prefabs, materials, or camera post-processing shaders across your VFS.</div>
+          </div>
+
+          <div v-for="(msg, i) in aiMessages" :key="i" :class="msg.role === 'user' ? 'bg-unity-accent/40 border-sky-500/40 ml-4' : 'bg-unity-bg/80 border-unity-border mr-2'" class="border rounded-md p-2 text-[11px] space-y-1.5">
+            <div class="text-[10px] font-semibold uppercase tracking-wider" :class="msg.role === 'user' ? 'text-sky-300' : 'text-purple-300'">
+              {{ msg.role === 'user' ? 'You' : 'Gemini' }}
+            </div>
+            <template v-for="(seg, si) in msg.segments" :key="si">
+              <div v-if="seg.type === 'text'" class="whitespace-pre-wrap text-neutral-200 leading-relaxed">{{ seg.text }}</div>
+              <div v-else class="bg-[#1b1e24] border border-unity-border rounded overflow-hidden my-1">
+                <div class="px-2 py-1 bg-unity-header/90 flex items-center justify-between gap-1 text-[10px]">
+                  <span class="font-mono text-amber-300 truncate">{{ seg.path || seg.lang || 'code' }}</span>
+                  <div class="flex items-center gap-1 shrink-0">
+                    <button v-if="seg.path" @click="applyAiCodeBlock(seg.path, seg.code)" class="px-1.5 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white">
+                      {{ vfsHasPath(seg.path) ? 'Apply to File' : 'Create File' }}
+                    </button>
+                    <button @click="copyText(seg.code)" class="px-1.5 py-0.5 rounded bg-unity-bg hover:bg-unity-hover text-neutral-300">Copy</button>
+                  </div>
+                </div>
+                <pre class="p-2 text-[10px] font-mono text-neutral-200 overflow-x-auto max-h-48">{{ seg.code }}</pre>
+              </div>
+            </template>
+          </div>
+
+          <div v-if="aiLoading" class="flex items-center gap-2 text-purple-300 text-[11px] px-1">
+            <i class="fa-solid fa-circle-notch fa-spin"></i> Thinking across your VFS...
+          </div>
+        </div>
+
+        <!-- Chat Input -->
+        <form @submit.prevent="sendAiMessage" class="p-2 border-t border-unity-border bg-unity-header/60 flex gap-1.5 shrink-0">
+          <input v-model="aiInput" :disabled="aiLoading" placeholder="Ask Gemini to edit or create files..." class="flex-1 bg-unity-input border border-unity-border rounded px-2 py-1.5 text-[11px] text-white focus:outline-none focus:border-purple-400" />
+          <button type="submit" :disabled="aiLoading || !aiInput.trim()" class="px-2.5 py-1.5 rounded bg-purple-600 hover:bg-purple-500 text-white disabled:opacity-40">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </template>
+    </aside>
+  </div>
+
+  <!-- Reusable Dialog Modal (No alert/confirm/prompt!) -->
+  <div v-if="dialog.open" class="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4" @click.self="dialog.open = false">
+    <div class="bg-unity-panel border border-unity-border rounded-lg shadow-2xl w-full max-w-md overflow-hidden">
+      <div class="px-4 py-2.5 bg-unity-header border-b border-unity-border flex items-center justify-between font-semibold text-sm text-white">
+        <span>{{ dialog.title }}</span>
+        <button @click="dialog.open = false" class="text-neutral-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <div class="p-4 space-y-3">
+        <p v-if="dialog.message" class="text-xs text-neutral-300">{{ dialog.message }}</p>
+        <input v-if="dialog.mode === 'prompt'" v-model="dialog.inputValue" @keyup.enter="submitDialog" autofocus class="w-full bg-unity-input border border-unity-border rounded px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500" />
+        <textarea v-if="dialog.mode === 'json'" readonly :value="dialog.jsonText" class="w-full h-64 bg-unity-input border border-unity-border rounded p-2 font-mono text-[11px] text-emerald-300 resize-none focus:outline-none"></textarea>
+      </div>
+      <div class="px-4 py-2.5 bg-unity-header/60 border-t border-unity-border flex justify-end gap-2">
+        <button @click="dialog.open = false" class="px-3 py-1 rounded bg-unity-bg border border-unity-border hover:bg-unity-hover text-neutral-300">Close</button>
+        <template v-if="dialog.mode === 'json'">
+          <button @click="copyText(dialog.jsonText)" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white"><i class="fa-regular fa-copy mr-1"></i>Copy JSON</button>
+          <button @click="exportFullProject()" class="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-download mr-1"></i>Download</button>
+        </template>
+        <button v-else @click="submitDialog" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-medium">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div v-if="toast.visible" class="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md shadow-xl border text-xs font-medium flex items-center gap-2 transition-all"
+    :class="toast.type === 'error' ? 'bg-red-900/95 border-red-500 text-red-100' : toast.type === 'warn' ? 'bg-amber-900/95 border-amber-500 text-amber-100' : 'bg-sky-900/95 border-sky-400 text-white'">
+    <i :class="toast.type === 'error' ? 'fa-solid fa-circle-xmark' : toast.type === 'warn' ? 'fa-solid fa-triangle-exclamation' : 'fa-solid fa-circle-check'"></i>
+    <span>{{ toast.msg }}</span>
+  </div>
+</div>
+
+<!-- Application Logic (ES Module for CodeMirror 6 + Vue 3 + Babylon.js) -->
+<script type="module">
+const { createApp, ref, reactive, computed, watch, onMounted, onBeforeUnmount, nextTick } = Vue;
+
+// Dynamically load CodeMirror 6 with unified @codemirror/state dependency
+let CM = null;
+async function loadCodeMirror() {
+  if (CM) return CM;
+  try {
+    const deps = '?deps=@codemirror/state@6.4.1,@codemirror/view@6.26.3';
+    const [stateMod, viewMod, jsMod, jsonMod, darkMod] = await Promise.all([
+      import(`https://esm.sh/@codemirror/state@6.4.1`),
+      import(`https://esm.sh/codemirror@6.0.1${deps}`),
+      import(`https://esm.sh/@codemirror/lang-javascript@6.2.2${deps}`),
+      import(`https://esm.sh/@codemirror/lang-json@6.0.1${deps}`),
+      import(`https://esm.sh/@codemirror/theme-one-dark@6.1.2${deps}`)
+    ]);
+    CM = {
+      EditorState: stateMod.EditorState,
+      EditorView: viewMod.EditorView,
+      basicSetup: viewMod.basicSetup,
+      javascript: jsMod.javascript,
+      json: jsonMod.json,
+      oneDark: darkMod.oneDark
+    };
+    return CM;
+  } catch (err) {
+    console.warn('CodeMirror 6 CDN unavailable, falling back to plain textarea.', err);
+    return null;
+  }
+}
+
+// =============================================================================
+// NON-REACTIVE BABYLON STORE (Kept outside Vue reactivity for 60fps WebGL)
+// =============================================================================
+const babylonStore = {
+  engine: null,
+  scene: null,
+  camera: null,
+  hemiLight: null,
+  gridMesh: null,
+  envTexture: null,
+  pipeline: null,
+  gizmoManager: null,
+  shadowGenerator: null,
+  nodes: new Map(), // entityId -> { node, material, light, handleMat }
+  playSnapshots: new Map(),
+  compiledScripts: new Map(),
+  playCleanups: [],
+  cmView: null,
+  isUpdatingCm: false
+};
+
+const VFS_STORAGE_KEY = 'babylon_unity_studio_vfs_v3';
+const CODE_FENCE = String.fromCharCode(96).repeat(3);
+let uidCounter = 1;
+const nextId = (p = 'id') => `${p}_${Date.now().toString(36)}_${uidCounter++}`;
+const degToRad = (d) => (d * Math.PI) / 180;
+const radToDeg = (r) => (r * 180) / Math.PI;
+const roundNum = (n, dec = 2) => Math.round((n + Number.EPSILON) * Math.pow(10, dec)) / Math.pow(10, dec);
+
+// Convert Euler angles (radians) to normalized forward direction vector (+Z forward)
+function eulerToDirection(rx, ry, rz = 0) {
+  const mat = BABYLON.Matrix.RotationYawPitchRoll(ry || 0, rx || 0, rz || 0);
+  const dir = BABYLON.Vector3.TransformNormal(new BABYLON.Vector3(0, 0, 1), mat);
+  dir.normalize();
+  return { x: roundNum(dir.x, 3), y: roundNum(dir.y, 3), z: roundNum(dir.z, 3) };
+}
+
+// Convert direction vector to Euler rotation in degrees (pitch X, yaw Y, roll 0)
+function directionToEulerDeg(dx, dy, dz) {
+  const v = new BABYLON.Vector3(Number(dx) || 0, Number(dy) || 0, Number(dz) || 0);
+  if (v.lengthSquared() < 1e-8) return { x: 0, y: 0, z: 0 };
+  v.normalize();
+  const yaw = Math.atan2(v.x, v.z);
+  const pitch = -Math.asin(Math.max(-1, Math.min(1, v.y)));
+  return { x: roundNum(radToDeg(pitch), 1), y: roundNum(radToDeg(yaw), 1), z: 0 };
+}
+
+// Procedural Studio IBL CubeTexture (zero external URLs, realistic PBR reflections)
+function createStudioEnvTexture(scene) {
+  const size = 64;
+  const faces = [];
+  for (let f = 0; f < 6; f++) {
+    const data = new Uint8Array(size * size * 4);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const idx = (y * size + x) * 4;
+        let r = 42, g = 50, b = 68;
+        if (f === 2) { r = 225; g = 235; b = 255; } // +Y softbox ceiling
+        else if (f === 3) { r = 20; g = 24; b = 30; } // -Y floor
+        else {
+          const t = 1 - y / size;
+          const strip = Math.exp(-Math.pow((t - 0.65) * 6, 2)) * 165;
+          r = Math.min(255, 32 + t * 72 + strip);
+          g = Math.min(255, 40 + t * 84 + strip);
+          b = Math.min(255, 56 + t * 105 + strip * 1.05);
+        }
+        data[idx] = r; data[idx + 1] = g; data[idx + 2] = b; data[idx + 3] = 255;
+      }
+    }
+    faces.push(data);
+  }
+  return new BABYLON.RawCubeTexture(
+    scene, faces, size,
+    BABYLON.Engine.TEXTUREFORMAT_RGBA,
+    BABYLON.Engine.TEXTURETYPE_UNSIGNED_INT,
+    true, false, BABYLON.Texture.TRILINEAR_SAMPLINGMODE
+  );
+}
+
+// Procedural DynamicTexture for Meshes & Ground Grid
+function createProceduralTexture(pattern, scene, primary = '#38bdf8', secondary = '#1e293b') {
+  const tex = new BABYLON.DynamicTexture(`tex_${pattern}_${uidCounter++}`, 512, scene, true);
+  const ctx = tex.getContext();
+  ctx.fillStyle = secondary;
+  ctx.fillRect(0, 0, 512, 512);
+  if (pattern === 'grid') {
+    ctx.strokeStyle = primary;
+    ctx.lineWidth = 4;
+    for (let i = 0; i <= 512; i += 64) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 512); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(512, i); ctx.stroke();
+    }
+  } else if (pattern === 'checker') {
+    ctx.fillStyle = primary;
+    for (let y = 0; y < 8; y++) {
+      for (let x = 0; x < 8; x++) {
+        if ((x + y) % 2 === 0) ctx.fillRect(x * 64, y * 64, 64, 64);
+      }
+    }
+  } else if (pattern === 'carbon') {
+    ctx.fillStyle = '#111827';
+    ctx.fillRect(0, 0, 512, 512);
+    for (let y = 0; y < 512; y += 16) {
+      for (let x = 0; x < 512; x += 16) {
+        ctx.fillStyle = ((x / 16 + y / 16) % 2 === 0) ? '#1f2937' : '#374151';
+        ctx.fillRect(x + 1, y + 1, 14, 14);
+      }
+    }
+  }
+  tex.update();
+  return tex;
+}
+
+// Default Virtual File System Starter Files
+function getDefaultVfs() {
+  return [
+    { path: 'Assets', type: 'folder' },
+    { path: 'Assets/Scripts', type: 'folder' },
+    { path: 'Assets/Prefabs', type: 'folder' },
+    { path: 'Assets/Materials', type: 'folder' },
+    { path: 'Assets/Textures', type: 'folder' },
+    { path: 'Assets/Scenes', type: 'folder' },
+    {
+      path: 'Assets/Scripts/SpinFloat.js',
+      type: 'file',
+      content: `// SpinFloat.js — Smoothly rotates and floats any mesh
+let baseY = 0;
+let time = 0;
+
+function onStart(target, scene, api) {
+  baseY = target.position.y;
+  time = 0;
+}
+
+function onUpdate(target, dt, scene, api) {
+  time += dt;
+  target.rotation.y += dt * 1.1;
+  target.position.y = baseY + Math.sin(time * 2.2) * 0.25;
+}
+`
+    },
+    {
+      path: 'Assets/Scripts/PulseGlow.js',
+      type: 'file',
+      content: `// PulseGlow.js — Pulses a PBR material's emissive color
+let t = 0;
+
+function onStart(target, scene, api) {
+  t = 0;
+}
+
+function onUpdate(target, dt, scene, api) {
+  t += dt * 3.0;
+  if (target.material && target.material.emissiveColor) {
+    const s = 0.5 + 0.5 * Math.sin(t);
+    target.material.emissiveColor.set(0.05, 0.35 * s + 0.15, 0.75 * s + 0.2);
+  }
+}
+`
+    },
+    {
+      path: 'Assets/Scripts/SunCycle.js',
+      type: 'file',
+      content: `// SunCycle.js — Attach to a Directional Light to animate sun direction & intensity
+let angle = 0;
+
+function onStart(target, scene, api) {
+  angle = 0;
+  api.log(api.entity.name + " SunCycle started.");
+}
+
+function onUpdate(target, dt, scene, api) {
+  angle += dt * 0.45;
+  const x = Math.cos(angle) * 0.75;
+  const y = -Math.max(0.25, Math.abs(Math.sin(angle)));
+  const z = Math.sin(angle) * 0.65;
+  if (api.light && api.light.direction) {
+    api.light.direction.set(x, y, z).normalize();
+    api.light.intensity = 0.7 + 0.9 * Math.abs(Math.sin(angle));
+  }
+}
+`
+    },
+    {
+      path: 'Assets/Scripts/CameraOrbitFX.js',
+      type: 'file',
+      content: `// CameraOrbitFX.js — Attach to Main Camera for cinematic orbit & post-processing
+function onStart(camera, scene, api) {
+  api.log("CameraOrbitFX active on " + api.entity.name);
+  if (camera && camera.attachPostProcess) {
+    const pp = new BABYLON.ChromaticAberrationPostProcess("CamChromaticFX", 1024, 1024, 1.0, camera);
+    pp.aberrationAmount = 14;
+    pp.radialIntensity = 0.8;
+    api.registerCleanup(() => pp.dispose(camera));
+  }
+}
+
+function onUpdate(camera, dt, scene, api) {
+  if (camera && typeof camera.alpha === "number") {
+    camera.alpha += dt * 0.28;
+  }
+}
+`
+    },
+    {
+      path: 'Assets/Prefabs/NeonCrate.prefab.json',
+      type: 'file',
+      content: JSON.stringify({
+        name: 'Neon Crate',
+        type: 'box',
+        scale: { x: 1.4, y: 1.4, z: 1.4 },
+        material: { color: '#0ea5e9', emissive: '#0284c7', metallic: 0.75, roughness: 0.25, clearCoat: 0.6, alpha: 1, texturePattern: 'grid' },
+        scripts: ['Assets/Scripts/SpinFloat.js']
+      }, null, 2)
+    },
+    {
+      path: 'Assets/Prefabs/ChromeOrb.prefab.json',
+      type: 'file',
+      content: JSON.stringify({
+        name: 'Chrome Orb',
+        type: 'sphere',
+        scale: { x: 1.5, y: 1.5, z: 1.5 },
+        material: { color: '#e2e8f0', emissive: '#000000', metallic: 0.98, roughness: 0.08, clearCoat: 0.9, alpha: 1, texturePattern: '' },
+        scripts: []
+      }, null, 2)
+    },
+    {
+      path: 'Assets/Prefabs/EnergyTorus.prefab.json',
+      type: 'file',
+      content: JSON.stringify({
+        name: 'Energy Torus',
+        type: 'torus',
+        scale: { x: 1.3, y: 1.3, z: 1.3 },
+        material: { color: '#a855f7', emissive: '#581c87', metallic: 0.8, roughness: 0.2, clearCoat: 0.8, alpha: 1, texturePattern: '' },
+        scripts: ['Assets/Scripts/SpinFloat.js', 'Assets/Scripts/PulseGlow.js']
+      }, null, 2)
+    },
+    {
+      path: 'Assets/Materials/BrushedSteel.mat.json',
+      type: 'file',
+      content: JSON.stringify({ color: '#cbd5e1', emissive: '#000000', metallic: 0.92, roughness: 0.24, clearCoat: 0.3, alpha: 1, texturePattern: '' }, null, 2)
+    },
+    {
+      path: 'Assets/Materials/ClearCoatRuby.mat.json',
+      type: 'file',
+      content: JSON.stringify({ color: '#e11d48', emissive: '#1f020a', metallic: 0.35, roughness: 0.14, clearCoat: 1.0, alpha: 1, texturePattern: '' }, null, 2)
+    },
+    {
+      path: 'Assets/Textures/TechGrid.tex.json',
+      type: 'file',
+      content: JSON.stringify({ pattern: 'grid', primary: '#38bdf8', secondary: '#0f172a' }, null, 2)
+    },
+    {
+      path: 'Assets/Textures/Checker.tex.json',
+      type: 'file',
+      content: JSON.stringify({ pattern: 'checker', primary: '#f8fafc', secondary: '#334155' }, null, 2)
+    },
+    {
+      path: 'Assets/Scenes/MainScene.scene.json',
+      type: 'file',
+      content: JSON.stringify({ name: 'MainScene', description: 'Default PBR Studio Scene' }, null, 2)
+    }
+  ];
+}
+
+// Generate Dynamic HTML5 Canvas Preview Thumbnail for any VFS Item
+function generateAssetThumbnail(node) {
+  const c = document.createElement('canvas');
+  c.width = 96; c.height = 96;
+  const ctx = c.getContext('2d');
+
+  if (node.type === 'folder') {
+    ctx.fillStyle = '#1f242d';
+    ctx.fillRect(0, 0, 96, 96);
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(14, 24, 30, 12);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(14, 32, 68, 44);
+    return c.toDataURL();
+  }
+
+  const name = node.path.split('/').pop();
+  if (name.endsWith('.mat.json')) {
+    let mat = { color: '#38bdf8', metallic: 0.5, roughness: 0.3 };
+    try { mat = JSON.parse(node.content); } catch {}
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(0, 0, 96, 96);
+    const grad = ctx.createRadialGradient(34, 32, 6, 48, 48, 36);
+    grad.addColorStop(0, '#ffffff');
+    grad.addColorStop(0.35, mat.color || '#38bdf8');
+    grad.addColorStop(1, '#09090b');
+    ctx.beginPath(); ctx.arc(48, 48, 34, 0, Math.PI * 2);
+    ctx.fillStyle = grad; ctx.fill();
+    return c.toDataURL();
+  }
+
+  if (name.endsWith('.prefab.json')) {
+    let pf = { type: 'box', material: { color: '#38bdf8' } };
+    try { pf = JSON.parse(node.content); } catch {}
+    const bg = ctx.createLinearGradient(0, 0, 0, 96);
+    bg.addColorStop(0, '#1e293b'); bg.addColorStop(1, '#0f172a');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, 96, 96);
+    ctx.fillStyle = pf.material?.color || '#38bdf8';
+    ctx.strokeStyle = '#ffffff88'; ctx.lineWidth = 2;
+    if (pf.type === 'sphere') {
+      ctx.beginPath(); ctx.arc(48, 48, 26, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (pf.type === 'torus') {
+      ctx.beginPath(); ctx.arc(48, 48, 24, 0, Math.PI * 2); ctx.lineWidth = 10; ctx.strokeStyle = pf.material?.color || '#a855f7'; ctx.stroke();
+    } else {
+      ctx.fillRect(26, 26, 44, 44); ctx.strokeRect(26, 26, 44, 44);
+    }
+    ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 9px monospace'; ctx.fillText('PREFAB', 8, 88);
+    return c.toDataURL();
+  }
+
+  if (name.endsWith('.tex.json')) {
+    let t = { pattern: 'grid', primary: '#38bdf8', secondary: '#0f172a' };
+    try { t = JSON.parse(node.content); } catch {}
+    ctx.fillStyle = t.secondary || '#0f172a'; ctx.fillRect(0, 0, 96, 96);
+    if (t.pattern === 'checker') {
+      ctx.fillStyle = t.primary || '#fff';
+      for (let y = 0; y < 6; y++) for (let x = 0; x < 6; x++) if ((x + y) % 2 === 0) ctx.fillRect(x * 16, y * 16, 16, 16);
+    } else {
+      ctx.strokeStyle = t.primary || '#38bdf8'; ctx.lineWidth = 1.5;
+      for (let i = 0; i <= 96; i += 16) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 96); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(96, i); ctx.stroke();
+      }
+    }
+    return c.toDataURL();
+  }
+
+  if (name.endsWith('.js')) {
+    ctx.fillStyle = '#1e222a'; ctx.fillRect(0, 0, 96, 96);
+    ctx.fillStyle = '#f59e0b'; ctx.fillRect(0, 0, 96, 18);
+    ctx.fillStyle = '#111827'; ctx.font = 'bold 10px monospace'; ctx.fillText('JS SCRIPT', 8, 13);
+    ctx.fillStyle = '#9ca3af'; ctx.font = '7px monospace';
+    const lines = (node.content || '').split('\n').slice(0, 6);
+    lines.forEach((l, i) => ctx.fillText(l.slice(0, 18), 6, 30 + i * 10));
+    return c.toDataURL();
+  }
+
+  ctx.fillStyle = '#1e293b'; ctx.fillRect(0, 0, 96, 96);
+  ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 11px monospace'; ctx.fillText('SCENE', 24, 52);
+  return c.toDataURL();
+}
+
+// =============================================================================
+// VUE 3 APPLICATION
+// =============================================================================
+createApp({
+  setup() {
+    // Refs & UI State
+    const canvasRef = ref(null);
+    const cmHostRef = ref(null);
+    const importInputRef = ref(null);
+    const aiScrollRef = ref(null);
+
+    const projectName = ref('BabylonStudioProject');
+    const openMenu = ref(null);
+    const activeTool = ref('move');
+    const gizmoSpace = ref('local');
+    const wireframeMode = ref(false);
+    const playState = ref('stopped'); // 'stopped' | 'playing' | 'paused'
+    const bottomCollapsed = ref(false);
+    const bottomTab = ref('project');
+    const hierarchySearch = ref('');
+    const isDraggingOverViewport = ref(false);
+    const isDraggingExternalFile = ref(false);
+    const stats = reactive({ fps: 60, meshes: 0, verts: 0 });
+    const logs = ref([]);
+
+    // Scene Entities & Environment
+    const entities = ref([]);
+    const selectedId = ref(null);
+    const sceneEnv = reactive({ clearColor: '#171b24', ambientIntensity: 0.45, envIntensity: 1.0, showGrid: true });
+
+    // Virtual File System & Browser State
+    const vfs = ref([]);
+    const assetThumbnails = reactive({});
+    const currentFolder = ref('Assets');
+    const assetSearch = ref('');
+    const assetViewMode = ref('grid');
+    const assetThumbSize = ref(84);
+    const selectedAssetPath = ref(null);
+
+    // Tabbed Code Editor State
+    const activeTabId = ref('scene');
+    const openTabs = ref([]); // { path, name, content, dirty }
+    const editorCursor = reactive({ line: 1, col: 1 });
+    const cmFallback = ref(false);
+    const fallbackCode = ref('');
+
+    // Gemini AI State
+    const aiMessages = ref([]);
+    const aiInput = ref('');
+    const aiLoading = ref(false);
+
+    // Reusable Dialog & Toast
+    const dialog = reactive({ open: false, mode: 'confirm', title: '', message: '', inputValue: '', jsonText: '', onConfirm: null });
+    const toast = reactive({ visible: false, msg: '', type: 'info', timer: null });
+
+    // Computed Properties
+    const selectedEntity = computed(() => entities.value.find(e => e.id === selectedId.value) || null);
+    const filteredEntities = computed(() => {
+      const q = hierarchySearch.value.trim().toLowerCase();
+      return q ? entities.value.filter(e => e.name.toLowerCase().includes(q)) : entities.value;
+    });
+    const activeTabObj = computed(() => openTabs.value.find(t => t.path === activeTabId.value) || null);
+    const vfsFileCount = computed(() => vfs.value.filter(n => n.type === 'file').length);
+    const vfsScripts = computed(() => vfs.value.filter(n => n.type === 'file' && n.path.endsWith('.js')).map(n => ({ path: n.path, name: n.path.split('/').pop() })));
+    const vfsFolders = computed(() => {
+      return vfs.value
+        .filter(n => n.type === 'folder')
+        .sort((a, b) => a.path.localeCompare(b.path))
+        .map(f => ({ path: f.path, name: f.path.split('/').pop(), depth: f.path.split('/').length - 1 }));
+    });
+    const folderBreadcrumbs = computed(() => {
+      const parts = currentFolder.value.split('/');
+      return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join('/') }));
+    });
+    const visibleAssets = computed(() => {
+      const q = assetSearch.value.trim().toLowerCase();
+      const list = q
+        ? vfs.value.filter(n => n.path !== 'Assets' && n.path.toLowerCase().includes(q))
+        : vfs.value.filter(n => {
+            if (n.path === currentFolder.value) return false;
+            const parent = n.path.includes('/') ? n.path.slice(0, n.path.lastIndexOf('/')) : '';
+            return parent === currentFolder.value;
+          });
+      return list
+        .map(n => ({ ...n, name: n.path.split('/').pop() }))
+        .sort((a, b) => (a.type === b.type ? a.name.localeCompare(b.name) : a.type === 'folder' ? -1 : 1));
+    });
+
+    // Helpers
+    function log(msg, type = 'info') {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      logs.value.unshift({ time, msg, type });
+      if (logs.value.length > 150) logs.value.pop();
+    }
+    function showToast(msg, type = 'info') {
+      clearTimeout(toast.timer);
+      toast.msg = msg; toast.type = type; toast.visible = true;
+      toast.timer = setTimeout(() => { toast.visible = false; }, 2800);
+    }
+    function toggleMenu(m) { openMenu.value = openMenu.value === m ? null : m; }
+    function closeMenus() { openMenu.value = null; }
+    function fileIconClass(path, type) {
+      if (type === 'folder') return 'fa-solid fa-folder text-amber-400';
+      if (path.endsWith('.js')) return 'fa-brands fa-js text-amber-400';
+      if (path.endsWith('.prefab.json')) return 'fa-solid fa-box-archive text-sky-400';
+      if (path.endsWith('.mat.json')) return 'fa-solid fa-palette text-pink-400';
+      if (path.endsWith('.tex.json')) return 'fa-solid fa-image text-emerald-400';
+      return 'fa-solid fa-file-code text-neutral-300';
+    }
+    function copyText(text) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast('Copied to clipboard!', 'info'); } catch { showToast('Copy failed.', 'error'); }
+      document.body.removeChild(ta);
+    }
+    function confirmAction(title, message, onConfirm) {
+      Object.assign(dialog, { open: true, mode: 'confirm', title, message, inputValue: '', onConfirm });
+    }
+    function promptAction(title, message, defaultVal, onConfirm) {
+      Object.assign(dialog, { open: true, mode: 'prompt', title, message, inputValue: defaultVal, onConfirm });
+    }
+    function submitDialog() {
+      const fn = dialog.onConfirm;
+      const val = dialog.inputValue;
+      dialog.open = false;
+      if (fn) fn(val);
+    }
+
+    // =========================================================================
+    // VFS MANAGEMENT
+    // =========================================================================
+    function persistVfs() {
+      try { localStorage.setItem(VFS_STORAGE_KEY, JSON.stringify(vfs.value)); } catch {}
+    }
+    function rebuildThumbnails() {
+      Object.keys(assetThumbnails).forEach(k => delete assetThumbnails[k]);
+      vfs.value.forEach(n => { assetThumbnails[n.path] = generateAssetThumbnail(n); });
+    }
+    function initVfs() {
+      try {
+        const saved = localStorage.getItem(VFS_STORAGE_KEY);
+        vfs.value = saved ? JSON.parse(saved) : getDefaultVfs();
+      } catch {
+        vfs.value = getDefaultVfs();
+      }
+      rebuildThumbnails();
+    }
+    function resetVfs() {
+      vfs.value = getDefaultVfs();
+      openTabs.value = [];
+      activeTabId.value = 'scene';
+      currentFolder.value = 'Assets';
+      persistVfs();
+      rebuildThumbnails();
+      log('VFS reset to defaults.', 'action');
+      showToast('VFS restored to defaults.', 'info');
+    }
+    function vfsHasPath(path) { return vfs.value.some(n => n.path === path); }
+    function ensureFolderExists(folderPath) {
+      const parts = folderPath.split('/').filter(Boolean);
+      let acc = '';
+      for (const p of parts) {
+        acc = acc ? `${acc}/${p}` : p;
+        if (!vfsHasPath(acc)) {
+          const folderNode = { path: acc, type: 'folder' };
+          vfs.value.push(folderNode);
+          assetThumbnails[acc] = generateAssetThumbnail(folderNode);
+        }
+      }
+    }
+    function writeVfsFile(path, content) {
+      const dir = path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : 'Assets';
+      ensureFolderExists(dir);
+      let node = vfs.value.find(n => n.path === path);
+      if (node) node.content = content;
+      else { node = { path, type: 'file', content }; vfs.value.push(node); }
+      assetThumbnails[path] = generateAssetThumbnail(node);
+      persistVfs();
+      // Sync open tab if loaded
+      const tab = openTabs.value.find(t => t.path === path);
+      if (tab) {
+        tab.content = content;
+        tab.dirty = false;
+        if (activeTabId.value === path) syncCodeMirrorContent(content, path);
+      }
+    }
+    function promptCreateVfsItem(kind) {
+      const defName = kind === 'folder' ? 'NewFolder' : kind === 'script' ? 'NewScript.js' : 'NewMaterial.mat.json';
+      promptAction(`Create ${kind}`, `Enter name inside ${currentFolder.value}:`, defName, (raw) => {
+        let name = (raw || '').trim();
+        if (!name) return;
+        if (kind === 'script' && !name.endsWith('.js')) name += '.js';
+        if (kind === 'material' && !name.endsWith('.mat.json')) name += '.mat.json';
+        const fullPath = `${currentFolder.value}/${name}`;
+        if (vfsHasPath(fullPath)) return showToast('Item already exists.', 'warn');
+        if (kind === 'folder') {
+          const n = { path: fullPath, type: 'folder' };
+          vfs.value.push(n);
+          assetThumbnails[fullPath] = generateAssetThumbnail(n);
+          persistVfs();
+        } else {
+          const content = kind === 'script'
+            ? `// ${name}\nfunction onStart(target, scene, api) {\n  api.log("${name} started on " + api.entity.name);\n}\n\nfunction onUpdate(target, dt, scene, api) {\n  // Runs every frame in Play Mode\n}\n`
+            : JSON.stringify({ color: '#38bdf8', emissive: '#000000', metallic: 0.5, roughness: 0.3, clearCoat: 0.4, alpha: 1, texturePattern: '' }, null, 2);
+          writeVfsFile(fullPath, content);
+          openFileInTab(fullPath);
+        }
+        log(`Created ${fullPath}`, 'action');
+      });
+    }
+    function promptRenameVfsItem(item) {
+      promptAction('Rename Asset', `Rename ${item.name}:`, item.name, (raw) => {
+        const newName = (raw || '').trim();
+        if (!newName || newName === item.name) return;
+        const parent = item.path.includes('/') ? item.path.slice(0, item.path.lastIndexOf('/')) : '';
+        const newPath = parent ? `${parent}/${newName}` : newName;
+        if (vfsHasPath(newPath)) return showToast('Name already exists.', 'warn');
+        const oldPath = item.path;
+        vfs.value.forEach(n => {
+          if (n.path === oldPath) n.path = newPath;
+          else if (n.path.startsWith(oldPath + '/')) n.path = newPath + n.path.slice(oldPath.length);
+        });
+        openTabs.value.forEach(t => {
+          if (t.path === oldPath) { t.path = newPath; t.name = newName; }
+        });
+        if (activeTabId.value === oldPath) activeTabId.value = newPath;
+        if (currentFolder.value === oldPath) currentFolder.value = newPath;
+        persistVfs();
+        rebuildThumbnails();
+      });
+    }
+    function deleteVfsItem(item) {
+      confirmAction('Delete Asset', `Delete "${item.path}"?`, () => {
+        vfs.value = vfs.value.filter(n => n.path !== item.path && !n.path.startsWith(item.path + '/'));
+        openTabs.value = openTabs.value.filter(t => t.path !== item.path && !t.path.startsWith(item.path + '/'));
+        if (activeTabId.value === item.path) activeTabId.value = 'scene';
+        persistVfs();
+        rebuildThumbnails();
+        log(`Deleted ${item.path}`, 'action');
+      });
+    }
+
+    // =========================================================================
+    // BABYLON.JS ENGINE & PHOTOREALISTIC PIPELINE
+    // =========================================================================
+    function initBabylon() {
+      const canvas = canvasRef.value;
+      const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true, antialias: true });
+      const scene = new BABYLON.Scene(engine);
+      scene.clearColor = BABYLON.Color4.FromHexString(sceneEnv.clearColor + 'ff');
+
+      babylonStore.engine = engine;
+      babylonStore.scene = scene;
+
+      // Studio Procedural IBL Environment for PBR reflections
+      const envTex = createStudioEnvTexture(scene);
+      scene.environmentTexture = envTex;
+      scene.environmentIntensity = sceneEnv.envIntensity;
+      babylonStore.envTexture = envTex;
+
+      // Main Camera
+      const camera = new BABYLON.ArcRotateCamera('MainCamera', -Math.PI / 2.6, Math.PI / 3.1, 13, new BABYLON.Vector3(0, 1.2, 0), scene);
+      camera.attachControl(canvas, true);
+      camera.wheelPrecision = 35;
+      camera.lowerRadiusLimit = 2;
+      camera.upperRadiusLimit = 100;
+      babylonStore.camera = camera;
+
+      // Photorealistic DefaultRenderingPipeline (ACES Tone Mapping, Bloom, FXAA, Vignette)
+      const pipeline = new BABYLON.DefaultRenderingPipeline('studioPipeline', true, scene, [camera]);
+      pipeline.samples = 4;
+      pipeline.fxaaEnabled = true;
+      pipeline.bloomEnabled = true;
+      pipeline.bloomThreshold = 0.72;
+      pipeline.bloomWeight = 0.32;
+      pipeline.bloomKernel = 48;
+      pipeline.imageProcessingEnabled = true;
+      pipeline.imageProcessing.toneMappingEnabled = true;
+      pipeline.imageProcessing.toneMappingType = BABYLON.ImageProcessingConfiguration.TONEMAPPING_ACES;
+      pipeline.imageProcessing.exposure = 1.1;
+      pipeline.imageProcessing.contrast = 1.15;
+      pipeline.imageProcessing.vignetteEnabled = true;
+      pipeline.imageProcessing.vignetteWeight = 1.4;
+      babylonStore.pipeline = pipeline;
+
+      // Sync Main Camera Position/Rotation/Direction when orbiting
+      camera.onViewMatrixChangedObservable.add(() => {
+        const tag = document.activeElement?.tagName?.toLowerCase();
+        if (tag === 'input' || tag === 'textarea') return;
+        syncStateFromBabylon('main_camera');
+      });
+
+      // Ambient Hemispheric Light
+      const hemi = new BABYLON.HemisphericLight('HemiLight', new BABYLON.Vector3(0, 1, 0), scene);
+      hemi.intensity = sceneEnv.ambientIntensity;
+      hemi.groundColor = new BABYLON.Color3(0.1, 0.12, 0.18);
+      babylonStore.hemiLight = hemi;
+
+      // Ground Reference Grid
+      const grid = BABYLON.MeshBuilder.CreateGround('__editorGrid', { width: 40, height: 40 }, scene);
+      const gridMat = new BABYLON.StandardMaterial('__gridMat', scene);
+      const gridTex = createProceduralTexture('grid', scene, '#334155', '#151922');
+      gridTex.uScale = 12; gridTex.vScale = 12;
+      gridMat.diffuseTexture = gridTex;
+      gridMat.specularColor = new BABYLON.Color3(0.05, 0.05, 0.05);
+      grid.material = gridMat;
+      grid.receiveShadows = true;
+      grid.isPickable = false;
+      babylonStore.gridMesh = grid;
+
+      // Gizmo Manager
+      const gm = new BABYLON.GizmoManager(scene);
+      gm.usePointerToAttachGizmos = false;
+      gm.positionGizmoEnabled = true;
+      gm.rotationGizmoEnabled = false;
+      gm.scaleGizmoEnabled = false;
+      gm.gizmos.positionGizmo.updateGizmoRotationToMatchAttachedMesh = true;
+      const onDrag = () => { if (selectedId.value) syncStateFromBabylon(selectedId.value); };
+      ['positionGizmo', 'rotationGizmo', 'scaleGizmo'].forEach(k => {
+        if (gm.gizmos[k]) gm.gizmos[k].onDragObservable.add(onDrag);
+      });
+      babylonStore.gizmoManager = gm;
+
+      // Viewport Picking
+      scene.onPointerObservable.add((pi) => {
+        if (pi.type === BABYLON.PointerEventTypes.POINTERDOWN && pi.event.button === 0) {
+          if (pi.pickInfo?.hit && pi.pickInfo.pickedMesh?.metadata?.entityId) {
+            selectEntity(pi.pickInfo.pickedMesh.metadata.entityId);
+          } else if (!pi.pickInfo?.hit) {
+            selectEntity(null);
+          }
+        }
+      });
+
+      // Render Loop
+      let frameAcc = 0;
+      engine.runRenderLoop(() => {
+        if (playState.value === 'playing') {
+          const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
+          runCompiledScriptsUpdate(dt);
+          if (selectedId.value) syncStateFromBabylon(selectedId.value);
+        }
+        scene.render();
+        frameAcc++;
+        if (frameAcc % 20 === 0) {
+          stats.fps = Math.round(engine.getFps());
+          const visibleMeshes = scene.meshes.filter(m => m.isEnabled() && m.metadata?.entityId);
+          stats.meshes = visibleMeshes.length;
+          stats.verts = visibleMeshes.reduce((sum, m) => sum + (m.getTotalVertices ? m.getTotalVertices() : 0), 0);
+        }
+      });
+
+      window.addEventListener('resize', () => engine.resize());
+      createDefaultScene();
+    }
+
+    function createDefaultScene() {
+      clearSceneObjects();
+      createLightEntity({
+        type: 'directionalLight',
+        name: 'Sun Directional Light',
+        position: { x: 8, y: 12, z: -8 },
+        light: { color: '#fff7ed', intensity: 1.6 }
+      });
+      createLightEntity({
+        type: 'pointLight',
+        name: 'Cyan Rim Light',
+        position: { x: -4.5, y: 3.5, z: 3 },
+        light: { color: '#38bdf8', intensity: 1.2 }
+      });
+      const hero = createMeshEntity({
+        type: 'box',
+        name: 'Hero Crate',
+        position: { x: 0, y: 1.2, z: 0 },
+        scale: { x: 1.4, y: 1.4, z: 1.4 },
+        material: { color: '#0ea5e9', emissive: '#082f49', metallic: 0.75, roughness: 0.22, clearCoat: 0.7, alpha: 1, texturePattern: 'grid' },
+        scripts: ['Assets/Scripts/SpinFloat.js']
+      });
+      createMeshEntity({
+        type: 'sphere',
+        name: 'Chrome Orb',
+        position: { x: 3.0, y: 1.2, z: -0.6 },
+        scale: { x: 1.5, y: 1.5, z: 1.5 },
+        material: { color: '#f1f5f9', emissive: '#000000', metallic: 0.98, roughness: 0.07, clearCoat: 1.0, alpha: 1, texturePattern: '' }
+      });
+      createMeshEntity({
+        type: 'torus',
+        name: 'Energy Ring',
+        position: { x: -2.8, y: 1.4, z: -0.4 },
+        rotationDeg: { x: 35, y: 20, z: 0 },
+        scale: { x: 1.3, y: 1.3, z: 1.3 },
+        material: { color: '#a855f7', emissive: '#4c1d95', metallic: 0.8, roughness: 0.18, clearCoat: 0.85, alpha: 1, texturePattern: '' },
+        scripts: ['Assets/Scripts/PulseGlow.js']
+      });
+      selectEntity(hero.id);
+      log('Initialized photorealistic PBR Studio scene.', 'info');
+    }
+
+    // =========================================================================
+    // ENTITY FACTORIES & TWO-WAY TRANSFORM / MATERIAL / CAMERA / LIGHT SYNC
+    // =========================================================================
+    function createMeshEntity(config) {
+      const scene = babylonStore.scene;
+      const id = config.id || nextId('mesh');
+      const type = config.type || 'box';
+      let mesh;
+      if (type === 'sphere') mesh = BABYLON.MeshBuilder.CreateSphere(id, { diameter: 1, segments: 32 }, scene);
+      else if (type === 'cylinder') mesh = BABYLON.MeshBuilder.CreateCylinder(id, { height: 1.2, diameter: 1, tessellation: 28 }, scene);
+      else if (type === 'torus') mesh = BABYLON.MeshBuilder.CreateTorus(id, { diameter: 1.2, thickness: 0.32, tessellation: 32 }, scene);
+      else if (type === 'ground') mesh = BABYLON.MeshBuilder.CreateGround(id, { width: 4, height: 4 }, scene);
+      else mesh = BABYLON.MeshBuilder.CreateBox(id, { size: 1 }, scene);
+      mesh.metadata = { entityId: id };
+      mesh.receiveShadows = true;
+
+      // Photorealistic PBR Material
+      const matCfg = Object.assign({ color: '#38bdf8', emissive: '#000000', metallic: 0.45, roughness: 0.28, clearCoat: 0.3, alpha: 1, texturePattern: '' }, config.material || {});
+      const mat = new BABYLON.PBRMaterial(`${id}_pbr`, scene);
+      mat.albedoColor = BABYLON.Color3.FromHexString(matCfg.color);
+      mat.emissiveColor = BABYLON.Color3.FromHexString(matCfg.emissive);
+      mat.metallic = matCfg.metallic;
+      mat.roughness = matCfg.roughness;
+      mat.clearCoat.isEnabled = (matCfg.clearCoat || 0) > 0;
+      mat.clearCoat.intensity = matCfg.clearCoat || 0;
+      mat.alpha = matCfg.alpha;
+      mat.wireframe = wireframeMode.value;
+      if (matCfg.texturePattern) mat.albedoTexture = createProceduralTexture(matCfg.texturePattern, scene, '#38bdf8', '#0f172a');
+      mesh.material = mat;
+
+      const pos = config.position || { x: 0, y: 1, z: 0 };
+      const rot = config.rotationDeg
+        ? { x: Number(config.rotationDeg.x) || 0, y: Number(config.rotationDeg.y) || 0, z: Number(config.rotationDeg.z) || 0 }
+        : (config.direction ? directionToEulerDeg(config.direction.x, config.direction.y, config.direction.z) : { x: 0, y: 0, z: 0 });
+      const dir = eulerToDirection(degToRad(rot.x), degToRad(rot.y), degToRad(rot.z));
+      const scl = config.scale || { x: 1, y: 1, z: 1 };
+
+      mesh.position.set(pos.x, pos.y, pos.z);
+      mesh.rotation.set(degToRad(rot.x), degToRad(rot.y), degToRad(rot.z));
+      mesh.scaling.set(scl.x, scl.y, scl.z);
+      if (babylonStore.shadowGenerator) babylonStore.shadowGenerator.addShadowCaster(mesh);
+
+      const entity = {
+        id,
+        name: config.name || `${type.charAt(0).toUpperCase() + type.slice(1)}`,
+        type,
+        category: 'mesh',
+        visible: config.visible !== false,
+        position: { x: roundNum(pos.x), y: roundNum(pos.y), z: roundNum(pos.z) },
+        rotationDeg: { x: roundNum(rot.x, 1), y: roundNum(rot.y, 1), z: roundNum(rot.z, 1) },
+        direction: dir,
+        scale: { x: roundNum(scl.x), y: roundNum(scl.y), z: roundNum(scl.z) },
+        material: matCfg,
+        scripts: Array.isArray(config.scripts) ? [...config.scripts] : []
+      };
+      mesh.setEnabled(entity.visible);
+      babylonStore.nodes.set(id, { node: mesh, material: mat });
+      entities.value.push(entity);
+      return entity;
+    }
+
+    function createLightEntity(config) {
+      const scene = babylonStore.scene;
+      const id = config.id || nextId('light');
+      const pos = config.position || { x: 8, y: 12, z: -8 };
+      const scl = config.scale || { x: 1, y: 1, z: 1 };
+      const lCfg = Object.assign({ color: '#fff7ed', intensity: 1.4 }, config.light || {});
+
+      let initDirVec;
+      if (config.direction) {
+        initDirVec = new BABYLON.Vector3(Number(config.direction.x) || 0, Number(config.direction.y) || 0, Number(config.direction.z) || 0);
+      } else if (config.rotationDeg) {
+        const d = eulerToDirection(degToRad(config.rotationDeg.x || 0), degToRad(config.rotationDeg.y || 0), degToRad(config.rotationDeg.z || 0));
+        initDirVec = new BABYLON.Vector3(d.x, d.y, d.z);
+      } else {
+        initDirVec = new BABYLON.Vector3(-pos.x, -pos.y, -pos.z);
+      }
+      if (initDirVec.lengthSquared() < 1e-8) initDirVec = new BABYLON.Vector3(0, -1, 0);
+      initDirVec.normalize();
+
+      const rot = config.rotationDeg
+        ? { x: roundNum(config.rotationDeg.x || 0, 1), y: roundNum(config.rotationDeg.y || 0, 1), z: roundNum(config.rotationDeg.z || 0, 1) }
+        : directionToEulerDeg(initDirVec.x, initDirVec.y, initDirVec.z);
+
+      let light;
+      if (config.type === 'directionalLight') {
+        light = new BABYLON.DirectionalLight(id, initDirVec.clone(), scene);
+        light.position = new BABYLON.Vector3(pos.x, pos.y, pos.z);
+        if (!babylonStore.shadowGenerator) {
+          const sg = new BABYLON.ShadowGenerator(2048, light);
+          sg.useBlurExponentialShadowMap = true;
+          babylonStore.shadowGenerator = sg;
+          entities.value.forEach(e => {
+            if (e.category === 'mesh') {
+              const entry = babylonStore.nodes.get(e.id);
+              if (entry?.node) sg.addShadowCaster(entry.node);
+            }
+          });
+        }
+      } else {
+        light = new BABYLON.PointLight(id, new BABYLON.Vector3(pos.x, pos.y, pos.z), scene);
+      }
+      light.diffuse = BABYLON.Color3.FromHexString(lCfg.color);
+      light.intensity = lCfg.intensity;
+
+      // Interactive 3D Handle Mesh (+ Direction Arrow for Directional Light)
+      const handle = BABYLON.MeshBuilder.CreateSphere(`${id}_h`, { diameter: 0.48 }, scene);
+      const hMat = new BABYLON.StandardMaterial(`${id}_hm`, scene);
+      hMat.emissiveColor = light.diffuse;
+      hMat.disableLighting = true;
+      handle.material = hMat;
+      handle.position.set(pos.x, pos.y, pos.z);
+      handle.rotation.set(degToRad(rot.x), degToRad(rot.y), degToRad(rot.z));
+      handle.scaling.set(scl.x, scl.y, scl.z);
+      handle.metadata = { entityId: id };
+
+      if (config.type === 'directionalLight') {
+        const shaft = BABYLON.MeshBuilder.CreateCylinder(`${id}_shaft`, { height: 1.8, diameter: 0.07 }, scene);
+        shaft.rotation.x = Math.PI / 2; shaft.position.z = 1.0; shaft.material = hMat; shaft.isPickable = false; shaft.parent = handle;
+        const tip = BABYLON.MeshBuilder.CreateCylinder(`${id}_tip`, { height: 0.45, diameterTop: 0, diameterBottom: 0.25 }, scene);
+        tip.rotation.x = Math.PI / 2; tip.position.z = 2.05; tip.material = hMat; tip.isPickable = false; tip.parent = handle;
+      }
+
+      const entity = {
+        id,
+        name: config.name || (config.type === 'directionalLight' ? 'Directional Light' : 'Point Light'),
+        type: config.type || 'pointLight',
+        category: 'light',
+        visible: config.visible !== false,
+        position: { x: roundNum(pos.x), y: roundNum(pos.y), z: roundNum(pos.z) },
+        rotationDeg: rot,
+        direction: { x: roundNum(initDirVec.x, 3), y: roundNum(initDirVec.y, 3), z: roundNum(initDirVec.z, 3) },
+        scale: { x: roundNum(scl.x), y: roundNum(scl.y), z: roundNum(scl.z) },
+        light: lCfg,
+        scripts: Array.isArray(config.scripts) ? [...config.scripts] : []
+      };
+      handle.setEnabled(entity.visible);
+      light.setEnabled(entity.visible);
+      babylonStore.nodes.set(id, { node: handle, light, handleMat: hMat });
+      entities.value.push(entity);
+      return entity;
+    }
+
+    function syncStateFromBabylon(id) {
+      const entity = entities.value.find(e => e.id === id);
+      const entry = babylonStore.nodes.get(id);
+      if (!entity || !entry?.node) return;
+
+      if (entity.type === 'camera') {
+        const cam = entry.node;
+        const pos = cam.position;
+        const fwd = cam.getForwardRay ? cam.getForwardRay().direction.normalize() : new BABYLON.Vector3(0, 0, 1);
+        entity.position.x = roundNum(pos.x); entity.position.y = roundNum(pos.y); entity.position.z = roundNum(pos.z);
+        entity.direction.x = roundNum(fwd.x, 3); entity.direction.y = roundNum(fwd.y, 3); entity.direction.z = roundNum(fwd.z, 3);
+        const rot = directionToEulerDeg(fwd.x, fwd.y, fwd.z);
+        entity.rotationDeg.x = rot.x; entity.rotationDeg.y = rot.y; entity.rotationDeg.z = rot.z;
+        if (entity.camera) entity.camera.fovDeg = Math.round(radToDeg(cam.fov));
+        return;
+      }
+
+      const node = entry.node;
+      entity.position.x = roundNum(node.position.x); entity.position.y = roundNum(node.position.y); entity.position.z = roundNum(node.position.z);
+      const euler = node.rotationQuaternion ? node.rotationQuaternion.toEulerAngles() : node.rotation;
+      entity.rotationDeg.x = roundNum(radToDeg(euler.x), 1); entity.rotationDeg.y = roundNum(radToDeg(euler.y), 1); entity.rotationDeg.z = roundNum(radToDeg(euler.z), 1);
+      const dir = eulerToDirection(euler.x, euler.y, euler.z);
+      entity.direction.x = dir.x; entity.direction.y = dir.y; entity.direction.z = dir.z;
+      entity.scale.x = roundNum(node.scaling.x); entity.scale.y = roundNum(node.scaling.y); entity.scale.z = roundNum(node.scaling.z);
+
+      if (entry.light) {
+        entry.light.position.copyFrom(node.position);
+        if (entry.light.direction) entry.light.direction.set(dir.x, dir.y, dir.z).normalize();
+      }
+    }
+
+    function syncTransformFromState(id) {
+      const entity = entities.value.find(e => e.id === id);
+      const entry = babylonStore.nodes.get(id);
+      if (!entity || !entry?.node) return;
+      const px = Number(entity.position.x) || 0, py = Number(entity.position.y) || 0, pz = Number(entity.position.z) || 0;
+      const rx = degToRad(Number(entity.rotationDeg.x) || 0), ry = degToRad(Number(entity.rotationDeg.y) || 0), rz = degToRad(Number(entity.rotationDeg.z) || 0);
+      const sx = Number(entity.scale.x) || 0.01, sy = Number(entity.scale.y) || 0.01, sz = Number(entity.scale.z) || 0.01;
+      const dir = eulerToDirection(rx, ry, rz);
+      entity.direction.x = dir.x; entity.direction.y = dir.y; entity.direction.z = dir.z;
+
+      if (entity.type === 'camera') {
+        const cam = entry.node;
+        const r = Math.max(2, cam.radius || 10);
+        const newPos = new BABYLON.Vector3(px, py, pz);
+        cam.setTarget(newPos.add(new BABYLON.Vector3(dir.x, dir.y, dir.z).scale(r)));
+        cam.setPosition(newPos);
+        return;
+      }
+
+      entry.node.position.set(px, py, pz);
+      entry.node.rotationQuaternion = null;
+      entry.node.rotation.set(rx, ry, rz);
+      entry.node.scaling.set(sx, sy, sz);
+      if (entry.light) {
+        entry.light.position.copyFrom(entry.node.position);
+        if (entry.light.direction) entry.light.direction.set(dir.x, dir.y, dir.z).normalize();
+      }
+    }
+
+    function syncDirectionFromState(id) {
+      const entity = entities.value.find(e => e.id === id);
+      const entry = babylonStore.nodes.get(id);
+      if (!entity || !entry?.node) return;
+      const v = new BABYLON.Vector3(Number(entity.direction.x) || 0, Number(entity.direction.y) || 0, Number(entity.direction.z) || 0);
+      if (v.lengthSquared() < 1e-8) return;
+      v.normalize();
+      const rot = directionToEulerDeg(v.x, v.y, v.z);
+      entity.rotationDeg.x = rot.x; entity.rotationDeg.y = rot.y; entity.rotationDeg.z = rot.z;
+
+      if (entity.type === 'camera') {
+        const cam = entry.node;
+        cam.setTarget(cam.position.add(v.scale(Math.max(2, cam.radius || 10))));
+        return;
+      }
+      entry.node.rotationQuaternion = null;
+      entry.node.rotation.set(degToRad(rot.x), degToRad(rot.y), degToRad(rot.z));
+      if (entry.light && entry.light.direction) entry.light.direction.copyFrom(v);
+    }
+
+    function normalizeDirection(id) {
+      const entity = entities.value.find(e => e.id === id);
+      if (!entity?.direction) return;
+      const v = new BABYLON.Vector3(Number(entity.direction.x) || 0, Number(entity.direction.y) || 0, Number(entity.direction.z) || 0);
+      if (v.lengthSquared() < 1e-8) v.set(0, 0, 1); else v.normalize();
+      entity.direction.x = roundNum(v.x, 3); entity.direction.y = roundNum(v.y, 3); entity.direction.z = roundNum(v.z, 3);
+      syncDirectionFromState(id);
+    }
+
+    function aimLightAtOrigin(id) {
+      const entity = entities.value.find(e => e.id === id);
+      if (!entity) return;
+      const v = new BABYLON.Vector3(-entity.position.x, -entity.position.y, -entity.position.z);
+      if (v.lengthSquared() < 1e-8) v.set(0, -1, 0); else v.normalize();
+      entity.direction.x = roundNum(v.x, 3); entity.direction.y = roundNum(v.y, 3); entity.direction.z = roundNum(v.z, 3);
+      syncDirectionFromState(id);
+      log(`Aimed ${entity.name} at origin.`, 'action');
+    }
+
+    function syncMaterialFromState(id) {
+      const e = entities.value.find(x => x.id === id);
+      const entry = babylonStore.nodes.get(id);
+      if (!e || !entry?.material) return;
+      const m = entry.material;
+      m.albedoColor = BABYLON.Color3.FromHexString(e.material.color);
+      m.emissiveColor = BABYLON.Color3.FromHexString(e.material.emissive);
+      m.metallic = Number(e.material.metallic);
+      m.roughness = Number(e.material.roughness);
+      m.clearCoat.isEnabled = (Number(e.material.clearCoat) || 0) > 0;
+      m.clearCoat.intensity = Number(e.material.clearCoat) || 0;
+      m.alpha = Number(e.material.alpha);
+      if (e.material.texturePattern) {
+        if (!m.albedoTexture || m._pat !== e.material.texturePattern) {
+          m.albedoTexture?.dispose();
+          m.albedoTexture = createProceduralTexture(e.material.texturePattern, babylonStore.scene);
+          m._pat = e.material.texturePattern;
+        }
+      } else if (m.albedoTexture) {
+        m.albedoTexture.dispose(); m.albedoTexture = null; m._pat = '';
+      }
+    }
+
+    function syncLightFromState(id) {
+      const e = entities.value.find(x => x.id === id);
+      const entry = babylonStore.nodes.get(id);
+      if (!e || !entry?.light) return;
+      const col = BABYLON.Color3.FromHexString(e.light.color);
+      entry.light.diffuse = col;
+      entry.light.intensity = Number(e.light.intensity);
+      if (entry.handleMat) entry.handleMat.emissiveColor = col;
+    }
+
+    function syncCameraSettings(id) {
+      const e = entities.value.find(x => x.id === id);
+      const cam = babylonStore.camera;
+      const pp = babylonStore.pipeline;
+      if (!e?.camera || !cam) return;
+      cam.fov = degToRad(Number(e.camera.fovDeg) || 46);
+      if (pp) {
+        pp.fxaaEnabled = !!e.camera.fxaaEnabled;
+        pp.bloomEnabled = !!e.camera.bloomEnabled;
+        pp.bloomWeight = Number(e.camera.bloomWeight) || 0;
+        pp.imageProcessing.toneMappingEnabled = !!e.camera.acesToneMapping;
+        pp.imageProcessing.exposure = Number(e.camera.exposure) || 1.0;
+        pp.imageProcessing.contrast = Number(e.camera.contrast) || 1.0;
+        pp.imageProcessing.vignetteEnabled = !!e.camera.vignetteEnabled;
+      }
+    }
+
+    function syncVisibilityFromState(id) {
+      const e = entities.value.find(x => x.id === id);
+      const entry = babylonStore.nodes.get(id);
+      if (!e || !entry) return;
+      entry.node?.setEnabled(e.visible);
+      entry.light?.setEnabled(e.visible);
+    }
+
+    function syncEnvironment() {
+      if (!babylonStore.scene) return;
+      babylonStore.scene.clearColor = BABYLON.Color4.FromHexString(sceneEnv.clearColor + 'ff');
+      babylonStore.scene.environmentIntensity = Number(sceneEnv.envIntensity);
+      if (babylonStore.hemiLight) babylonStore.hemiLight.intensity = Number(sceneEnv.ambientIntensity);
+      if (babylonStore.gridMesh) babylonStore.gridMesh.setEnabled(sceneEnv.showGrid);
+    }
+
+    // =========================================================================
+    // SELECTION, TOOLS, SPAWNING & SCENE LIFECYCLE
+    // =========================================================================
+    function attachGizmoToSelected() {
+      const gm = babylonStore.gizmoManager;
+      if (!gm) return;
+      if (playState.value !== 'stopped' || !selectedEntity.value || selectedEntity.value.type === 'camera' || activeTool.value === 'select') {
+        gm.attachToNode(null);
+        return;
+      }
+      const entry = babylonStore.nodes.get(selectedEntity.value.id);
+      gm.attachToNode(entry?.node || null);
+    }
+    function selectEntity(id) {
+      selectedId.value = id;
+      attachGizmoToSelected();
+    }
+    function setTool(tool) {
+      activeTool.value = tool;
+      const gm = babylonStore.gizmoManager;
+      if (!gm) return;
+      gm.positionGizmoEnabled = tool === 'move';
+      gm.rotationGizmoEnabled = tool === 'rotate';
+      gm.scaleGizmoEnabled = tool === 'scale';
+      attachGizmoToSelected();
+    }
+    function toggleGizmoSpace() {
+      gizmoSpace.value = gizmoSpace.value === 'local' ? 'world' : 'local';
+      const gm = babylonStore.gizmoManager;
+      if (!gm) return;
+      const local = gizmoSpace.value === 'local';
+      ['positionGizmo', 'rotationGizmo'].forEach(k => {
+        if (gm.gizmos[k]) gm.gizmos[k].updateGizmoRotationToMatchAttachedMesh = local;
+      });
+    }
+    function toggleWireframe() {
+      wireframeMode.value = !wireframeMode.value;
+      babylonStore.nodes.forEach(entry => { if (entry.material) entry.material.wireframe = wireframeMode.value; });
+    }
+    function resetCamera() {
+      const cam = babylonStore.camera;
+      if (!cam) return;
+      cam.alpha = -Math.PI / 2.6; cam.beta = Math.PI / 3.1; cam.radius = 13;
+      cam.setTarget(new BABYLON.Vector3(0, 1.2, 0));
+      syncStateFromBabylon('main_camera');
+    }
+    function setCameraPreset(p) {
+      const cam = babylonStore.camera;
+      if (!cam) return;
+      if (p === 'persp') return resetCamera();
+      if (p === 'top') { cam.alpha = -Math.PI / 2; cam.beta = 0.05; cam.radius = 16; }
+      else if (p === 'front') { cam.alpha = -Math.PI / 2; cam.beta = Math.PI / 2; cam.radius = 14; }
+      else if (p === 'side') { cam.alpha = 0; cam.beta = Math.PI / 2; cam.radius = 14; }
+      syncStateFromBabylon('main_camera');
+    }
+    function spawnPrimitive(type) {
+      const e = createMeshEntity({
+        type,
+        name: `${type.charAt(0).toUpperCase() + type.slice(1)} ${entities.value.length}`,
+        position: { x: roundNum((Math.random() - 0.5) * 3), y: 1.2, z: roundNum((Math.random() - 0.5) * 3) }
+      });
+      selectEntity(e.id); switchTab('scene');
+      log(`Created ${e.name}`, 'action');
+    }
+    function spawnLight(type) {
+      const isDir = type === 'directionalLight';
+      const e = createLightEntity({
+        type,
+        name: `${isDir ? 'Directional Light' : 'Point Light'} ${entities.value.length}`,
+        position: isDir ? { x: 6, y: 12, z: -6 } : { x: 0, y: 4.5, z: 0 },
+        light: isDir ? { color: '#fff7ed', intensity: 1.4 } : { color: '#38bdf8', intensity: 1.3 }
+      });
+      selectEntity(e.id); switchTab('scene');
+      log(`Created ${e.name}`, 'action');
+    }
+    function duplicateEntity(id) {
+      const s = entities.value.find(e => e.id === id);
+      if (!s || s.type === 'camera') return;
+      const cfg = {
+        type: s.type,
+        name: `${s.name} (Copy)`,
+        position: { x: roundNum(s.position.x + 1.2), y: s.position.y, z: s.position.z },
+        rotationDeg: { ...s.rotationDeg },
+        direction: { ...s.direction },
+        scale: { ...s.scale },
+        scripts: [...(s.scripts || [])]
+      };
+      const c = s.category === 'mesh'
+        ? createMeshEntity({ ...cfg, material: { ...s.material } })
+        : createLightEntity({ ...cfg, light: { ...s.light } });
+      selectEntity(c.id);
+    }
+    function deleteEntity(id) {
+      const idx = entities.value.findIndex(e => e.id === id);
+      if (idx === -1 || entities.value[idx].type === 'camera') return;
+      if (selectedId.value === id) selectEntity(null);
+      const entry = babylonStore.nodes.get(id);
+      if (entry) {
+        if (babylonStore.shadowGenerator && entry.light && babylonStore.shadowGenerator.getLight() === entry.light) {
+          babylonStore.shadowGenerator.dispose(); babylonStore.shadowGenerator = null;
+        }
+        entry.node?.dispose(false, true);
+        entry.material?.dispose();
+        entry.handleMat?.dispose();
+        entry.light?.dispose();
+        babylonStore.nodes.delete(id);
+      }
+      entities.value.splice(idx, 1);
+    }
+    function toggleEntityVisibility(id) {
+      const e = entities.value.find(x => x.id === id);
+      if (e && e.type !== 'camera') { e.visible = !e.visible; syncVisibilityFromState(id); }
+    }
+    function resetTransform(id) {
+      const e = entities.value.find(x => x.id === id);
+      if (!e) return;
+      if (e.type === 'camera') { e.scale = { x: 1, y: 1, z: 1 }; resetCamera(); return; }
+      e.position = { x: 0, y: e.category === 'light' ? 6 : 1, z: 0 };
+      e.rotationDeg = e.type === 'directionalLight' ? { x: 55, y: 0, z: 0 } : { x: 0, y: 0, z: 0 };
+      e.scale = { x: 1, y: 1, z: 1 };
+      syncTransformFromState(id);
+    }
+    function clearSceneObjects() {
+      stopPlayMode(); selectEntity(null);
+      babylonStore.nodes.forEach((entry, id) => {
+        if (id !== 'main_camera') {
+          entry.node?.dispose(false, true);
+          entry.material?.dispose();
+          entry.handleMat?.dispose();
+          entry.light?.dispose();
+        }
+      });
+      if (babylonStore.shadowGenerator) { babylonStore.shadowGenerator.dispose(); babylonStore.shadowGenerator = null; }
+      babylonStore.nodes.clear();
+      const cam = babylonStore.camera;
+      const camEntity = {
+        id: 'main_camera',
+        name: 'Main Camera',
+        type: 'camera',
+        category: 'camera',
+        visible: true,
+        position: { x: 0, y: 5, z: -10 },
+        rotationDeg: { x: 20, y: 0, z: 0 },
+        direction: { x: 0, y: -0.342, z: 0.94 },
+        scale: { x: 1, y: 1, z: 1 },
+        camera: { fovDeg: cam ? Math.round(radToDeg(cam.fov)) : 46, acesToneMapping: true, exposure: 1.1, contrast: 1.15, bloomEnabled: true, bloomWeight: 0.32, vignetteEnabled: true, fxaaEnabled: true },
+        scripts: []
+      };
+      entities.value = [camEntity];
+      babylonStore.nodes.set('main_camera', { node: cam });
+      syncStateFromBabylon('main_camera');
+      syncCameraSettings('main_camera');
+    }
+
+    // =========================================================================
+    // PLAY MODE & UNIVERSAL SCRIPT EXECUTION (MESHES, LIGHTS, CAMERA)
+    // =========================================================================
+    function togglePlayMode() {
+      if (playState.value === 'playing') return stopPlayMode();
+      if (playState.value === 'paused') { playState.value = 'playing'; return; }
+
+      babylonStore.playSnapshots.clear();
+      babylonStore.compiledScripts.clear();
+      babylonStore.playCleanups = [];
+
+      entities.value.forEach(e => {
+        const entry = babylonStore.nodes.get(e.id);
+        if (!entry?.node) return;
+        const snap = {
+          position: { ...e.position },
+          rotationDeg: { ...e.rotationDeg },
+          direction: { ...e.direction },
+          scale: { ...e.scale }
+        };
+        if (e.category === 'mesh' && e.material) snap.material = { ...e.material };
+        else if (e.category === 'light' && e.light) snap.light = { ...e.light };
+        else if (e.type === 'camera') {
+          const cam = entry.node;
+          snap.cameraOrbit = { alpha: cam.alpha, beta: cam.beta, radius: cam.radius, target: cam.getTarget().clone(), fov: cam.fov };
+          if (e.camera) snap.cameraCfg = { ...e.camera };
+        }
+        babylonStore.playSnapshots.set(e.id, snap);
+
+        if (!e.scripts?.length) return;
+        const scriptApi = {
+          log: (m) => log(`[Script] ${m}`, 'info'),
+          entity: e,
+          node: entry.node,
+          light: entry.light || null,
+          camera: babylonStore.camera,
+          pipeline: babylonStore.pipeline,
+          registerCleanup: (fn) => { if (typeof fn === 'function') babylonStore.playCleanups.push(fn); }
+        };
+        const hooksList = [];
+        for (const sp of e.scripts) {
+          const tab = openTabs.value.find(t => t.path === sp);
+          const file = vfs.value.find(n => n.path === sp);
+          const code = tab ? tab.content : file?.content;
+          if (!code) continue;
+          try {
+            const factory = new Function('BABYLON', `${code}\nreturn { onStart: typeof onStart === 'function' ? onStart : null, onUpdate: typeof onUpdate === 'function' ? onUpdate : null };`);
+            const hooks = factory(BABYLON);
+            if (hooks.onStart) hooks.onStart(entry.node, babylonStore.scene, scriptApi);
+            hooksList.push({ path: sp, hooks, api: scriptApi });
+          } catch (err) {
+            log(`Script error in ${sp}: ${err.message}`, 'error');
+          }
+        }
+        if (hooksList.length) babylonStore.compiledScripts.set(e.id, hooksList);
+      });
+
+      playState.value = 'playing';
+      babylonStore.gizmoManager?.attachToNode(null);
+      log('Entered Play Mode — Executing attached VFS scripts.', 'action');
+    }
+
+    function runCompiledScriptsUpdate(dt) {
+      babylonStore.compiledScripts.forEach((hooksList, entityId) => {
+        const entry = babylonStore.nodes.get(entityId);
+        if (!entry?.node) return;
+        for (const item of hooksList) {
+          if (item.hooks.onUpdate) {
+            try {
+              item.hooks.onUpdate(entry.node, dt, babylonStore.scene, item.api);
+              if (entry.light?.direction && entry.node) {
+                const d = entry.light.direction;
+                const rot = directionToEulerDeg(d.x, d.y, d.z);
+                entry.node.rotation.set(degToRad(rot.x), degToRad(rot.y), degToRad(rot.z));
+                entry.node.position.copyFrom(entry.light.position);
+              }
+            } catch (err) {
+              log(`Runtime error in ${item.path}: ${err.message}`, 'error');
+              item.hooks.onUpdate = null;
+            }
+          }
+        }
+      });
+    }
+
+    function togglePauseMode() {
+      if (playState.value === 'playing') playState.value = 'paused';
+      else if (playState.value === 'paused') playState.value = 'playing';
+    }
+
+    function stopPlayMode() {
+      if (playState.value === 'stopped') return;
+      playState.value = 'stopped';
+      babylonStore.compiledScripts.clear();
+      babylonStore.playCleanups.forEach(fn => { try { fn(); } catch {} });
+      babylonStore.playCleanups = [];
+
+      babylonStore.playSnapshots.forEach((snap, id) => {
+        const e = entities.value.find(x => x.id === id);
+        const entry = babylonStore.nodes.get(id);
+        if (!e || !entry) return;
+        e.position = { ...snap.position };
+        e.rotationDeg = { ...snap.rotationDeg };
+        e.direction = { ...snap.direction };
+        e.scale = { ...snap.scale };
+        if (e.type === 'camera' && snap.cameraOrbit && entry.node) {
+          const cam = entry.node;
+          cam.setTarget(snap.cameraOrbit.target);
+          cam.alpha = snap.cameraOrbit.alpha; cam.beta = snap.cameraOrbit.beta; cam.radius = snap.cameraOrbit.radius; cam.fov = snap.cameraOrbit.fov;
+          if (snap.cameraCfg) { e.camera = { ...snap.cameraCfg }; syncCameraSettings(id); }
+          syncStateFromBabylon(id);
+        } else {
+          syncTransformFromState(id);
+          if (e.category === 'mesh' && snap.material) { e.material = { ...snap.material }; syncMaterialFromState(id); }
+          else if (e.category === 'light' && snap.light) { e.light = { ...snap.light }; syncLightFromState(id); }
+        }
+      });
+      babylonStore.playSnapshots.clear();
+      attachGizmoToSelected();
+      log('Stopped Play Mode — Scene restored.', 'action');
+    }
+
+    // =========================================================================
+    // PREFABS, MATERIALS, TEXTURES & DRAG-DROP
+    // =========================================================================
+    function instantiatePrefab(path, overridePos) {
+      const node = vfs.value.find(n => n.path === path);
+      if (!node) return;
+      try {
+        const data = JSON.parse(node.content);
+        const e = createMeshEntity({
+          ...data,
+          position: overridePos || { x: roundNum((Math.random() - 0.5) * 4), y: 1.5, z: roundNum((Math.random() - 0.5) * 4) }
+        });
+        selectEntity(e.id); switchTab('scene');
+        log(`Spawned prefab ${data.name || path}`, 'action');
+      } catch (err) {
+        log(`Invalid prefab JSON (${path}): ${err.message}`, 'error');
+      }
+    }
+    function saveEntityAsPrefab(id) {
+      const e = entities.value.find(x => x.id === id);
+      if (!e || e.category !== 'mesh') return;
+      const safeName = e.name.replace(/[^a-zA-Z0-9_-]/g, '');
+      const path = `Assets/Prefabs/${safeName || 'Prefab'}.prefab.json`;
+      const payload = { name: e.name, type: e.type, scale: { ...e.scale }, material: { ...e.material }, scripts: [...(e.scripts || [])] };
+      writeVfsFile(path, JSON.stringify(payload, null, 2));
+      log(`Saved prefab: ${path}`, 'action');
+      showToast(`Saved Prefab: ${path.split('/').pop()}`, 'info');
+    }
+    function applyVfsMaterialToSelected(path) {
+      if (!selectedEntity.value || selectedEntity.value.category !== 'mesh') return showToast('Select a mesh to apply material.', 'warn');
+      const node = vfs.value.find(n => n.path === path);
+      if (!node) return;
+      try {
+        Object.assign(selectedEntity.value.material, JSON.parse(node.content));
+        syncMaterialFromState(selectedEntity.value.id);
+        log(`Applied ${path.split('/').pop()} to ${selectedEntity.value.name}`, 'action');
+      } catch (err) { log(`Material error: ${err.message}`, 'error'); }
+    }
+    function applyVfsTextureToSelected(path) {
+      if (!selectedEntity.value || selectedEntity.value.category !== 'mesh') return showToast('Select a mesh to apply texture.', 'warn');
+      const node = vfs.value.find(n => n.path === path);
+      if (!node) return;
+      try {
+        const t = JSON.parse(node.content);
+        selectedEntity.value.material.texturePattern = t.pattern || 'grid';
+        syncMaterialFromState(selectedEntity.value.id);
+      } catch (err) { log(`Texture error: ${err.message}`, 'error'); }
+    }
+    function attachScriptToSelected(scriptPath) {
+      if (!selectedEntity.value) return showToast('Select any object (mesh, light, or camera) first.', 'warn');
+      if (!selectedEntity.value.scripts) selectedEntity.value.scripts = [];
+      if (!selectedEntity.value.scripts.includes(scriptPath)) {
+        selectedEntity.value.scripts.push(scriptPath);
+        log(`Attached ${scriptPath.split('/').pop()} to ${selectedEntity.value.name}`, 'action');
+        showToast(`Attached to ${selectedEntity.value.name}`, 'info');
+      }
+    }
+    function handleAssetDoubleClick(item) {
+      if (item.type === 'folder') { currentFolder.value = item.path; assetSearch.value = ''; }
+      else if (item.name.endsWith('.prefab.json')) instantiatePrefab(item.path);
+      else openFileInTab(item.path);
+    }
+    function handleAssetDragStart(event, item) { event.dataTransfer.setData('text/plain', item.path); }
+    function handleViewportDrop(event) {
+      isDraggingOverViewport.value = false;
+      if (event.dataTransfer.files?.length) return; // Handled by global drop
+      const path = event.dataTransfer.getData('text/plain');
+      if (!path) return;
+      if (babylonStore.scene && canvasRef.value) {
+        const rect = canvasRef.value.getBoundingClientRect();
+        const pick = babylonStore.scene.pick(event.clientX - rect.left, event.clientY - rect.top);
+        if (pick?.hit && pick.pickedMesh?.metadata?.entityId) selectEntity(pick.pickedMesh.metadata.entityId);
+      }
+      if (path.endsWith('.prefab.json')) instantiatePrefab(path);
+      else if (path.endsWith('.mat.json')) applyVfsMaterialToSelected(path);
+      else if (path.endsWith('.tex.json')) applyVfsTextureToSelected(path);
+      else if (path.endsWith('.js')) attachScriptToSelected(path);
+    }
+
+    // =========================================================================
+    // TABBED CODEMIRROR 6 EDITOR
+    // =========================================================================
+    async function openFileInTab(path) {
+      const node = vfs.value.find(n => n.path === path && n.type === 'file');
+      if (!node) return;
+      let tab = openTabs.value.find(t => t.path === path);
+      if (!tab) {
+        tab = { path, name: path.split('/').pop(), content: node.content || '', dirty: false };
+        openTabs.value.push(tab);
+      }
+      await switchTab(path);
+    }
+
+    async function switchTab(tabId) {
+      activeTabId.value = tabId;
+      if (tabId === 'scene') {
+        nextTick(() => babylonStore.engine?.resize());
+        return;
+      }
+      const tab = openTabs.value.find(t => t.path === tabId);
+      if (tab) {
+        await nextTick();
+        await syncCodeMirrorContent(tab.content, tab.path);
+      }
+    }
+
+    function closeTab(path) {
+      const idx = openTabs.value.findIndex(t => t.path === path);
+      if (idx === -1) return;
+      openTabs.value.splice(idx, 1);
+      if (activeTabId.value === path) {
+        const next = openTabs.value[Math.max(0, idx - 1)];
+        switchTab(next ? next.path : 'scene');
+      }
+    }
+
+    async function syncCodeMirrorContent(content, path) {
+      const cmLib = await loadCodeMirror();
+      if (!cmLib || !cmHostRef.value) {
+        cmFallback.value = true;
+        fallbackCode.value = content;
+        return;
+      }
+      cmFallback.value = false;
+      const langExt = path.endsWith('.json') ? cmLib.json() : cmLib.javascript();
+      const state = cmLib.EditorState.create({
+        doc: content,
+        extensions: [
+          cmLib.basicSetup,
+          langExt,
+          cmLib.oneDark,
+          cmLib.EditorView.updateListener.of((upd) => {
+            if (upd.selectionSet) {
+              const head = upd.state.selection.main.head;
+              const line = upd.state.doc.lineAt(head);
+              editorCursor.line = line.number;
+              editorCursor.col = head - line.from + 1;
+            }
+            if (upd.docChanged && !babylonStore.isUpdatingCm) {
+              const t = openTabs.value.find(x => x.path === activeTabId.value);
+              if (t) { t.content = upd.state.doc.toString(); t.dirty = true; }
+            }
+          }),
+          cmLib.EditorView.domEventHandlers({
+            keydown: (e) => {
+              if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); saveActiveTab(); return true; }
+            }
+          })
+        ]
+      });
+      babylonStore.isUpdatingCm = true;
+      if (babylonStore.cmView) babylonStore.cmView.setState(state);
+      else babylonStore.cmView = new cmLib.EditorView({ state, parent: cmHostRef.value });
+      babylonStore.isUpdatingCm = false;
+    }
+
+    function onFallbackCodeInput() {
+      const t = activeTabObj.value;
+      if (t) { t.content = fallbackCode.value; t.dirty = true; }
+    }
+
+    function saveActiveTab() {
+      const t = activeTabObj.value;
+      if (!t) return;
+      writeVfsFile(t.path, t.content);
+      t.dirty = false;
+      log(`Saved ${t.path}`, 'action');
+      showToast(`Saved ${t.name}`, 'info');
+    }
+
+    function formatActiveCode() {
+      const t = activeTabObj.value;
+      if (!t) return;
+      if (t.path.endsWith('.json')) {
+        try {
+          t.content = JSON.stringify(JSON.parse(t.content), null, 2);
+          t.dirty = true;
+          syncCodeMirrorContent(t.content, t.path);
+          showToast('Formatted JSON', 'info');
+        } catch (err) { showToast(`JSON syntax error: ${err.message}`, 'error'); }
+      } else {
+        t.content = t.content.replace(/[ \t]+$/gm, '');
+        t.dirty = true;
+        syncCodeMirrorContent(t.content, t.path);
+        showToast('Cleaned trailing whitespace', 'info');
+      }
+    }
+
+    // =========================================================================
+    // FULL PROJECT EXPORT / IMPORT (.babylonproject.json)
+    // =========================================================================
+    function buildFullProjectPayload() {
+      // Flush active open tab drafts into snapshot
+      const vfsSnapshot = vfs.value.map(n => {
+        const tab = openTabs.value.find(t => t.path === n.path);
+        return tab ? { ...n, content: tab.content } : { ...n };
+      });
+      const cam = babylonStore.camera;
+      const target = cam ? cam.getTarget() : { x: 0, y: 1.2, z: 0 };
+      const camEntity = entities.value.find(e => e.id === 'main_camera');
+
+      return {
+        format: 'babylon-unity-studio-project',
+        version: '2.0',
+        exportedAt: new Date().toISOString(),
+        projectMeta: {
+          name: (projectName.value || 'BabylonStudioProject').trim(),
+          gridVisible: sceneEnv.showGrid,
+          wireframeMode: wireframeMode.value,
+          gizmoMode: activeTool.value,
+          gizmoSpace: gizmoSpace.value,
+          camera: cam ? {
+            alpha: roundNum(cam.alpha, 4),
+            beta: roundNum(cam.beta, 4),
+            radius: roundNum(cam.radius, 3),
+            fov: roundNum(cam.fov, 4),
+            target: { x: roundNum(target.x, 3), y: roundNum(target.y, 3), z: roundNum(target.z, 3) }
+          } : null
+        },
+        scene: {
+          env: { ...sceneEnv },
+          cameraEntity: camEntity ? JSON.parse(JSON.stringify(camEntity)) : null,
+          entities: entities.value.filter(e => e.type !== 'camera').map(e => JSON.parse(JSON.stringify(e)))
+        },
+        vfs: vfsSnapshot,
+        workspace: {
+          openTabs: openTabs.value.map(t => t.path),
+          activeTabId: activeTabId.value,
+          currentFolder: currentFolder.value,
+          assetViewMode: assetViewMode.value,
+          assetThumbSize: assetThumbSize.value
+        }
+      };
+    }
+
+    function downloadJson(obj, filename) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = filename; a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportFullProject() {
+      const payload = buildFullProjectPayload();
+      const safe = payload.projectMeta.name.replace(/[^a-zA-Z0-9_-]/g, '_') || 'Project';
+      downloadJson(payload, `${safe}.babylonproject.json`);
+      log(`Exported Full Project: ${safe}.babylonproject.json`, 'action');
+      showToast(`Exported ${safe}.babylonproject.json`, 'info');
+    }
+
+    function exportSceneJson() {
+      const camEntity = entities.value.find(e => e.id === 'main_camera');
+      downloadJson({
+        env: { ...sceneEnv },
+        cameraEntity: camEntity ? JSON.parse(JSON.stringify(camEntity)) : null,
+        entities: entities.value.filter(e => e.type !== 'camera')
+      }, `${projectName.value || 'scene'}.scene.json`);
+      showToast('Exported standalone Scene JSON', 'info');
+    }
+
+    function openProjectJsonModal() {
+      Object.assign(dialog, {
+        open: true,
+        mode: 'json',
+        title: `Project JSON Inspector — ${projectName.value}`,
+        message: 'Complete portable project snapshot (Scene + VFS + Camera + Workspace).',
+        jsonText: JSON.stringify(buildFullProjectPayload(), null, 2)
+      });
+    }
+
+    function triggerImportJson() { importInputRef.value?.click(); }
+
+    function handleImportJson(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      importJsonFile(file);
+      event.target.value = '';
+    }
+
+    function importJsonFile(file) {
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(reader.result);
+          if (data.format === 'babylon-unity-studio-project' && data.scene && Array.isArray(data.vfs)) {
+            loadFullProjectData(data, file.name);
+          } else if (Array.isArray(data.entities)) {
+            loadStandaloneSceneData(data, file.name);
+          } else {
+            throw new Error('Unrecognized JSON format.');
+          }
+        } catch (err) {
+          log(`Import error: ${err.message}`, 'error');
+          showToast(`Import failed: ${err.message}`, 'error');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function loadFullProjectData(data, filename) {
+      const meta = data.projectMeta || {};
+      if (meta.name) projectName.value = meta.name;
+      vfs.value = data.vfs;
+      persistVfs();
+      rebuildThumbnails();
+
+      clearSceneObjects();
+      if (data.scene.env) { Object.assign(sceneEnv, data.scene.env); syncEnvironment(); }
+      (data.scene.entities || []).filter(x => x.category === 'light').forEach(x => createLightEntity(x));
+      (data.scene.entities || []).filter(x => x.category === 'mesh').forEach(x => createMeshEntity(x));
+
+      if (meta.camera && babylonStore.camera) {
+        const cam = babylonStore.camera;
+        cam.alpha = meta.camera.alpha ?? cam.alpha;
+        cam.beta = meta.camera.beta ?? cam.beta;
+        cam.radius = meta.camera.radius ?? cam.radius;
+        if (typeof meta.camera.fov === 'number') cam.fov = meta.camera.fov;
+        if (meta.camera.target) cam.setTarget(new BABYLON.Vector3(meta.camera.target.x, meta.camera.target.y, meta.camera.target.z));
+      }
+      if (data.scene.cameraEntity) {
+        const camEntity = entities.value.find(e => e.id === 'main_camera');
+        if (camEntity) {
+          if (data.scene.cameraEntity.name) camEntity.name = data.scene.cameraEntity.name;
+          if (data.scene.cameraEntity.scale) camEntity.scale = { ...data.scene.cameraEntity.scale };
+          if (Array.isArray(data.scene.cameraEntity.scripts)) camEntity.scripts = [...data.scene.cameraEntity.scripts];
+          if (data.scene.cameraEntity.camera) { Object.assign(camEntity.camera, data.scene.cameraEntity.camera); syncCameraSettings('main_camera'); }
+        }
+      }
+      syncStateFromBabylon('main_camera');
+
+      // Restore Workspace
+      openTabs.value = [];
+      const ws = data.workspace || {};
+      currentFolder.value = ws.currentFolder || 'Assets';
+      if (ws.assetViewMode) assetViewMode.value = ws.assetViewMode;
+      if (ws.assetThumbSize) assetThumbSize.value = ws.assetThumbSize;
+      (ws.openTabs || []).forEach(p => {
+        const n = vfs.value.find(x => x.path === p && x.type === 'file');
+        if (n) openTabs.value.push({ path: p, name: p.split('/').pop(), content: n.content || '', dirty: false });
+      });
+      switchTab(ws.activeTabId && (ws.activeTabId === 'scene' || openTabs.value.some(t => t.path === ws.activeTabId)) ? ws.activeTabId : 'scene');
+      log(`Imported Full Project from ${filename}`, 'action');
+      showToast(`Imported ${projectName.value}`, 'info');
+    }
+
+    function loadStandaloneSceneData(data, filename) {
+      clearSceneObjects();
+      if (data.env) { Object.assign(sceneEnv, data.env); syncEnvironment(); }
+      (data.entities || []).filter(x => x.category === 'light').forEach(x => createLightEntity(x));
+      (data.entities || []).filter(x => x.category === 'mesh').forEach(x => createMeshEntity(x));
+      if (data.cameraEntity) {
+        const camEntity = entities.value.find(e => e.id === 'main_camera');
+        if (camEntity) {
+          if (data.cameraEntity.scale) camEntity.scale = { ...data.cameraEntity.scale };
+          if (Array.isArray(data.cameraEntity.scripts)) camEntity.scripts = [...data.cameraEntity.scripts];
+          if (data.cameraEntity.camera) { Object.assign(camEntity.camera, data.cameraEntity.camera); syncCameraSettings('main_camera'); }
+        }
+      }
+      log(`Imported standalone Scene from ${filename}`, 'action');
+      showToast(`Imported Scene: ${filename}`, 'info');
+    }
+
+    function onWindowDragOver(e) {
+      if (e.dataTransfer?.types?.includes('Files')) isDraggingExternalFile.value = true;
+    }
+    function onWindowDragLeave(e) {
+      if (e.clientX <= 0 || e.clientY <= 0 || e.clientX >= window.innerWidth || e.clientY >= window.innerHeight) {
+        isDraggingExternalFile.value = false;
+      }
+    }
+    function onWindowDrop(e) {
+      isDraggingExternalFile.value = false;
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.name.endsWith('.json')) importJsonFile(file);
+    }
+
+    // =========================================================================
+    // GEMINI AI CODE ASSISTANT (FULL VFS CONTEXT + ONE-CLICK APPLY)
+    // =========================================================================
+    function buildVfsContextForAi() {
+      const filesText = vfs.value
+        .filter(n => n.type === 'file')
+        .map(n => {
+          const tab = openTabs.value.find(t => t.path === n.path);
+          const content = tab ? tab.content : (n.content || '');
+          return `--- FILE: ${n.path} ---\n${content}`;
+        })
+        .join('\n\n');
+      const sceneSummary = entities.value
+        .map(e => `- ${e.name} (${e.type}, pos:[${e.position.x},${e.position.y},${e.position.z}], dir:[${e.direction.x},${e.direction.y},${e.direction.z}], scale:[${e.scale.x},${e.scale.y},${e.scale.z}], scripts:${JSON.stringify(e.scripts || [])})`)
+        .join('\n');
+      return `ACTIVE TAB: ${activeTabId.value}\n\nSCENE OBJECTS:\n${sceneSummary}\n\nVIRTUAL FILE SYSTEM (${vfsFileCount.value} files):\n${filesText}`;
+    }
+
+    function parseAiResponseSegments(text) {
+      const fenceRegex = new RegExp(CODE_FENCE + '([a-zA-Z0-9_-]*)(?::([^\\n]+))?\\n([\\s\\S]*?)' + CODE_FENCE, 'g');
+      const segments = [];
+      let lastIndex = 0;
+      let match;
+      while ((match = fenceRegex.exec(text)) !== null) {
+        if (match.index > lastIndex) segments.push({ type: 'text', text: text.slice(lastIndex, match.index).trim() });
+        segments.push({ type: 'code', lang: match[1] || 'js', path: (match[2] || '').trim(), code: match[3].trimEnd() });
+        lastIndex = fenceRegex.lastIndex;
+      }
+      if (lastIndex < text.length) segments.push({ type: 'text', text: text.slice(lastIndex).trim() });
+      return segments.filter(s => s.type === 'code' || s.text.length > 0);
+    }
+
+    async function fetchGeminiWithBackoff(payload) {
+      const apiKey = '';
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (res.ok) return res.json();
+        if (attempt < delays.length && (res.status === 429 || res.status >= 500)) {
+          await new Promise(r => setTimeout(r, delays[attempt]));
+          continue;
+        }
+        throw new Error(`HTTP ${res.status}`);
+      }
+    }
+
+    function sendQuickPrompt(text) {
+      aiInput.value = text;
+      sendAiMessage();
+    }
+
+    async function sendAiMessage() {
+      const prompt = aiInput.value.trim();
+      if (!prompt || aiLoading.value) return;
+      aiInput.value = '';
+      aiMessages.value.push({ role: 'user', segments: [{ type: 'text', text: prompt }] });
+      aiLoading.value = true;
+      nextTick(() => { if (aiScrollRef.value) aiScrollRef.value.scrollTop = aiScrollRef.value.scrollHeight; });
+
+      const systemPrompt = [
+        'You are the built-in Gemini AI Code Assistant inside BabylonUnity Studio (a Unity-like 3D editor powered by Babylon.js).',
+        'Every world object (meshes, directional lights, point lights, Main Camera) has position, rotationDeg, direction, scale, and attachable VFS scripts.',
+        'Scripts in Assets/Scripts/*.js implement: function onStart(target, scene, api) and function onUpdate(target, dt, scene, api).',
+        'api provides: { log, entity, node, light, camera, pipeline, registerCleanup }.',
+        'Whenever creating or modifying a VFS file, ALWAYS put its exact VFS path after a colon on the opening fence, e.g.:',
+        CODE_FENCE + 'js:Assets/Scripts/MyScript.js',
+        '// complete file content',
+        CODE_FENCE
+      ].join('\n');
+
+      try {
+        const result = await fetchGeminiWithBackoff({
+          contents: [{ parts: [{ text: `${buildVfsContextForAi()}\n\nUSER REQUEST:\n${prompt}` }] }],
+          systemInstruction: { parts: [{ text: systemPrompt }] }
+        });
+        const reply = result?.candidates?.[0]?.content?.parts?.[0]?.text || 'No response received from Gemini.';
+        aiMessages.value.push({ role: 'model', segments: parseAiResponseSegments(reply) });
+      } catch (err) {
+        aiMessages.value.push({ role: 'model', segments: [{ type: 'text', text: `AI request failed (${err.message}).` }] });
+        log(`Gemini AI error: ${err.message}`, 'error');
+      } finally {
+        aiLoading.value = false;
+        nextTick(() => { if (aiScrollRef.value) aiScrollRef.value.scrollTop = aiScrollRef.value.scrollHeight; });
+      }
+    }
+
+    function applyAiCodeBlock(path, code) {
+      writeVfsFile(path, code);
+      openFileInTab(path);
+      log(`AI applied code to ${path}`, 'action');
+      showToast(`Updated ${path.split('/').pop()}`, 'info');
+    }
+
+    // Keyboard Shortcuts (Q/W/E/R tools when in Scene tab)
+    function onKeyDown(e) {
+      const tag = document.activeElement?.tagName?.toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || activeTabId.value !== 'scene') return;
+      const k = e.key.toLowerCase();
+      if (k === 'q') setTool('select');
+      else if (k === 'w') setTool('move');
+      else if (k === 'e') setTool('rotate');
+      else if (k === 'r') setTool('scale');
+      else if (k === 'delete' && selectedId.value) deleteEntity(selectedId.value);
+    }
+
+    onMounted(() => {
+      initVfs();
+      initBabylon();
+      window.addEventListener('keydown', onKeyDown);
+    });
+
+    onBeforeUnmount(() => {
+      window.removeEventListener('keydown', onKeyDown);
+      babylonStore.engine?.dispose();
+    });
+
+    return {
+      canvasRef, cmHostRef, importInputRef, aiScrollRef,
+      projectName, openMenu, activeTool, gizmoSpace, wireframeMode, playState,
+      bottomCollapsed, bottomTab, hierarchySearch, isDraggingOverViewport, isDraggingExternalFile, stats, logs,
+      entities, selectedId, selectedEntity, filteredEntities, sceneEnv,
+      vfs, assetThumbnails, currentFolder, assetSearch, assetViewMode, assetThumbSize, selectedAssetPath,
+      vfsFileCount, vfsScripts, vfsFolders, folderBreadcrumbs, visibleAssets,
+      activeTabId, openTabs, activeTabObj, editorCursor, cmFallback, fallbackCode,
+      aiMessages, aiInput, aiLoading, dialog, toast,
+      toggleMenu, closeMenus, fileIconClass, copyText, confirmAction, submitDialog,
+      setTool, toggleGizmoSpace, toggleWireframe, togglePlayMode, togglePauseMode, stopPlayMode,
+      selectEntity, spawnPrimitive, spawnLight, duplicateEntity, deleteEntity, toggleEntityVisibility, resetTransform,
+      syncTransformFromState, syncDirectionFromState, normalizeDirection, aimLightAtOrigin, syncCameraSettings,
+      syncMaterialFromState, syncLightFromState, syncVisibilityFromState, syncEnvironment,
+      resetCamera, setCameraPreset, clearSceneObjects, createDefaultScene, resetVfs,
+      instantiatePrefab, saveEntityAsPrefab, attachScriptToSelected,
+      handleAssetDoubleClick, handleAssetDragStart, handleViewportDrop,
+      promptCreateVfsItem, promptRenameVfsItem, deleteVfsItem, vfsHasPath,
+      openFileInTab, switchTab, closeTab, saveActiveTab, formatActiveCode, onFallbackCodeInput,
+      exportFullProject, exportSceneJson, openProjectJsonModal, triggerImportJson, handleImportJson,
+      onWindowDragOver, onWindowDragLeave, onWindowDrop,
+      sendAiMessage, sendQuickPrompt, applyAiCodeBlock
+    };
+  }
+}).mount('#app');
+</script>
+</body>
+</html>

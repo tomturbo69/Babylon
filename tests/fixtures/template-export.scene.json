@@ -1,0 +1,231 @@
+{
+  "env": {
+    "clearColor": "#171b24",
+    "ambientIntensity": 0.45,
+    "envIntensity": 1,
+    "showGrid": true
+  },
+  "cameraEntity": {
+    "id": "main_camera",
+    "name": "Main Camera",
+    "type": "camera",
+    "category": "camera",
+    "visible": true,
+    "position": {
+      "x": 3.91,
+      "y": 8.08,
+      "z": -10.32
+    },
+    "rotationDeg": {
+      "x": 31.9,
+      "y": -20.8,
+      "z": 0
+    },
+    "direction": {
+      "x": -0.301,
+      "y": -0.529,
+      "z": 0.793
+    },
+    "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+    },
+    "camera": {
+      "fovDeg": 46,
+      "acesToneMapping": true,
+      "exposure": 1.1,
+      "contrast": 1.15,
+      "bloomEnabled": true,
+      "bloomWeight": 0.32,
+      "vignetteEnabled": true,
+      "fxaaEnabled": true
+    },
+    "scripts": [
+      "Assets/Scripts/CameraOrbitFX.js"
+    ]
+  },
+  "entities": [
+    {
+      "id": "light_my1p4l09_2",
+      "name": "Sun Directional Light",
+      "type": "directionalLight",
+      "category": "light",
+      "visible": true,
+      "position": {
+        "x": 8,
+        "y": 12,
+        "z": -8
+      },
+      "rotationDeg": {
+        "x": 46.7,
+        "y": -45,
+        "z": 0
+      },
+      "direction": {
+        "x": -0.485,
+        "y": -0.728,
+        "z": 0.485
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "light": {
+        "color": "#fff7ed",
+        "intensity": 1.6
+      },
+      "scripts": [
+        "Assets/Scripts/SunCycle.js"
+      ]
+    },
+    {
+      "id": "light_my1p4l0i_3",
+      "name": "Cyan Rim Light",
+      "type": "pointLight",
+      "category": "light",
+      "visible": true,
+      "position": {
+        "x": -4.5,
+        "y": 3.5,
+        "z": 3
+      },
+      "rotationDeg": {
+        "x": 32.9,
+        "y": 123.7,
+        "z": 0
+      },
+      "direction": {
+        "x": 0.699,
+        "y": -0.543,
+        "z": -0.466
+      },
+      "scale": {
+        "x": 1,
+        "y": 1,
+        "z": 1
+      },
+      "light": {
+        "color": "#38bdf8",
+        "intensity": 1.2
+      },
+      "scripts": []
+    },
+    {
+      "id": "mesh_my1p4l0m_4",
+      "name": "Hero Crate",
+      "type": "box",
+      "category": "mesh",
+      "visible": true,
+      "position": {
+        "x": 0,
+        "y": 1.2,
+        "z": 0
+      },
+      "rotationDeg": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "direction": {
+        "x": 0,
+        "y": 0,
+        "z": 1
+      },
+      "scale": {
+        "x": 1.4,
+        "y": 1.4,
+        "z": 1.4
+      },
+      "material": {
+        "color": "#0ea5e9",
+        "emissive": "#082f49",
+        "metallic": 0.75,
+        "roughness": 0.22,
+        "clearCoat": 0.7,
+        "alpha": 1,
+        "texturePattern": "grid"
+      },
+      "scripts": [
+        "Assets/Scripts/SpinFloat.js"
+      ]
+    },
+    {
+      "id": "mesh_my1p4l0r_6",
+      "name": "Chrome Orb",
+      "type": "sphere",
+      "category": "mesh",
+      "visible": true,
+      "position": {
+        "x": 3,
+        "y": 1.2,
+        "z": -0.6
+      },
+      "rotationDeg": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "direction": {
+        "x": 0,
+        "y": 0,
+        "z": 1
+      },
+      "scale": {
+        "x": 1.5,
+        "y": 1.5,
+        "z": 1.5
+      },
+      "material": {
+        "color": "#f1f5f9",
+        "emissive": "#000000",
+        "metallic": 0.98,
+        "roughness": 0.07,
+        "clearCoat": 1,
+        "alpha": 1,
+        "texturePattern": ""
+      },
+      "scripts": []
+    },
+    {
+      "id": "mesh_my1p4l0u_7",
+      "name": "Energy Ring",
+      "type": "torus",
+      "category": "mesh",
+      "visible": true,
+      "position": {
+        "x": -2.8,
+        "y": 1.4,
+        "z": -0.4
+      },
+      "rotationDeg": {
+        "x": 35,
+        "y": 20,
+        "z": 0
+      },
+      "direction": {
+        "x": 0.28,
+        "y": -0.574,
+        "z": 0.77
+      },
+      "scale": {
+        "x": 1.3,
+        "y": 1.3,
+        "z": 1.3
+      },
+      "material": {
+        "color": "#a855f7",
+        "emissive": "#4c1d95",
+        "metallic": 0.8,
+        "roughness": 0.18,
+        "clearCoat": 0.85,
+        "alpha": 1,
+        "texturePattern": ""
+      },
+      "scripts": [
+        "Assets/Scripts/PulseGlow.js"
+      ]
+    }
+  ]
+}

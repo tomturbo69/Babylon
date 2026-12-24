@@ -1,0 +1,56 @@
+{
+  "formatVersion": 1,
+  "name": "Energy Torus",
+  "entities": [
+    {
+      "id": "energy_torus",
+      "name": "Energy Torus",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1.3,
+          "y": 1.3,
+          "z": 1.3
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": {
+          "color": "#a855f7",
+          "emissive": "#581c87",
+          "metallic": 0.8,
+          "roughness": 0.2,
+          "clearCoat": 0.8,
+          "alpha": 1,
+          "texturePattern": ""
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/SpinFloat.ts",
+            "enabled": true
+          },
+          {
+            "src": "Assets/Scripts/PulseGlow.ts",
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

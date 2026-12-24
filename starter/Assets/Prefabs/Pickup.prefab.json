@@ -1,0 +1,55 @@
+{
+  "formatVersion": 1,
+  "name": "Pickup",
+  "entities": [
+    {
+      "id": "pickup",
+      "name": "Pickup",
+      "parent": null,
+      "enabled": true,
+      "tags": [
+        "pickup"
+      ],
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 90,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 0.8,
+          "y": 0.8,
+          "z": 0.8
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "primitive",
+          "shape": "torus",
+          "castShadows": true,
+          "receiveShadows": false
+        },
+        "material": "Assets/Materials/Pickup.mat.json",
+        "physics": {
+          "body": "kinematic",
+          "shape": "sphere",
+          "mass": 1,
+          "friction": 0.6,
+          "restitution": 0.1,
+          "trigger": true
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Pickup.ts",
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ]
+}

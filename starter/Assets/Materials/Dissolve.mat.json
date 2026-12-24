@@ -1,0 +1,20 @@
+{
+  "color": "#64748b",
+  "emissive": "#000000",
+  "metallic": 0.6,
+  "roughness": 0.35,
+  "clearCoat": 0,
+  "alpha": 1,
+  "texturePattern": "",
+  "doubleSided": true,
+  "shader": "Assets/Shaders/Dissolve.pbr.glsl",
+  "shaderParams": {
+    "amount": 0.6,
+    "animate": true,
+    "speed": 0.8,
+    "noiseScale": 3,
+    "edgeWidth": 0.08,
+    "edgeColor": "#ff7a1a",
+    "edgeGlow": 5
+  }
+}

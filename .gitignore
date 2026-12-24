@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dist-player/
+target/
+src-tauri/gen/
+src-tauri/resources/
+.cargo/config.toml
+*.log
