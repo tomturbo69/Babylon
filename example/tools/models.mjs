@@ -254,12 +254,62 @@ const pool = () => {
 }
 /** In fans, because piece() wants convex shapes. */
 const poolWater = () => { const s = S(), e = kidney(0.02); for (let i = 0; i < 48; i++) { const j = (i + 1) % 48; s.piece([[[0, 0.07, 0], [e[i][0], 0.07, e[i][1]], [e[j][0], 0.07, e[j][1]]], [[0, 0, 0], [e[i][0], 0, e[i][1]], [e[j][0], 0, e[j][1]]]], '#ffffff', { crease: 5 }) } return s }
+/** Cloth behind an aeroplane: 26 m long and 5 m high, starting at the tow line, so that uv.x grows towards the loose end. */
+const banner = () => {
+  const s = S(), n = 52, len = 26, z0 = -13, h = 2.5
+  for (const side of [1, -1]) for (let k = 0; k < n; k++) {
+    const a = k / n, b = (k + 1) / n, za = z0 - a * len, zb = z0 - b * len, x = side * 0.01
+    // The side at +x is marked by uv.y + 2, because the text has to run the other way there.
+    s.quad([[x, -h, za], [x, -h, zb], [x, h, zb], [x, h, za]], [side, 0, 0], [[a, 0], [b, 0], [b, 1], [a, 1]].map(([u, v]) => [u, side > 0 ? v + 2 : v]))
+  }
+  return s
+}
+const towLine = () => { const s = S(), c = '#3a3a3c'; for (const y of [-2.5, 0, 2.5]) s.bar([0, 0.9, -5.2], [0, y, -13], 0.03, c); return s.bar([0, -2.6, -13], [0, 2.6, -13], 0.07, c) }
+/** Gulls gliding in one circle. uv.x = where each is in its wing beat, uv.y = distance from the body. */
+const gulls = () => {
+  const s = S(), white = '#eef0ee', grey = '#9aa3a8', tip = '#26282a'
+  for (let k = 0; k < 9; k++) {
+    const a = k * 2.399, r = 7 + chance(k) * 13, x = Math.cos(a) * r, y = chance(k + 30) * 9, z = Math.sin(a) * r, phase = 0.02 + chance(k + 60) * 0.96
+    // They circle anticlockwise, so everyone looks along the tangent.
+    const f = [Math.sin(a), 0, -Math.cos(a)], w = [Math.cos(a), 0, Math.sin(a)], at = (along, out, up) => [x + f[0] * along + w[0] * out, y + up, z + f[2] * along + w[2] * out]
+    for (const up of [1, -1]) {
+      const flat = (p, out, c) => s.quad(p.map(q => at(...q)), [0, up, 0], out.map(o => [phase, o]), c)
+      flat([[0.24, 0, 0.01], [0.02, 0.055, 0], [-0.3, 0.03, 0], [0.02, -0.055, 0]], [0, 0, 0, 0], white); flat([[0.02, -0.055, 0], [-0.3, 0.03, 0], [-0.32, -0.05, 0], [-0.1, -0.05, 0]], [0, 0, 0, 0], white)
+      for (const e of [1, -1]) {
+        flat([[0.1, 0.03 * e, 0], [0.13, 0.32 * e, 0], [-0.02, 0.32 * e, 0], [-0.08, 0.03 * e, 0]], [0.03, 0.32, 0.32, 0.03], up > 0 ? grey : white)
+        flat([[0.13, 0.32 * e, 0], [0.02, 0.58 * e, 0], [-0.05, 0.56 * e, 0], [-0.02, 0.32 * e, 0]], [0.32, 0.58, 0.56, 0.32], up > 0 ? grey : white)
+        flat([[0.02, 0.58 * e, 0], [-0.1, 0.72 * e, 0], [-0.11, 0.7 * e, 0], [-0.05, 0.56 * e, 0]], [0.58, 0.72, 0.7, 0.56], tip)
+      }
+    }
+  }
+  return s
+}
+/** A sloop of nine metres under sail, heading along z. The waterline is at y = 0. */
+const sailboat = stripe => {
+  const s = S(), hull = '#f1efe8', deck = '#b88d5b', sail = '#f7f3e6'
+  const rib = (z, w, top, low) => [[-w, top, z], [-w * 0.72, low * 0.4, z], [0, low, z], [w * 0.72, low * 0.4, z], [w, top, z]]
+  const ribs = [rib(-4.2, 0.95, 0.85, -0.25), rib(-2, 1.35, 0.82, -0.5), rib(0.6, 1.45, 0.86, -0.55), rib(2.8, 0.95, 0.96, -0.35), rib(4.7, 0.05, 1.1, 0.1)]
+  for (let k = 0; k < 4; k++) s.loft([ribs[k], ribs[k + 1]], hull, { crease: 50 })
+  for (let k = 0; k < 4; k++) { const a = ribs[k], b = ribs[k + 1], y = 0.02; s.hexa([a[0], a[4], b[4], b[0], [a[0][0] * 0.96, a[0][1] + y, a[0][2]], [a[4][0] * 0.96, a[4][1] + y, a[4][2]], [b[4][0] * 0.96, b[4][1] + y, b[4][2]], [b[0][0] * 0.96, b[0][1] + y, b[0][2]]], deck, { crease: 5 }) }
+  s.box([0, 1.12, 0.4], [1.5, 0.5, 2.6], hull, { top: [0.82, 0.86] }).box([0, 1.16, 0.4], [1.42, 0.16, 2.0], '#1d2c38').box([0, 0.93, -2.7], [1.5, 0.12, 1.7], '#6b4a2c')
+  s.lathe([[0.07, 0.9], [0.045, 12.4]], '#d9d7cf', { sides: 8, at: [0, 0, 1.1] }).bar([0, 1.9, 1.1], [0.5, 1.9, -3.2], 0.09, '#d9d7cf')
+  for (const [a, b] of [[[0, 12.3, 1.1], [0, 1.15, 4.7]], [[0, 12.3, 1.1], [0, 0.95, -4.2]], [[0, 12.3, 1.1], [1.4, 0.9, 0.9]], [[0, 12.3, 1.1], [-1.4, 0.9, 0.9]]]) s.bar(a, b, 0.018, '#55585c')
+  // Both sails belly to leeward; strips from the foot to the head.
+  const cloth = (luff, leech, belly, colors) => {
+    const at = (v, u) => { const p = luff(v), q = leech(v), b = Math.sin(Math.PI * u) * belly * (1 - v * 0.75); return [p[0] + (q[0] - p[0]) * u + b, p[1] + (q[1] - p[1]) * u, p[2] + (q[2] - p[2]) * u] }
+    for (let i = 0; i < 8; i++) for (let j = 0; j < 5; j++) { const v0 = i / 8, v1 = (i + 1) / 8.001, u0 = j / 5, u1 = (j + 1) / 5, t = p => [p[0] + 0.012, p[1], p[2]], q = [at(v0, u0), at(v0, u1), at(v1, u1), at(v1, u0)]; s.hexa([...q, ...q.map(t)], colors(i), { crease: 60 }) }
+  }
+  cloth(v => [0, 2.0 + v * 10.0, 1.02], v => [0.48 * (1 - v), 2.0 + v * 10.0, -3.1 + v * 4.0], 0.55, i => (i === 2 || i === 4 ? stripe : sail))
+  cloth(v => [0, 1.35 + v * 9.2, 4.55 - v * 2.85], v => [0.5 * (1 - v), 1.6 + v * 8.95, 0.7 + v * 1.0], 0.5, i => (i < 2 ? stripe : sail))
+  return s
+}
 export function writeModels(dir) {
   const out = (name, nodes) => writeGlb(`${dir}/${name}.glb`, nodes, MATERIALS)
   out('Guns', guns())
   out('Fountain', [{ name: 'Fountain', mats: { Solid: fountain() } }])
   out('FountainWater', [{ name: 'FountainWater', mats: { Solid: fountainWater() } }])
   for (const [name, make] of Object.entries({ Fence: fence, Hedge: longHedge, Flamingo: flamingo, Pool: pool, PoolWater: poolWater })) out(name, [{ name, mats: { Solid: make() } }])
+  for (const [name, make] of Object.entries({ Banner: banner, TowLine: towLine, Gulls: gulls, SailRed: () => sailboat('#d8433b'), SailTeal: () => sailboat('#1fa39c'), SailGold: () => sailboat('#f0a52e') })) out(name, [{ name, mats: { Solid: make() } }])
   out('Parapet', [{ name: 'Parapet', mats: { Solid: parapet() } }])
   for (const [name, make] of Object.entries(roofs)) out(name[0].toUpperCase() + name.slice(1), [{ name, mats: { Solid: make() } }])
   for (const [name, c] of [['AwningRed', '#b8322f'], ['AwningTeal', '#1f8a86'], ['AwningNavy', '#2b3f6b']]) out(name, [{ name, mats: { Solid: awning(c) } }])

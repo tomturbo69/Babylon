@@ -10,6 +10,12 @@ export const linear = hex => [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 1
 
 export class Shape {
   positions = []; normals = []; colors = []; uvs = []
+  /** One quadrangle facing `n`, with a texture coordinate for every corner. Not to be mixed with pieces that have none. */
+  quad(corners, n, uvs, color = '#ffffff') {
+    const c = linear(color), order = dot(cross(sub(corners[1], corners[0]), sub(corners[2], corners[0])), n) < 0 ? [3, 1, 2, 3, 0, 1] : [0, 2, 1, 0, 3, 2]
+    for (const i of order) { const p = corners[i]; this.positions.push(-p[0], p[1], p[2]); this.normals.push(-n[0], n[1], n[2]); this.colors.push(...c); this.uvs.push(...uvs[i]) }
+    return this
+  }
   /**
    * A flat box turned by `yaw`, showing the rectangle [left, bottom, right, top] of a texture on both broad faces.
    * The narrow faces get texture coordinates below 0. Shapes with boards must consist of nothing else.

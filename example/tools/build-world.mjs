@@ -2,7 +2,7 @@
 // Overwrites Assets/Scenes/City.scene.json, so hand edits to that scene belong in here, or stop running this.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AIRFIELD, BLOCKS, CURB, FLOODS, HALF, LAND, PIER_LAMPS, PLACES, blockCenter, blockKind, roadLine } from '../Assets/Scripts/lib/layout.ts'
+import { AIRFIELD, BLOCKS, CURB, FLOODS, HALF, LAND, PIER_LAMPS, PLACES, SEA, blockCenter, blockKind, roadLine } from '../Assets/Scripts/lib/layout.ts'
 import { SPECS } from '../Assets/Scripts/lib/vehicles.ts'
 import { Shape, writeGlb } from './glb.mjs'
 import { writeModels } from './models.mjs'
@@ -374,6 +374,18 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
     for (const k of [-1.1, 1.1]) if (random() < 0.8) breakable('Lounger', pick(['LoungerRed', 'LoungerBlue']), px + k, z + out * 4.7, out > 0 ? 0 : 180)
     if (random() < 0.7) breakable('Parasol', pick(['ParasolPink', 'ParasolTeal', 'ParasolYellow']), px, z + out * 4.7, range(0, 360))
   }
+}
+
+// --- Sea and sky --------------------------------------------------------------------------------------------------------
+{
+  entity('Scenery', null, scripts('Scenery'))
+  const still = { ...FIXED, body: 'kinematic' }
+  ;[['SailRed', -260, -455], ['SailTeal', 60, -520], ['SailGold', 280, -470], ['SailTeal', -90, -640], ['SailRed', 470, -120], ['SailGold', 500, 150]].forEach(([file, x, z]) =>
+    entity('Sailing boat', null, { tags: ['sail'], at: [x, SEA, z], mesh: model(file), physics: { ...still, shape: 'box' } }))
+  for (const [x, y, z] of [[-120, 17, -HALF - 45], [150, 14, -HALF - 60], [LAND + 20, 18, 120], [0, 12, -LAND - 40]]) entity('Gulls', null, { tags: ['gulls'], at: [x, y, z], mesh: { ...model('Gulls', false), drawDistance: 260 }, material: shaded('Gull', 'Gull', {}) })
+  const plane = entity('Banner plane', null, { at: [-700, 55, -LAND - 25], mesh: model('Vehicles/Skyhopper', false) })
+  entity('Tow line', plane, { mesh: model('TowLine', false) })
+  entity('Banner', plane, { mesh: model('Banner', false), material: shaded('Banner', 'Banner', { cloth: scan('Banner') }) })
 }
 
 hangBoards()
