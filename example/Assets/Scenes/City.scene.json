@@ -11,7 +11,7 @@
     "fog": {
       "enabled": true,
       "color": "#b9d9ee",
-      "density": 0.0011
+      "density": 0.0008
     }
   },
   "entities": [

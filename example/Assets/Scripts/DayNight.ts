@@ -1,12 +1,13 @@
-import { Color3, PBRMaterial, Vector3, type TransformNode } from '@babylonjs/core'
+import { Color3, HDRCubeTexture, PBRMaterial, Vector3, type TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
 
 const linear = (hex: string) => Color3.FromHexString(hex).toLinearSpace()
-const DAY = { fog: linear('#b4cbdc'), sun: linear('#fff0d8'), ambient: linear('#fff1de') }
-const DUSK = { fog: linear('#cfae9f'), sun: linear('#ffae6a'), ambient: linear('#e6c3bb') }
-const NIGHT = { fog: new Color3(0.062, 0.042, 0.082), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
+// Babylon wants the fog as it looks on screen and converts it itself.
+const DAY = { fog: Color3.FromHexString('#a3b6c4'), sun: linear('#fff0d8'), ambient: linear('#fff1de') }
+const DUSK = { fog: Color3.FromHexString('#b08f92'), sun: linear('#ffa458'), ambient: linear('#e4d0c2') }
+const NIGHT = { fog: new Color3(0.062, 0.042, 0.082).toGammaSpace(), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
 const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr' }
 
 /** Moves the sun and tells the sky, street and building shaders what time it is through their emissive colour. */
@@ -45,6 +46,16 @@ export default class DayNight extends Behaviour {
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   }
 
+  /** Turns the photograph in the reflections until its sun stands where the game's sun stands. */
+  private turnReflections(sun: number) {
+    const photo = this.scene.environmentTexture
+    if (!(photo instanceof HDRCubeTexture)) return
+    const light = photo.sphericalPolynomial
+    if (!light) return
+    const { x, z } = light, turn = Math.atan2(x.x + x.y + x.z, z.x + z.y + z.z) - sun
+    if (Math.abs(photo.rotationY - turn) > 0.01) photo.rotationY = turn
+  }
+
   onUpdate(dt: number) {
     if (G.started) this.hour = (this.hour + dt * this.speed / 60) % 24
     // Sunrise at 6, sunset at 20. It passes over the sea in the south.
@@ -62,9 +73,10 @@ export default class DayNight extends Behaviour {
       this.ibl = wanted
       void this.world.setEnvironment({
         clearColor: '#9cc4e0', ambientIntensity: 0.12, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: wanted, skybox: false,
-        fog: { enabled: true, color: '#b4cbdc', density: 0.0011 },
+        fog: { enabled: true, color: '#b4cbdc', density: 0.0008 },
       })
     }
+    this.turnReflections(0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
     scene.environmentIntensity = 0.95 - this.night * 0.68
     const ambient = scene.getLightByName('__ambient')
     if (ambient) { ambient.intensity = 0.34 + this.night * 0.12; ambient.diffuse.copyFrom(mix('ambient')) }

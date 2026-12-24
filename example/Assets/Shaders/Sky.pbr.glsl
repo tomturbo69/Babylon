@@ -22,7 +22,8 @@ void surface(inout Surface s) {
   // Miami: the haze over the sea takes the whole scale from gold through pink to violet.
   float toSun = 0.5 + 0.5 * cos(u * 6.2831853);
   vec3 glow = mix(vec3(1.10, 0.80, 0.82), vec3(1.42, 0.92, 0.60), toSun * smoothstep(0.35, 0.0, h));
-  dusk *= mix(glow, vec3(0.70, 0.80, 1.10), smoothstep(0.05, 0.75, h));
+  dusk = max(mix(vec3(dot(dusk, vec3(0.2126, 0.7152, 0.0722))), dusk, 1.55), 0.0);
+  dusk *= mix(glow, vec3(0.70, 0.86, 1.12), smoothstep(0.05, 0.75, h));
   vec3 late = textureLod(latePhoto, vec2(u + 0.5950, v), 0.0).rgb * mix(vec3(0.95, 0.48, 0.62), vec3(0.42, 0.40, 0.85), smoothstep(0.0, 0.5, h)) * 0.55;
   vec3 dark = mix(vec3(0.062, 0.042, 0.082), vec3(0.010, 0.014, 0.038), pow(h, 0.45));
 

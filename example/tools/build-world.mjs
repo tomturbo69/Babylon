@@ -278,7 +278,7 @@ for (const [name, spec] of Object.entries(SPECS)) prefab(`Vehicles/${name}`, veh
 
 write('Assets/Scenes/City.scene.json', {
   formatVersion: 1, name: 'City',
-  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: 'Assets/Textures/IblDay.hdr', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0011 } },
+  environment: { clearColor: '#9cc4e0', ambientIntensity: 0.55, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: 'Assets/Textures/IblDay.hdr', skybox: false, fog: { enabled: true, color: '#b9d9ee', density: 0.0008 } },
   entities,
 })
 console.log(`${entities.length} entities`)
