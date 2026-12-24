@@ -30,6 +30,40 @@ vec3 lampLight(vec3 p, vec3 n) {
   float sum = lampAt(q, m, vec2(38.4, 20.0)) + lampAt(q, m, vec2(20.0, 38.4)) + lampAt(q, m, vec2(51.6, 20.0)) + lampAt(q, m, vec2(20.0, 51.6));
   return vec3(1.8, 1.0, 0.42) * sum;
 }
+// Lit shop windows throw their colours on the ground. The colours repeat the arithmetic of Building.pbr.glsl, the places
+// follow blockKind in lib/layout.ts and the houses of tools/build-world.mjs.
+float cellNoise(vec3 p) {
+  p = fract(floor(p + 0.5) * vec3(0.1031, 0.1030, 0.0973));
+  p += dot(p, p.yxz + 33.33);
+  return fract((p.x + p.y) * p.z);
+}
+// A row of windows whose glass is d metres away; u runs along it, `centre` and `ends` say how far it goes.
+vec3 windowRow(float u, float d, float id, float centre, vec2 ends) {
+  if (d < 0.02 || d > 12.0) return vec3(0.0);
+  vec3 sum = vec3(0.0);
+  float first = floor(u / 5.5 - 0.5), d2 = d * d;
+  for (int k = 0; k < 2; k++) {
+    float cell = first + float(k), from = cell * 5.5 + 0.3, rnd = cellNoise(vec3(cell, 0.0, id + 7.0)), at = abs(from + 2.45 - centre);
+    // Nearly the angle the window fills, without an arctangent.
+    vec2 e = vec2(from + 4.9, from) - u;
+    e *= 1.5 * inversesqrt(e * e + d2);
+    float wide = e.x - e.y;
+    sum += mix(vec3(1.0, 0.42, 0.62), vec3(0.45, 0.85, 1.0), fract(rnd * 9.0)) * step(0.2, fract(rnd * 3.7)) * (0.4 + 0.8 * fract(rnd * 31.0)) * wide * step(ends.x, at) * step(at, ends.y);
+  }
+  return sum * (1.0 - d / sqrt(d2 + 10.0)) * smoothstep(12.0, 6.0, d) * 0.85;
+}
+vec3 shopLight(vec2 p) {
+  vec2 b = floor((p + 315.0) / 90.0), centre = b * 90.0 - 270.0, l = p - centre, a = abs(l);
+  if (b.x < 0.0 || b.x > 5.0 || b.y < 0.0 || b.y > 5.0 || (b.x == 0.0 && b.y > 0.0) || (b.x == 3.0 && (b.y == 1.0 || b.y == 3.0))) return vec3(0.0);
+  bool beach = b.y == 0.0, own = (b == vec2(1.0, 2.0)) || (b == vec2(5.0, 3.0)) || (b == vec2(2.0, 4.0)) || (b == vec2(4.0, 1.0)) || (b == vec2(5.0, 1.0));
+  bool towers = b.x > 1.0 && b.x < 5.0 && b.y > 1.0 && b.y < 5.0;
+  float front = own ? 31.0 : towers ? 29.5 : 32.0, side = towers ? 29.5 : 31.7;
+  vec3 sum = vec3(0.0);
+  if (l.y > 0.0 || !(beach || own)) sum += windowRow(p.x, a.y - front, centre.y + (l.y > 0.0 ? front - 1.0 : -front), centre.x, vec2(-1.0, towers ? 29.0 : 31.0));
+  if (beach) sum += windowRow(p.x, 12.0 - l.y, centre.y + 12.0, centre.x, vec2(-1.0, 31.0));
+  if (!own && (l.y > 0.0 || !beach)) sum += windowRow(p.y, a.x - side, centre.x + (l.x > 0.0 ? 31.0 : -32.0), centre.y, vec2(towers ? 0.0 : 12.0, 31.0));
+  return sum;
+}
 // Street lamps mirrored in a wet road, drawn out towards the viewer by the ripples.
 vec3 lampMirror(vec3 p, vec3 look, vec3 n) {
   vec3 r = reflect(look, normalize(vec3(n.x * 0.25, 1.0, n.z * 0.25)));
@@ -175,6 +209,7 @@ void surface(inout Surface s) {
     return;
   }
   if (night <= 0.0) return;
-  if (mirror <= 0.0) { s.emissive = s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) * night; return; }
-  s.emissive = (s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) + (lampMirror(s.worldPosition, -normalize(s.viewDirection), s.normal) + shopMirror(s.worldPosition, f, -normalize(s.viewDirection), s.normal)) * mirror) * night;
+  vec3 light = lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) + shopLight(p);
+  if (mirror <= 0.0) { s.emissive = s.albedo * light * night; return; }
+  s.emissive = (s.albedo * light + (lampMirror(s.worldPosition, -normalize(s.viewDirection), s.normal) + shopMirror(s.worldPosition, f, -normalize(s.viewDirection), s.normal)) * mirror) * night;
 }
