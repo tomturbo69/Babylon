@@ -37,6 +37,18 @@ function mirror(from, to) {
   console.log(`  ${to.slice(root.length + 1)}`)
 }
 
+/** Removes files from `copy` that `original` no longer has. */
+function prune(copy, original) {
+  if (!existsSync(copy)) return 0
+  let gone = 0
+  for (const e of readdirSync(copy, { withFileTypes: true })) {
+    const at = join(copy, e.name), from = join(original, e.name)
+    if (e.isDirectory() && existsSync(from)) gone += prune(at, from)
+    else if (!existsSync(from)) { rmSync(at, { recursive: true, force: true }); gone++ }
+  }
+  return gone
+}
+
 console.log('Preparing editor resources')
 
 // Web player (lean and full) and the script API typings.
@@ -61,6 +73,10 @@ const log = execFileSync('cargo', ['build', '--release', '-p', 'studio-player', 
 const player = log.split('\n').filter(l => l.startsWith('{')).map(l => JSON.parse(l)).findLast(m => m.reason === 'compiler-artifact' && m.executable && m.target.name === 'studio-player')
 if (!player) throw new Error('cargo did not report a studio-player executable')
 mirror(player.executable, join(out, 'player', `studio-player${exe}`))
+
+// Tauri copies the web player next to the editor but never removes chunks of older builds, which every exported game would then carry.
+const stale = prune(join(dirname(player.executable), 'web-player'), join(out, 'web-player'))
+if (stale) console.log(`  removed ${stale} outdated web player files`)
 if (!exe) for (const file of ['tsc/tsc', 'player/studio-player']) chmodSync(join(out, file), 0o755)
 
 const { version } = JSON.parse(readFileSync(join(native, 'package.json'), 'utf8'))
