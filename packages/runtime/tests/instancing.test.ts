@@ -246,6 +246,32 @@ describe('instancing', () => {
     for (let i = 0; i < 5; i++) world.tick()
     expect(drawn()).toEqual([1099])
   })
+  it('hands Babylon only the batches in view', async () => {
+    await create('play', doc(box('a'), box('b'), box('c', mat(), { components: { mesh: { kind: 'primitive', shape: 'box' }, material: mat() } })))
+    const seen = () => { const c = world.scene.getActiveMeshCandidates(); return c.data.slice(0, c.length).includes(batches()[0]!) }
+    for (const id of ['a', 'b', 'c']) node(id).position.set(0, 0, 20)
+    world.tick()
+    expect(seen()).toBe(true)
+    for (const id of ['a', 'b', 'c']) node(id).position.z = -20
+    world.tick()
+    expect(seen()).toBe(false)
+    node('b').position.z = 20
+    world.tick()
+    expect(seen()).toBe(true)
+    expect(world.scene.getActiveMeshes().data).toContain(batches()[0])
+  })
+  it('finds what happened to a mesh while it was hidden', async () => {
+    await create('play', doc(box('a'), box('b'), box('c')))
+    node('a').isVisible = false
+    world.tick()
+    expect(drawn()).toEqual([2])
+    node('a').renderOverlay = true
+    world.tick()
+    node('a').isVisible = true
+    await frames(() => drawn()[0] === 2 && alone().includes('a'))
+    expect(drawn()).toEqual([2])
+    expect(alone()).toEqual(['a'])
+  })
   it('ignores the static flag while editing', async () => {
     await create('edit', doc(box('a', mat(), { static: true }), box('b')))
     await frames()
