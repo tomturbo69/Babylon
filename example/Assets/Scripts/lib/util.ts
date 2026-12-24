@@ -36,6 +36,21 @@ export function cast(scene: Scene, from: Vector3, to: Vector3, ignore?: PhysicsB
   return shared
 }
 
+interface Havok { ActivationState: { ACTIVE: number; INACTIVE: number }; HP_Body_SetActivationState(id: unknown, state: number): void; HP_Body_GetActivationState(id: unknown): [unknown, number] }
+const havokOf = (body: PhysicsBody) => {
+  const { _pluginData: data, _physicsPlugin: plugin } = body as unknown as { _pluginData?: { hpBodyId?: unknown }; _physicsPlugin?: { _hknp?: Havok } }
+  return data?.hpBodyId && plugin?._hknp ? { hk: plugin._hknp, id: data.hpBodyId } : null
+}
+/** A sleeping body stays where it is, even in mid-air, until something touches it. Babylon has no function for this. */
+export function setAsleep(body: PhysicsBody, on: boolean): void {
+  const h = havokOf(body)
+  h?.hk.HP_Body_SetActivationState(h.id, on ? h.hk.ActivationState.INACTIVE : h.hk.ActivationState.ACTIVE)
+}
+export function isAsleep(body: PhysicsBody): boolean {
+  const h = havokOf(body)
+  return !!h && h.hk.HP_Body_GetActivationState(h.id)[1] === h.hk.ActivationState.INACTIVE
+}
+
 /** People are upright capsules with their origin at the feet. `rigid` = cannot tip over. */
 export function personBody(body: PhysicsBody, scene: Scene, rigid: boolean): void {
   const old = body.shape

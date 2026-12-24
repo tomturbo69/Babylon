@@ -5,7 +5,7 @@ import { Sound, type Loop } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
 import { lampLit } from './lib/lamplight'
 import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
-import { cast, clamp, damp, pick, tint, turn } from './lib/util'
+import { cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn } from './lib/util'
 import { specOf, type Spec } from './lib/vehicles'
 
 export type Driver = 'none' | 'player' | 'traffic' | 'cop'
@@ -51,6 +51,9 @@ export default class Vehicle extends Behaviour implements Target {
   private angle = 0
   private roll = 0
   private flipped = 0
+  /** Seconds it has stood still without a driver, and whether it sleeps since. */
+  private calm = 0
+  private still = false
   private skid = 0
   private smoke = 0
   private lastHitBy: Attacker = 'world'
@@ -107,6 +110,7 @@ export default class Vehicle extends Behaviour implements Target {
 
   /** Good as new, with another colour. */
   reset(color = pick(this.spec.colors)) {
+    this.wake()
     this.health = this.spec.health
     this.wrecked = false
     this.fuse = this.throttle = this.steer = this.flipped = 0
@@ -148,7 +152,13 @@ export default class Vehicle extends Behaviour implements Target {
     body.setMassProperties({ mass: m, centerOfMass: new Vector3(0, this.balance, 0), inertia: new Vector3(2.1, 2.3, 0.9).scaleInPlace((l / 4.6) ** 2), inertiaOrientation: Quaternion.Identity() })
   }
 
+  wake() {
+    this.calm = 0
+    this.still = false
+    if (this.body) setAsleep(this.body, false)
+  }
   place(x: number, y: number, z: number, yaw: number) {
+    this.wake()
     this.node.position.set(x, y, z)
     this.node.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0)
     this.body?.setLinearVelocity(Vector3.Zero())
@@ -162,6 +172,10 @@ export default class Vehicle extends Behaviour implements Target {
   onFixedUpdate(dt: number) {
     const { body, scene, spec } = this, q = this.node.rotationQuaternion
     if (!body || !q) return
+    if (this.still) {
+      if (this.driver === 'none' && isAsleep(body)) return
+      this.wake()
+    }
     const mass = this.mass, tracks = spec.mode === 'tank', quarter = mass / 4
     turn(q, 0, 1, 0, up); turn(q, 0, 0, 1, forward); turn(q, 1, 0, 0, right)
     turn(q, 0, this.balance, 0, centre).addInPlace(this.node.position)
@@ -232,6 +246,16 @@ export default class Vehicle extends Behaviour implements Target {
       const want = live ? this.steer * (throttle < 0 ? -0.8 : 0.8) : 0
       up.scaleToRef((want - Vector3.Dot(spin, up)) * mass * 2.3 * Math.min(1, 7 * dt), push)
       body.applyAngularImpulse(push)
+    }
+    // Parked cars stop working out their suspension. Whatever touches them wakes them.
+    const idle = this.driver === 'none' && this.grounded > 2 && (spec.mode === 'car' || tracks) && velocity.lengthSquared() < 0.03 && spin.lengthSquared() < 0.01
+    this.calm = idle ? this.calm + dt : 0
+    if (this.calm > 1.5) {
+      body.setLinearVelocity(Vector3.ZeroReadOnly); body.setAngularVelocity(Vector3.ZeroReadOnly)
+      setAsleep(body, true)
+      this.speed = this.skid = 0
+      this.still = true
+      return
     }
     if (!this.upright) return
     Vector3.CrossToRef(up, Vector3.UpReadOnly, push)
@@ -322,13 +346,14 @@ export default class Vehicle extends Behaviour implements Target {
   }
 
   damage(amount: number, by: Attacker, shove?: Vector3) {
-    if (shove) this.body?.applyImpulse(shove, this.local(0, 0.5, 0, at))
+    if (shove) { this.wake(); this.body?.applyImpulse(shove, this.local(0, 0.5, 0, at)) }
     if (this.wrecked) return
     this.health -= amount
     this.lastHitBy = by
     if (this.health <= 0 && this.fuse <= 0) { this.health = 0; this.fuse = by === 'player' && amount > 400 ? 0.05 : 4 }
   }
   private explode() {
+    this.wake()
     this.wrecked = true
     this.siren = false
     this.fuse = 0
