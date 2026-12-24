@@ -189,6 +189,7 @@ export const STORY: readonly Mission[] = [
       job.chat(V('Eight years, Rico! And you still dress like a waiter!'))
       await job.kill(first, "Fight your way through Salazar's guards")
       job.chat(V('Stop him! What do I pay you for?'))
+      await job.pause(2.5)
       await job.kill(job.crew(6, house, 12, ['rifle', 'shotgun', 'smg'], true), 'Stop the last of them')
       const heli = await job.car('Helicopter', { x: house.x, z: house.z + 60, y: 26 }, 0, '#101114') as Aircraft
       heli.driver = 'cop'
