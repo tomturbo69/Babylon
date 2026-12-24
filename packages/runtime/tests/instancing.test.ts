@@ -2,6 +2,7 @@ import { Animation } from '@babylonjs/core/Animations/animation'
 import '@babylonjs/core/Animations/animatable'
 import { Ray } from '@babylonjs/core/Culling/ray'
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine'
+import { PointLight } from '@babylonjs/core/Lights/pointLight'
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { CreateBoxVertexData } from '@babylonjs/core/Meshes/Builders/boxBuilder'
@@ -80,6 +81,22 @@ describe('instancing', () => {
     await frames()
     expect(drawn()).toEqual([3])
     expect(alone()).not.toContain('a')
+  })
+  it('draws the meshes of each layer together, so that lights and cameras can tell them apart', async () => {
+    await create('edit', doc(box('a'), box('b'), box('c'), box('d')))
+    await frames()
+    expect(drawn()).toEqual([4])
+    const layer = 0x1fffffff
+    for (const id of ['a', 'b']) (node(id) as Mesh).layerMask = layer
+    await frames()
+    expect(drawn()).toEqual([2, 2])
+    expect(alone()).toEqual([])
+    const lamp = new PointLight('lamp', Vector3.Zero(), world.scene)
+    lamp.includeOnlyWithLayerMask = 0x10000000
+    expect(batches().filter(b => lamp.canAffectMesh(b)).map(b => b.layerMask)).toEqual([layer])
+    for (const id of ['a', 'b']) (node(id) as Mesh).layerMask = 0x0fffffff
+    await frames()
+    expect(drawn()).toEqual([4])
   })
   it('follows visibility, disabled parents and mirroring', async () => {
     await create('edit', doc(box('a'), box('b'), box('c'), box('d', mat(), { parent: 'c' })))

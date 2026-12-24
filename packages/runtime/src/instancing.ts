@@ -18,7 +18,6 @@ export interface MeshLook { material: InlineMaterial | StudioMaterial | null; ca
 const CELL = 160
 /** More meshes than this are looked at in turns while they rest. */
 const MANY = 1000, TURNS = 4
-const DEFAULT_LAYERS = 0x0fffffff
 /** Relative; below it the axes count as perpendicular. */
 const SHEAR = 1e-4
 const COLOR = VertexBuffer.ColorInstanceKind
@@ -37,6 +36,8 @@ interface Item {
   hidden: boolean
   geometry: Geometry | null
   sideOrientation: number | null
+  /** Decides which cameras and lights see the mesh. */
+  layerMask: number
   matrixVersion: number
   mirrored: boolean
   sheared: boolean
@@ -67,6 +68,7 @@ class Batch {
     mesh.doNotSerialize = true
     shareGeometry(from.geometry!, mesh)
     mesh.sideOrientation = from.sideOrientation
+    mesh.layerMask = from.layerMask
     mesh.receiveShadows = look.receiveShadows
     // The sign of the batch's own matrix decides which side of a triangle is the front.
     if (mirrored) mesh.scaling.x = -1
@@ -255,7 +257,7 @@ export class Batcher {
   set(mesh: Mesh, look: MeshLook): void {
     let item = this.items.get(mesh)
     if (!item) {
-      item = { mesh, look, group: null, batch: null, previous: null, hidden: false, geometry: null, sideOrientation: null, matrixVersion: -1, mirrored: false, sheared: false, resting: false, material: null }
+      item = { mesh, look, group: null, batch: null, previous: null, hidden: false, geometry: null, sideOrientation: null, layerMask: mesh.layerMask, matrixVersion: -1, mirrored: false, sheared: false, resting: false, material: null }
       this.items.set(mesh, item)
     }
     const before = item.look
@@ -326,7 +328,7 @@ export class Batcher {
       if (item.resting) {
         if (n++ % turns !== turn) continue
         const { batch } = item
-        if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && getMaterial(mesh) === item.material && !lit?.has(mesh)) continue
+        if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && mesh.layerMask === item.layerMask && getMaterial(mesh) === item.material && !lit?.has(mesh)) continue
         item.resting = false
       }
       if (item.sheared) {
@@ -334,9 +336,10 @@ export class Batcher {
         if (world.updateFlag !== item.matrixVersion) { item.matrixVersion = world.updateFlag; this.inspectMatrix(item, world) }
       }
       const eligible = this.canShare(item) && !lit?.has(mesh)
-      if (eligible !== (item.group !== null) || mesh.geometry !== item.geometry || mesh.sideOrientation !== item.sideOrientation) {
+      if (eligible !== (item.group !== null) || mesh.geometry !== item.geometry || mesh.sideOrientation !== item.sideOrientation || mesh.layerMask !== item.layerMask) {
         item.geometry = mesh.geometry
         item.sideOrientation = mesh.sideOrientation
+        item.layerMask = mesh.layerMask
         this.regroup(item, eligible)
       }
       if (!item.group && !item.previous) continue
@@ -380,7 +383,7 @@ export class Batcher {
     return !sheared && !!mesh.geometry && mesh.subMeshes?.length === 1 && (mesh.visibility === 1 || mesh.visibility === 0)
       && mesh.applyFog && !mesh.ignoreCameraMaxZ && mesh.overrideRenderingFillMode === null && !mesh.renderOverlay && !mesh.showBoundingBox && !mesh.edgesRenderer
       && !mesh.skeleton && !mesh.morphTargetManager && !mesh.actionManager
-      && mesh.layerMask === DEFAULT_LAYERS && mesh.renderingGroupId === 0 && mesh.receiveShadows === look.receiveShadows
+      && mesh.renderingGroupId === 0 && mesh.receiveShadows === look.receiveShadows
       && !mesh.isUnIndexed && !mesh.hasVertexAlpha && mesh.useVertexColors
       && !mesh.hasLODLevels && !mesh.hasInstances && !mesh.hasThinInstances && !mesh.isAnInstance
       && !o._onBeforeRenderObservable?.hasObservers() && !o._onBeforeBindObservable?.hasObservers()
@@ -427,7 +430,7 @@ export class Batcher {
     const { mesh, look } = item, inline = inlineOf(item)
     const material = inline ? inline.key : (look.material as StudioMaterial | null)?.id ?? `file:${getMaterial(mesh)!.uniqueId}`
     const { m } = mesh.getWorldMatrix(), cell = look.static ? `${Math.floor(m[12]! / CELL)},${Math.floor(m[14]! / CELL)}` : ''
-    return `${mesh.geometry!.uniqueId}|${cell}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${material}`
+    return `${mesh.geometry!.uniqueId}|${cell}|${+look.castShadows}${+look.receiveShadows}${+item.mirrored}|${mesh.sideOrientation ?? ''}|${mesh.layerMask}|${material}`
   }
   private regroup(item: Item, eligible = this.canShare(item)): void {
     const key = eligible ? this.keyOf(item) : ''
