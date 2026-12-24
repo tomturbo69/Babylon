@@ -305,12 +305,16 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
 // --- Street life --------------------------------------------------------------------------------------------------------
 {
   let nextAd = 0
+  const hang = (x, y, z, w, yaw, thick = 0.2) => {
+    const cell = nextAd++ % 8, u = cell % 2 / 2, v = 1 - Math.floor(cell / 2) / 4
+    boards.Ads.push({ at: [x, y, z], size: [w, w / 2, thick], yaw, rect: [u + 0.001, v - 0.2495, u + 0.499, v - 0.0005] })
+  }
   const billboard = (x, y, z, yaw, roof) => {
     const a = yaw * Math.PI / 180, lift = roof ? 1.4 : 5.5
     entity('Billboard frame', city, { at: [x, y + lift, z], rot: [0, yaw, 0], mesh: model(roof ? 'BoardRoof' : 'BoardPole'), ...(roof ? {} : { physics: { ...FIXED, shape: 'mesh' } }) })
-const cell = nextAd++ % 8, u = cell % 2 / 2, v = 1 - Math.floor(cell / 2) / 4
-    boards.Ads.push({ at: [x - Math.sin(a) * 0.08, y + lift + 2.5, z - Math.cos(a) * 0.08], size: [10, 5, 0.2], yaw, rect: [u + 0.001, v - 0.2495, u + 0.499, v - 0.0005] })
+    hang(x - Math.sin(a) * 0.08, y + lift + 2.5, z - Math.cos(a) * 0.08, 10, yaw)
   }
+  const poster = (x, z, yaw) => { const a = yaw * Math.PI / 180; hang(x - Math.sin(a) * 0.58, CURB + 1.15, z - Math.cos(a) * 0.58, 3.24, yaw, 0.05) }
   for (let k = 2; k < roofs.length; k += 5) {
     const { x, z, w, h, d } = roofs[k], out = Math.sign(z - blockCenter(Math.floor((z + HALF) / 90))) || 1
     if (w > 10) billboard(x, CURB + h, z + out * (d / 2 - 1.3), out > 0 ? 0 : 180, true)
@@ -329,7 +333,10 @@ const cell = nextAd++ % 8, u = cell % 2 / 2, v = 1 - Math.floor(cell / 2) / 4
       if (front && random() < 0.75) for (let k = 0; k < 3; k++) if (random() < 0.75) put('Newspaper box', pick(['NewsBoxRed', 'NewsBoxBlue', 'NewsBoxYellow']), -24.5 + k * 0.52, 36.35, range(-4, 4))
       if (front) for (const t of [-29, -16.5, -4, 12, 29.5]) if (random() < 0.62) put('Parking meter', 'Meter', t, 36.5)
       if (kind !== 'docks' && random() < 0.35) put('Letter box', 'MailBox', 23.5, 36.25)
-      if (kind !== 'docks' && kind !== 'beach' && random() < 0.4) entity('Bus shelter', city, { at: [x + (a ? a * 33.6 : 0), CURB, z + (b ? b * 33.6 : 0)], rot: [0, yaw, 0], mesh: model('Shelter'), physics: { ...FIXED, shape: 'mesh' } })
+      if (kind !== 'docks' && kind !== 'beach' && random() < 0.4) {
+        entity('Bus shelter', city, { at: [x + (a ? a * 33.6 : 0), CURB, z + (b ? b * 33.6 : 0)], rot: [0, yaw, 0], mesh: model('Shelter'), physics: { ...FIXED, shape: 'mesh' } })
+        poster(x + (a ? a * 33.6 : 0), z + (b ? b * 33.6 : 0), yaw)
+      }
     }
     if (kind === 'midtown') for (const s of [-1, 1]) for (let k = 0; k < 2; k++) if (random() < 0.7) breakable('Dumpster', 'Dumpster', x + s * range(14, 27), z + (k ? 1 : -1) * 10.6, k ? 180 : 0)
     if (kind === 'beach') {

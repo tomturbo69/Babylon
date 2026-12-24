@@ -167633,6 +167633,138 @@
       }
     },
     {
+      "id": "billboards_14",
+      "name": "Billboards 14",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -225,
+          "y": 0,
+          "z": 315
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Boards/Ads_0_3.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Billboard_Ads.mat.json"
+      }
+    },
+    {
+      "id": "billboards_15",
+      "name": "Billboards 15",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -45,
+          "y": 0,
+          "z": -45
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Boards/Ads_1_1.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Billboard_Ads.mat.json"
+      }
+    },
+    {
+      "id": "billboards_16",
+      "name": "Billboards 16",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -45,
+          "y": 0,
+          "z": 315
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Boards/Ads_1_3.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Billboard_Ads.mat.json"
+      }
+    },
+    {
+      "id": "billboards_17",
+      "name": "Billboards 17",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": 135,
+          "y": 0,
+          "z": 315
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Boards/Ads_2_3.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "material": "Assets/Materials/Billboard_Ads.mat.json"
+      }
+    },
+    {
       "id": "player",
       "name": "Player",
       "parent": null,
