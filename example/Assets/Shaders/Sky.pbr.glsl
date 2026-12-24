@@ -11,6 +11,29 @@ float skyHash(vec2 p) {
   return fract(p.x * p.y);
 }
 
+float skyNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(skyHash(i), skyHash(i + vec2(1, 0)), f.x), mix(skyHash(i + vec2(0, 1)), skyHash(i + vec2(1, 1)), f.x), f.y);
+}
+// Stars of one size class: most faint, a few bright, warm or cold, each a pixel or so wide however far one zooms.
+vec3 starField(vec3 d, float fineness, float rare, float strength) {
+  vec2 g = d.xz / (1.0 + d.y) * fineness, cell = floor(g);
+  float own = skyHash(cell + fineness), wide = max(length(fwidth(g)) * 0.62, 0.012);
+  if (own < rare) return vec3(0.0);
+  vec2 at = 0.25 + 0.5 * vec2(skyHash(cell + 7.0), skyHash(cell + 19.0));
+  float bright = (own - rare) / (1.0 - rare), off = length(fract(g) - at) / wide;
+  bright = 0.12 + 0.88 * bright * bright * bright;
+  float twinkle = 0.82 + 0.18 * sin(time * (2.0 + 5.0 * fract(own * 77.0)) + own * 400.0);
+  return mix(vec3(1.0, 0.80, 0.62), vec3(0.72, 0.84, 1.0), fract(own * 311.0)) * bright * strength * twinkle * exp(-off * off * 1.6);
+}
+vec3 milkyWay(vec3 d) {
+  float across = dot(d, normalize(vec3(0.62, 0.35, -0.70)));
+  vec2 g = d.xz / (1.0 + d.y) * 5.0;
+  float dust = skyNoise(g) * 0.55 + skyNoise(g * 2.7) * 0.3 + skyNoise(g * 6.1) * 0.15;
+  return vec3(0.040, 0.038, 0.055) * exp(-across * across * 26.0) * smoothstep(0.25, 0.8, dust);
+}
+
 void surface(inout Surface s) {
   // The colour carries the weather: red falls from 1 to 0 as clouds close in, green is a flash of lightning.
   float overcast = clamp(1.0 - s.albedo.r, 0.0, 1.0), bolt = s.albedo.g * overcast;
@@ -41,9 +64,26 @@ void surface(inout Surface s) {
   vec3 sunColor = mix(vec3(1.0, 0.42, 0.14), vec3(1.0, 0.93, 0.82), smoothstep(0.12, 0.6, high));
   float up = 1.0 - smoothstep(0.25, 0.8, night);
   c += sunColor * up * (9.0 * smoothstep(0.024, 0.019, off) + 0.45 * exp(-off * 14.0) + 0.14 * exp(-off * 3.5));
-  vec2 g = vec2(u * 260.0, v * 120.0);
-  float star = step(0.988, skyHash(floor(g))) * smoothstep(0.16, 0.0, length((fract(g) - 0.5) * vec2(max(1.0 - v, 0.2) + 0.2, 1.0)));
-  c += star * smoothstep(0.75, 1.0, night) * low * 0.8;
+  float deep = smoothstep(0.6, 1.0, night);
+  if (deep > 0.0) {
+    // The clouds of the day photograph, lit from below by the city and from above by the moon.
+    float veil = smoothstep(0.62, 0.98, day.r / max(day.b, 0.01)) * smoothstep(0.02, 0.12, h);
+    // Where DayNight.ts puts the moonlight.
+    const vec3 moonAt = vec3(-0.19209, 0.78333, -0.59119);
+    float away = acos(clamp(dot(d, moonAt), -1.0, 1.0));
+    c += (starField(d, 70.0, 0.945, 0.9) + starField(d, 150.0, 0.90, 0.32)) * low * smoothstep(0.02, 0.35, h) * (1.0 - 0.9 * veil) * deep;
+    c += milkyWay(d) * (1.0 - veil) * h * deep;
+    c = mix(c, vec3(0.050, 0.034, 0.055) * (1.1 - 0.7 * h) + vec3(0.13, 0.14, 0.17) * exp(-away * 3.2), veil * 0.7 * deep);
+    // The moon: seas, a softly shaded edge and a halo in the damp air.
+    vec3 east = normalize(cross(vec3(0.0, 1.0, 0.0), moonAt)), north = cross(moonAt, east);
+    vec2 m = vec2(dot(d, east), dot(d, north)) / 0.0165;
+    float disc = smoothstep(1.03, 0.97, length(m)) * step(away, 0.5);
+    vec2 bent = mat2(0.80, 0.60, -0.60, 0.80) * m + 0.35 * vec2(skyNoise(m * 2.9 + 3.0), skyNoise(m * 2.9 + 21.0));
+    float seas = smoothstep(0.40, 0.66, skyNoise(bent * 1.9 + 4.0) * 0.55 + skyNoise(bent.yx * 4.1 + 9.0) * 0.27 + skyNoise(bent * 9.7) * 0.18);
+    vec3 face = vec3(1.0, 0.97, 0.90) * (1.0 - 0.42 * seas) * (0.88 + 0.12 * skyNoise(m * 11.0)) * (0.72 + 0.28 * sqrt(max(1.0 - dot(m, m), 0.0)));
+    c = mix(c, face * 1.7, disc * (1.0 - 0.55 * veil) * deep);
+    c += vec3(0.62, 0.68, 0.85) * (0.20 * exp(-away * 26.0) + 0.045 * exp(-away * 5.0)) * (1.0 - disc) * deep;
+  }
   // Rain clouds swallow sun, stars and colour, and move a little.
   float bank = textureLod(dayPhoto, vec2(u + 0.5947 + time * 0.0006, max(v * 0.8, 0.12)), 2.0).g;
   vec3 cloud = mix(vec3(0.24, 0.27, 0.31), vec3(0.42, 0.45, 0.49), smoothstep(0.2, 0.9, bank)) * mix(1.0, 0.075, night) * mix(1.0, 0.8, sunset) * mix(1.15, 0.8, h);

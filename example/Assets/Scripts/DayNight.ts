@@ -9,7 +9,9 @@ const linear = (hex: string) => Color3.FromHexString(hex).toLinearSpace()
 const DAY = { fog: Color3.FromHexString('#a3b6c4'), sun: linear('#fff0d8'), ambient: linear('#fff1de') }
 const DUSK = { fog: Color3.FromHexString('#b08f92'), sun: linear('#ffa458'), ambient: linear('#e4d0c2') }
 const NIGHT = { fog: new Color3(0.062, 0.042, 0.082).toGammaSpace(), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
-const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr' }
+/** Compass direction of the moon, also in Sky.pbr.glsl. */
+const MOON = Math.PI * 1.1
+const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr', night: 'Assets/Textures/IblNight.hdr' }
 
 /** Moves the sun and tells the sky, street and building shaders what time it is through their emissive colour. */
 export default class DayNight extends Behaviour {
@@ -39,7 +41,7 @@ export default class DayNight extends Behaviour {
     this.sea = this.find('Sea')?.node ?? null
     const materials = this.scene.materials.filter((m): m is PBRMaterial => m instanceof PBRMaterial)
     this.sky = materials.find(m => m.name.includes('Materials/Sky.')) ?? null
-    this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Billboard_|Street\.|Airfield\.)/.test(m.name))
+    this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Billboard_|Street\.|Airfield\.|Sea\.)/.test(m.name))
     this.rain = new Rain(this.scene)
     G.day = this
   }
@@ -76,7 +78,8 @@ export default class DayNight extends Behaviour {
     scene.fogColor.copyFrom(Color3.Lerp(haze, new Color3(grey * 0.96, grey, grey * 1.05), wet * 0.85))
     scene.fogDensity = 0.0008 + 0.0013 * wet
     // Reflections come from a photograph of a similar sky.
-    const wanted = dusk > 0.45 || this.night > 0.3 ? IBL.dusk : IBL.day
+    const moon = this.night > 0.9
+    const wanted = moon ? IBL.night : dusk > 0.45 || this.night > 0.3 ? IBL.dusk : IBL.day
     if (wanted !== this.ibl) {
       this.ibl = wanted
       void this.world.setEnvironment({
@@ -84,7 +87,7 @@ export default class DayNight extends Behaviour {
         fog: { enabled: true, color: '#b4cbdc', density: 0.0008 },
       })
     }
-    this.turnReflections(0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
+    this.turnReflections(moon ? MOON : 0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
     scene.environmentIntensity = 0.95 - this.night * 0.68 - dusk * 0.25 - wet * 0.22 * (1 - this.night)
     const ambient = scene.getLightByName('__ambient')
     if (ambient) { ambient.intensity = 0.34 + this.night * 0.12 + rain.flash * 2.4; ambient.diffuse.copyFrom(mix('ambient')) }
@@ -94,7 +97,7 @@ export default class DayNight extends Behaviour {
       light.intensity *= 1 - 0.82 * wet
     }
     // By night the same light is the moon, high in the south.
-    const up = this.night > 0.5 ? 0.9 : Math.max(0.1, 1.12 * height), compass = this.night > 0.5 ? Math.PI * 1.1 : Math.PI * (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1))
+    const up = this.night > 0.5 ? 0.9 : Math.max(0.1, 1.12 * height), compass = this.night > 0.5 ? MOON : Math.PI * (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1))
     const sun = new Vector3(Math.sin(compass) * Math.cos(up), Math.sin(up), Math.cos(compass) * Math.cos(up))
     this.node.rotation.set(Math.atan2(sun.y, Math.hypot(sun.x, sun.z)), Math.atan2(-sun.x, -sun.z), 0)
     this.sky?.emissiveColor.set(this.night, dusk, (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1)) / 2)

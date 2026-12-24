@@ -26,5 +26,7 @@ void surface(inout Surface s) {
   s.metallic = 0.0;
   // Far away the small waves blur into a rougher mirror.
   s.roughness = mix(mix(0.32, 0.12, calm), 0.8, foam);
-  s.albedo *= 0.85;
+  // Emissive red is the amount of night, set by DayNight.ts. Without the sun no light comes back out of the water.
+  s.albedo *= 0.85 * mix(vec3(1.0), mix(vec3(0.16, 0.13, 0.20), vec3(0.55), foam), clamp(s.emissive.r, 0.0, 1.0));
+  s.emissive = vec3(0.0);
 }
