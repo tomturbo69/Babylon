@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { codePathOf, layoutState } from '@/layout'
+import { mcp } from '@/mcp/state'
 import { documents, problems } from '@/stores/documents'
 import { sceneState } from '@/stores/scene'
 import { openPanel } from '@/stores/ui'
@@ -22,6 +23,7 @@ const doc = computed(() => { const path = codePathOf(layoutState.activePanel); r
     <span v-if="sceneState.selection.length">{{ sceneState.selection.length }} selected</span>
     <span v-if="sceneState.playState !== 'stopped'" class="font-semibold text-emerald-400">{{ sceneState.playState }}</span>
     <span class="ml-auto" />
+    <button v-if="mcp.status?.running" type="button" class="font-semibold text-sky-400 hover:text-white" title="MCP clients such as Claude can use this editor" aria-label="MCP server is running. Open its settings." @click="mcp.dialogOpen = true"><i class="fa-solid fa-plug mr-1" aria-hidden="true" />MCP</button>
     <span v-if="doc" class="font-mono">Ln {{ doc.cursor.line }}, Col {{ doc.cursor.column }}</span>
     <button type="button" class="hover:text-white" :aria-label="`${counts.errors} errors, ${counts.warnings} warnings. Open problems.`" @click="openPanel('problems')">
       <i class="fa-solid fa-circle-xmark mr-1" :class="{ 'text-red-400': counts.errors }" />{{ counts.errors }}

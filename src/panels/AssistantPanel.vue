@@ -10,7 +10,7 @@ import { applyError, parseSegments, sceneSummary, SYSTEM_PROMPT, type Segment } 
 import { lineDiff, type DiffLine } from '@/project/diff'
 import { formatBytes, nameOf } from '@/project/files'
 
-interface Entry { role: 'user' | 'model'; text: string; segments: Segment[]; sent?: string; failed?: boolean }
+interface Entry { role: 'user' | 'assistant'; text: string; segments: Segment[]; sent?: string; failed?: boolean }
 const entries = ref<Entry[]>([])
 const input = ref('')
 const loading = ref(false)
@@ -80,12 +80,12 @@ async function send(text = input.value): Promise<void> {
     if (text === input.value) input.value = ''
     void toEnd()
     const reply = await backend.aiChat(SYSTEM_PROMPT, [...history, { role: 'user', text: shared ? `${shared}\n\nREQUEST:\n${prompt}` : prompt }])
-    if (id === conversation) entries.value.push({ role: 'model', text: reply, segments: parseSegments(reply) })
+    if (id === conversation) entries.value.push({ role: 'assistant', text: reply, segments: parseSegments(reply) })
   } catch (e) {
     if (id !== conversation) return
     const last = entries.value.at(-1)
     if (last?.role === 'user') last.failed = true
-    entries.value.push({ role: 'model', text: '', segments: [{ type: 'text', text: `The request failed: ${errorMessage(e)}` }], failed: true })
+    entries.value.push({ role: 'assistant', text: '', segments: [{ type: 'text', text: `The request failed: ${errorMessage(e)}` }], failed: true })
     if (!input.value) input.value = prompt
   } finally { loading.value = false; void toEnd() }
 }
@@ -124,6 +124,7 @@ async function apply(): Promise<void> {
   }
 }
 async function copy(code: string): Promise<void> { try { await navigator.clipboard.writeText(code); toast('Copied') } catch (e) { reportError('Copy failed', e) } }
+const MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-fable-5-2']
 const QUICK = [
   { label: 'Explain file', prompt: 'Explain the open file and suggest improvements.', needsFile: true },
   { label: 'Orbiting light', prompt: 'Create Assets/Scripts/OrbitLight.ts, which moves its light smoothly around a center point, with radius and speed as inspector fields.' },
@@ -134,16 +135,17 @@ const QUICK = [
 <template>
   <div class="flex h-full min-h-0 flex-col bg-panel text-xs text-neutral-200">
     <header class="flex h-8 shrink-0 items-center gap-2 border-b border-line px-2.5">
-      <span class="font-semibold text-purple-300"><i class="fa-solid fa-robot mr-1.5" />Gemini Assistant</span>
+      <span class="font-semibold text-purple-300"><i class="fa-solid fa-robot mr-1.5" />Claude Assistant</span>
       <span class="truncate font-mono text-[10px] text-neutral-400">{{ config?.model }}</span>
       <button class="ml-auto text-neutral-400 hover:text-white" title="Clear the conversation" @click="clear"><i class="fa-solid fa-broom" /></button>
       <button class="text-neutral-400 hover:text-white" title="Model and API key" @click="setup.open = !setup.open"><i class="fa-solid fa-gear" /></button>
     </header>
 
     <form v-if="setup.open" class="flex shrink-0 flex-col gap-2 border-b border-line bg-bg/60 p-2.5" @submit.prevent="saveSetup()">
-      <label>Model<input v-model="setup.model" type="text" required spellcheck="false" class="mt-1 w-full rounded border border-line bg-input px-2 py-1 font-mono text-[11px] outline-none focus:border-purple-400" /></label>
-      <label>Gemini API key<input v-model="setup.key" type="password" autocomplete="off" :placeholder="config?.hasKey ? 'Saved. Enter a new key to replace it.' : 'Paste your key'" class="mt-1 w-full rounded border border-line bg-input px-2 py-1 font-mono text-[11px] outline-none focus:border-purple-400" /></label>
-      <p class="text-[10px] text-neutral-400">The key is kept in your operating system's credential store.</p>
+      <label>Model<input v-model="setup.model" type="text" required spellcheck="false" list="claude-models" class="mt-1 w-full rounded border border-line bg-input px-2 py-1 font-mono text-[11px] outline-none focus:border-purple-400" /></label>
+      <label>Anthropic API key<input v-model="setup.key" type="password" autocomplete="off" :placeholder="config?.hasKey ? 'Saved. Enter a new key to replace it.' : 'Paste your key'" class="mt-1 w-full rounded border border-line bg-input px-2 py-1 font-mono text-[11px] outline-none focus:border-purple-400" /></label>
+      <datalist id="claude-models"><option v-for="m in MODELS" :key="m" :value="m" /></datalist>
+      <p class="text-[10px] text-neutral-400">The key is kept in your operating system's credential store. Requests are billed to your Anthropic account.</p>
       <div class="flex gap-1.5"><button type="submit" :disabled="setup.saving" class="rounded bg-purple-600 px-3 py-1 text-white hover:bg-purple-500 disabled:opacity-50">Save</button><button v-if="config?.hasKey" type="button" class="rounded border border-line bg-bg px-3 py-1 hover:bg-hover" @click="saveSetup(true)">Remove Key</button></div>
     </form>
 
@@ -154,7 +156,7 @@ const QUICK = [
         <label class="flex items-center gap-1"><input v-model="share.scene" type="checkbox" />Scene</label>
         <label class="flex items-center gap-1"><input v-model="share.scripts" type="checkbox" />All scripts</label>
       </div>
-      <p class="mt-1 text-[10px] text-purple-200/80"><i class="fa-solid fa-cloud-arrow-up mr-1" />Sent to Google with your next message: {{ notice }}. Earlier messages in this chat are sent too.</p>
+      <p class="mt-1 text-[10px] text-purple-200/80"><i class="fa-solid fa-cloud-arrow-up mr-1" />Sent to Anthropic with your next message: {{ notice }}. Earlier messages in this chat are sent too.</p>
     </div>
 
     <div ref="scroller" class="min-h-0 flex-1 select-text space-y-2.5 overflow-y-auto p-2.5" aria-live="polite">
@@ -163,7 +165,7 @@ const QUICK = [
         <div class="flex flex-wrap justify-center gap-1"><button v-for="q in QUICK" :key="q.label" :disabled="loading || (q.needsFile && !(activePath && share.active))" class="rounded border border-line bg-bg px-2 py-0.5 text-[11px] hover:border-purple-400 disabled:opacity-40" @click="send(q.prompt)">{{ q.label }}</button></div>
       </div>
       <article v-for="(entry, i) in entries" :key="i" class="rounded-md border p-2" :class="entry.role === 'user' ? 'ml-4 border-sky-500/40 bg-accent/40' : entry.failed ? 'border-red-800 bg-red-950/30' : 'border-line bg-bg/80'">
-        <h3 class="mb-1 text-[10px] font-semibold" :class="entry.role === 'user' ? 'text-sky-300' : 'text-purple-300'">{{ entry.role === 'user' ? 'You' : 'Gemini' }}<span v-if="entry.sent" class="ml-2 font-normal text-neutral-400">shared: {{ entry.sent }}</span></h3>
+        <h3 class="mb-1 text-[10px] font-semibold" :class="entry.role === 'user' ? 'text-sky-300' : 'text-purple-300'">{{ entry.role === 'user' ? 'You' : 'Claude' }}<span v-if="entry.sent" class="ml-2 font-normal text-neutral-400">shared: {{ entry.sent }}</span></h3>
         <template v-for="(segment, j) in entry.segments" :key="j">
           <p v-if="segment.type === 'text'" class="whitespace-pre-wrap break-words leading-relaxed">{{ segment.text }}</p>
           <div v-else class="my-1.5 overflow-hidden rounded border border-line bg-[#1b1e24]">
@@ -174,7 +176,7 @@ const QUICK = [
           </div>
         </template>
       </article>
-      <p v-if="loading" class="text-purple-300"><i class="fa-solid fa-circle-notch fa-spin mr-1.5" />Waiting for Gemini...</p>
+      <p v-if="loading" class="text-purple-300"><i class="fa-solid fa-circle-notch fa-spin mr-1.5" />Waiting for Claude...</p>
     </div>
 
     <form class="flex shrink-0 gap-1.5 border-t border-line bg-header/60 p-2" @submit.prevent="send()">

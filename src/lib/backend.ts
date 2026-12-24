@@ -16,8 +16,10 @@ export interface SearchHit { path: string; line: number; column: number; length:
 export interface BuildOptions { target: 'web' | 'desktop'; /** absolute */ outDir: string; compress: boolean; minify: boolean }
 export type BuildEvent = { type: 'step'; message: string; progress: number } | { type: 'diagnostic'; diagnostic: Diagnostic }
 export interface BuildResult { ok: boolean; outDir: string; entry: string; files: number; totalBytes: number; compressedBytes: number; durationMs: number; player: 'lean' | 'full'; diagnostics: Diagnostic[] }
-export interface AiMessage { role: 'user' | 'model'; text: string }
+export interface AiMessage { role: 'user' | 'assistant'; text: string }
 export interface AiConfig { model: string; hasKey: boolean }
+export interface McpStatus { enabled: boolean; running: boolean; port: number; url: string; token: string; /** absolute path of this executable */ exe: string; error: string | null }
+export interface McpCall { id: number; tool: string; args: Record<string, unknown> }
 
 export const backend = {
   projectCreate: (parentDir: string, name: string) => invoke<ProjectInfo>('project_create', { parentDir, name }),
@@ -76,6 +78,14 @@ export const backend = {
   /** The key goes to the OS credential store. Empty string removes it. */
   aiConfigure: (model: string, apiKey: string | null) => invoke<AiConfig>('ai_configure', { model, apiKey }),
   aiChat: (system: string, messages: AiMessage[]) => invoke<string>('ai_chat', { system, messages }),
+
+  mcpStatus: () => invoke<McpStatus>('mcp_status'),
+  mcpConfigure: (enabled: boolean, port: number) => invoke<McpStatus>('mcp_configure', { enabled, port }),
+  mcpNewToken: () => invoke<McpStatus>('mcp_new_token'),
+  /** Answer to an `mcp-call`. `result` is JSON, or `{ image: base64 PNG, text? }`. */
+  mcpReply: (id: number, ok: boolean, result?: unknown, error?: string) => invoke<void>('mcp_reply', { id, ok, result: result ?? null, error: error ?? null }),
+  onMcpCall: (cb: (call: McpCall) => void): Promise<UnlistenFn> => listen<McpCall>('mcp-call', e => cb(e.payload)),
+  onMcpActivity: (cb: (activity: { tool: string; ok: boolean }) => void): Promise<UnlistenFn> => listen<{ tool: string; ok: boolean }>('mcp-activity', e => cb(e.payload)),
 
   onFilesChanged: (cb: (changes: FileChange[]) => void): Promise<UnlistenFn> => listen<FileChange[]>('fs-changed', e => cb(e.payload)),
 }

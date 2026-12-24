@@ -40,6 +40,11 @@ interface EditSession {
 }
 interface Drag { key: string; pivotInverse: BABYLON.Matrix; items: { id: string; world: BABYLON.Matrix; start: Transform }[] }
 
+/** The viewport on screen, if any. */
+let current: EditorViewport | null = null
+/** A PNG (base64, no `data:` prefix) of the view as it is, at most `maxSize` pixels on its longer side. null: nothing is shown. */
+export const captureViewport = (maxSize: number): string | null => current?.capture(maxSize) ?? null
+
 export class EditorViewport implements SceneSync {
   private engine: BABYLON.Engine
   private session: EditSession | null = null
@@ -72,6 +77,7 @@ export class EditorViewport implements SceneSync {
     canvas.addEventListener('pointerdown', e => this.setGizmoPicking(e.button === 0), { capture: true, signal: this.listeners.signal })
     window.addEventListener('pointerup', () => this.setGizmoPicking(true), { signal: this.listeners.signal })
     this.engine.runRenderLoop(() => this.render())
+    current = this
   }
 
   // ------------------------------------------------------------ SceneSync
@@ -181,6 +187,7 @@ export class EditorViewport implements SceneSync {
     if (this.session) this.touch(this.session.chosen)
   }
   dispose(): void {
+    if (current === this) current = null
     this.disposed = true
     this.listeners.abort()
     this.loadToken++
@@ -473,6 +480,22 @@ export class EditorViewport implements SceneSync {
       if (this.failures++ === 0) reportError('Rendering', e)
       if (this.failures > 60 && this.playWorld) { this.failures = 0; this.onPlayFailure() }
     }
+  }
+  capture(maxSize: number): string | null {
+    const world = this.playWorld ?? this.session?.world
+    const { width, height } = this.canvas
+    if (!world || !this.visible || document.hidden || !width || !height) return null
+    // The drawing buffer is only readable until the browser presents it, so draw and copy in one go.
+    this.render()
+    const scale = Math.min(1, maxSize / Math.max(width, height))
+    const copy = document.createElement('canvas')
+    copy.width = Math.max(1, Math.round(width * scale)); copy.height = Math.max(1, Math.round(height * scale))
+    const context = copy.getContext('2d')!
+    context.fillStyle = '#000'
+    context.fillRect(0, 0, copy.width, copy.height)
+    context.imageSmoothingQuality = 'high'
+    context.drawImage(this.canvas, 0, 0, copy.width, copy.height)
+    return copy.toDataURL('image/png').slice('data:image/png;base64,'.length)
   }
   /** Keeps outlines about two pixels wide at any distance and scale. */
   private sizeOutlines(s: EditSession): void {

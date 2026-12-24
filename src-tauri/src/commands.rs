@@ -231,15 +231,16 @@ pub async fn script_info(state: State<'_, AppState>, path: String) -> AppResult<
 }
 #[tauri::command]
 pub async fn check_source(state: State<'_, AppState>, path: String, source: String) -> AppResult<Vec<Diagnostic>> {
-    with_project(state, move |p| {
-        Ok(match asset_type(&path, false) {
-            AssetType::Script => compile_script(&path, &source, &|f| p.exists(f), ScriptOptions::default()).err().unwrap_or_default(),
-            AssetType::Shader => compile_shader(&path, &source).1,
-            _ if path.ends_with(".json") => json_problem(&path, &source).into_iter().collect(),
-            _ => vec![],
-        })
-    })
-    .await
+    with_project(state, move |p| Ok(check_text(p, &path, &source))).await
+}
+/// Problems in `source` as the content of `path`: scripts, shaders and JSON files are checked, anything else has none.
+pub(crate) fn check_text(p: &Project, path: &str, source: &str) -> Vec<Diagnostic> {
+    match asset_type(path, false) {
+        AssetType::Script => compile_script(path, source, &|f| p.exists(f), ScriptOptions::default()).err().unwrap_or_default(),
+        AssetType::Shader => compile_shader(path, source).1,
+        _ if path.ends_with(".json") => json_problem(path, source).into_iter().collect(),
+        _ => vec![],
+    }
 }
 fn json_problem(path: &str, source: &str) -> Option<Diagnostic> {
     let e = serde_json::from_str::<serde::de::IgnoredAny>(source).err()?;
@@ -307,7 +308,7 @@ fn check_out_dir(root: &Path, out: &Path) -> AppResult<()> {
     Ok(())
 }
 
-struct Building(AppHandle);
+pub(crate) struct Building(pub(crate) AppHandle);
 impl Drop for Building {
     fn drop(&mut self) {
         self.0.state::<AppState>().building.store(false, Ordering::Release);
@@ -323,21 +324,31 @@ pub async fn build_project(app: AppHandle, state: State<'_, AppState>, options: 
     let guard = Building(app.clone());
     blocking(move || {
         let _guard = guard;
-        check_out_dir(session.project.root(), &options.out_dir)?;
-        let exe = if cfg!(windows) { "studio-player.exe" } else { "studio-player" };
-        let tools = Toolchain { web_player: resource(&app, "web-player")?, player_exe: resource(&app, "player")?.join(exe) };
-        let result = studio_build::build(&session.project, &tools, &options, &|event| {
+        let result = run_build(&session.project, &toolchain(&app)?, &options, &|event| {
             let _ = channel.send(event);
-        })
-        .map_err(|e| AppError::internal(e.0))?;
-        if result.ok {
-            let out = PathBuf::from(&result.out_dir);
-            let entry = out.join(&result.entry); // an absolute entry replaces `out`
-            *app.state::<AppState>().last_build.lock() = Some((out, entry));
-        }
+        })?;
+        remember_build(&app, &result);
         Ok(result)
     })
     .await
+}
+/// The bundled players that builds are made from.
+pub(crate) fn toolchain(app: &AppHandle) -> AppResult<Toolchain> {
+    let exe = if cfg!(windows) { "studio-player.exe" } else { "studio-player" };
+    Ok(Toolchain { web_player: resource(app, "web-player")?, player_exe: resource(app, "player")?.join(exe) })
+}
+/// A build with the output folder checked. The caller holds the `building` flag.
+pub(crate) fn run_build(project: &Project, tools: &Toolchain, options: &BuildOptions, on_event: &(dyn Fn(BuildEvent) + Sync)) -> AppResult<BuildResult> {
+    check_out_dir(project.root(), &options.out_dir)?;
+    studio_build::build(project, tools, options, on_event).map_err(|e| AppError::internal(e.0))
+}
+/// Lets `open_external` run or show the result of a successful build.
+pub(crate) fn remember_build(app: &AppHandle, result: &BuildResult) {
+    if result.ok {
+        let out = PathBuf::from(&result.out_dir);
+        let entry = out.join(&result.entry); // an absolute entry replaces `out`
+        *app.state::<AppState>().last_build.lock() = Some((out, entry));
+    }
 }
 
 #[tauri::command]

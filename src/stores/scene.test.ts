@@ -179,6 +179,19 @@ describe('files', () => {
     expect(confirmDialog).toHaveBeenCalledTimes(2)
     expect(disk.get('a.scene.json')!.content).toContain('mine')
   })
+  it('notices another program writing the scene while it is being saved', async () => {
+    const { backend } = await import('@/lib/backend')
+    s.edit('Rename', ['q'], () => { s.entity('q')!.name = 'mine' })
+    vi.spyOn(backend, 'writeText').mockImplementationOnce(async (path, content) => {
+      const own = put(path, content)
+      put(path, content.replace('"mine"', '"theirs"'))
+      changed([{ path: 'a.scene.json', kind: 'modified' }])
+      return own
+    })
+    expect(await s.saveScene()).toBe(true)
+    await vi.waitFor(() => expect(s.entity('q')!.name).toBe('theirs'))
+    expect(s.sceneState.dirty).toBe(false)
+  })
   it('reloads a clean scene that changed on disk', async () => {
     put('a.scene.json', disk.get('a.scene.json')!.content.replace('"name":"q"', '"name":"other"'))
     changed([{ path: 'a.scene.json', kind: 'modified', isDir: false }])

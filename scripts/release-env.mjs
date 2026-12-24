@@ -12,5 +12,9 @@ export function releaseEnv(env = process.env) {
   const flags = [`--remap-path-prefix=${homedir()}=/home`, `--remap-path-prefix=${root}=/studio`]
   if (process.platform === 'win32') flags.push('-Clink-arg=/PDBALTPATH:%_PDB%') // file name only
   const all = [...given.filter(f => f && !flags.includes(f)), ...flags]
-  return { ...env, CARGO_ENCODED_RUSTFLAGS: all.join(SEPARATOR) }
+  const out = { ...env, CARGO_ENCODED_RUSTFLAGS: all.join(SEPARATOR) }
+  // C code in dependencies (TLS) puts __FILE__ into its error messages. CFLAGS can't carry a path with spaces.
+  const trim = `/d1trimfile:${homedir()}\\`
+  if (process.platform === 'win32' && !/\s/.test(trim) && !env.CFLAGS?.includes(trim)) out.CFLAGS = [env.CFLAGS, trim].filter(Boolean).join(' ')
+  return out
 }

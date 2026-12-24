@@ -18,6 +18,8 @@ import ToastHost from '@/components/shell/ToastHost.vue'
 import Toolbar from '@/components/shell/Toolbar.vue'
 import WelcomeScreen from '@/components/shell/WelcomeScreen.vue'
 import Workspace from '@/components/shell/Workspace.vue'
+import { startMcpBridge } from '@/mcp/bridge'
+import McpDialog from '@/mcp/McpDialog.vue'
 
 const disposers = [registerAppCommands()]
 
@@ -39,6 +41,7 @@ onMounted(async () => {
   window.addEventListener('beforeunload', onBeforeUnload)
   disposers.push(installFileDrop())
   if (!isTauri()) return
+  try { disposers.push(await startMcpBridge()) } catch (e) { reportError('Starting the MCP bridge', e) }
   try {
     disposers.push(await getCurrentWindow().onCloseRequested(async e => {
       try { if (!await guardUnsaved()) e.preventDefault() } catch (error) { e.preventDefault(); reportError('Saving before closing', error) }
@@ -68,6 +71,7 @@ onBeforeUnmount(() => {
     <ContextMenu />
     <CommandPalette />
     <HelpDialog />
+    <McpDialog />
     <DialogHost />
   </div>
 </template>

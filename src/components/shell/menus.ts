@@ -37,5 +37,5 @@ export const MENUS: { title: string; entries: () => MenuEntry[] }[] = [
     item('build.open', 'fa-solid fa-hammer text-emerald-400'), separator,
     item('scene.play', sceneState.playState === 'stopped' ? 'fa-solid fa-play text-emerald-400' : 'fa-solid fa-stop text-red-400'), item('scene.pause', 'fa-solid fa-pause'),
   ] },
-  { title: 'Help', entries: () => [item('help.shortcuts', 'fa-regular fa-keyboard'), item('help.babylon', 'fa-solid fa-book'), separator, item('help.about', 'fa-solid fa-circle-info')] },
+  { title: 'Help', entries: () => [item('help.shortcuts', 'fa-regular fa-keyboard'), item('help.babylon', 'fa-solid fa-book'), separator, item('help.mcp', 'fa-solid fa-plug text-sky-400'), separator, item('help.about', 'fa-solid fa-circle-info')] },
 ]

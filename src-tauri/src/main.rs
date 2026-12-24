@@ -5,6 +5,7 @@ mod commands;
 mod error;
 mod http;
 mod lsp;
+mod mcp;
 mod preview;
 mod protocol;
 mod state;
@@ -14,6 +15,11 @@ use state::AppState;
 use tauri::{Manager, RunEvent};
 
 fn main() {
+    // Started by an MCP client as a subprocess: speak the protocol on standard input and output, and open no window.
+    if std::env::args().skip(1).any(|argument| argument == "--mcp-stdio") {
+        mcp::stdio::run();
+        return;
+    }
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -55,7 +61,15 @@ fn main() {
             ai::ai_config,
             ai::ai_configure,
             ai::ai_chat,
+            mcp::mcp_status,
+            mcp::mcp_configure,
+            mcp::mcp_new_token,
+            mcp::mcp_reply,
         ])
+        .setup(|app| {
+            mcp::startup(app.handle());
+            Ok(())
+        })
         .build(tauri::generate_context!())
         .expect("failed to start the editor");
     // Closing is guarded by the frontend through `getCurrentWindow().onCloseRequested`.
@@ -64,6 +78,7 @@ fn main() {
             let state = app.state::<AppState>();
             drop(state.lsp.lock().take());
             drop(state.preview.lock().take());
+            state.mcp.stop();
         }
     });
 }

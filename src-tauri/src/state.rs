@@ -28,6 +28,7 @@ pub struct AppState {
     /// Output folder and entry point of the last build.
     pub last_build: Mutex<Option<(PathBuf, PathBuf)>>,
     pub building: AtomicBool,
+    pub mcp: crate::mcp::McpState,
 }
 impl AppState {
     pub fn session(&self) -> AppResult<Arc<Session>> {

@@ -128,3 +128,59 @@ File commands are confined to the open project root, the preview server binds to
 ## Testing the real app
 `tests/e2e/harness.mjs` launches a private copy of an exe with its own profile; give every concurrent run its own port. Build with
 `pnpm prepare:resources && pnpm build && cargo build -p babylonunity-studio --features tauri/custom-protocol` (production frontend and CSP), then `node tests/e2e/editor.mjs <exe> [screenshot dir]`.
+
+## MCP server (Claude and other MCP clients drive the running editor)
+User guide: `docs/MCP.md`. Off by default; the user turns it on in Help > Connect Claude (MCP).
+
+**Rust, `src-tauri/src/mcp/`** (all protocol work and every tool that needs no UI state)
+- `config`: `mcp.json` in the app config dir: `{ enabled: bool, port: u16 (default 39217), token: 64 hex chars from the OS RNG, made on first use }`.
+- `server`: Streamable HTTP on `127.0.0.1:<port>`, single endpoint `POST /mcp`, JSON responses (no SSE; `GET` answers 405). Requires `Authorization: Bearer <token>`
+  (constant-time compare, else 401), a `Host` of `127.0.0.1:<port>` or `localhost:<port>`, and no `Origin` other than those (else 403): a web page must not reach it.
+  Body limit 16 MB. Starts with the app when enabled; a busy port is reported in `McpStatus.error`, never a crash.
+- `protocol`: JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, notifications (202). One static tool table with JSON Schemas is the single source for both transports.
+- `stdio`: `babylonunity-studio --mcp-stdio` opens no window. It speaks MCP on stdin/stdout (one JSON message per line), answers `initialize` and `tools/list` itself, and
+  forwards `tools/call` to the running editor over HTTP using `mcp.json`. No editor, or MCP disabled there: the call returns `isError` with what to do. This is what Claude
+  Desktop and `claude mcp add` use, so users never copy a token.
+- Tools run in Rust unless marked *(UI)*. A UI tool is sent to the webview as event `mcp-call` `{ id: number, tool: string, args: object }`; the webview answers with command
+  `mcp_reply { id, ok, result?, error? }`. `result` is any JSON, or `{ image: <base64 PNG>, text?: string }` for an image. 60 s timeout; no window or no answer is an `isError` result.
+- Tool results: one `text` content holding JSON (pretty-printed), or an `image` content. Failures are `isError: true` with a plain sentence, never a JSON-RPC error
+  (those are for protocol faults only). Paths are project paths as everywhere else. File tools use `studio-project`, so they are confined to the project and keep its guarantees.
+- Commands: `mcp_status() -> McpStatus`, `mcp_configure { enabled, port } -> McpStatus`, `mcp_new_token() -> McpStatus`, `mcp_reply` (above).
+  `McpStatus = { enabled, running, port, url, token, exe: absolute path of this executable, error: string | null }`. Event `mcp-activity` `{ tool: string, ok: boolean }` after every call.
+
+**Tools** (names are final; arguments in `camelCase`)
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_files` | `folder?`, `type?: AssetType` | `FileEntry[]` without folders' contents filtered out |
+| `read_file` | `path`, `offset?` (1-based line), `limit?` (lines) | `{ content, hash, totalLines }`; text files only, at most 2,000 lines per call |
+| `write_file` | `path`, `content`, `expectedHash?` (`""` = must not exist) | `{ hash, diagnostics }` (diagnostics of that script or shader) |
+| `edit_file` | `path`, `oldText`, `newText`, `replaceAll?` | `{ hash, replacements, diagnostics }`; `oldText` must occur exactly once unless `replaceAll` |
+| `create_folder` | `path` | `{}` |
+| `rename_path` | `from`, `to` | `{ updated: string[] }` (files whose references were rewritten) |
+| `delete_path` | `path` | `{}` (moved to the recycle bin) |
+| `search_files` | `query`, `regex?`, `caseSensitive?`, `wholeWord?`, `maxResults?` (default 100) | `SearchHit[]` |
+| `check_project` | none | `Diagnostic[]` of all scripts, shaders, scenes |
+| `get_scripting_reference` | none | text of `studio.d.ts` (the script API) |
+| `build_game` | `target: 'web' \| 'desktop'`, `outDir?` (absolute; default `<project>/Builds/<target>`) | `BuildResult` |
+| `get_editor_state` *(UI)* | none | `{ project: { root, name } \| null, scene: { path, name, dirty, entityCount } \| null, playState, selection, unsavedFiles, stats }` |
+| `get_scene` *(UI)* | `detail?: 'tree' \| 'full'` (default tree) | tree: `{ path, environment, entities: [{ id, name, parent, enabled, components: string[] }] }`; full: the `SceneDoc` |
+| `get_entities` *(UI)* | `ids: string[]` | `EntityDef[]` |
+| `create_entity` *(UI)* | `name`, `parent?`, `transform?` (partial), `components?`, `tags?`, `enabled?` | the new `EntityDef` |
+| `update_entity` *(UI)* | `id`, `name?`, `enabled?`, `tags?`, `parent?` (null = root), `transform?` (partial, merged), `components?` (per component: object replaces, `null` removes) | the updated `EntityDef` |
+| `delete_entities` *(UI)* | `ids` | `{ removed: string[] }` (includes children) |
+| `duplicate_entities` *(UI)* | `ids` | `{ ids: string[] }` |
+| `instantiate_prefab` *(UI)* | `path`, `position?` | `{ id }` |
+| `set_environment` *(UI)* | partial `EnvironmentDef` | the `EnvironmentDef` |
+| `select_entities` *(UI)* | `ids` | `{}` |
+| `open_scene` *(UI)* | `path` | `{ path }`; fails instead of asking when the open scene has unsaved changes, unless `discardChanges: true` |
+| `save_all` *(UI)* | none | `{ saved: boolean }` (scene, documents, shared materials) |
+| `undo` / `redo` *(UI)* | none | `{ label }` |
+| `set_play_state` *(UI)* | `state: 'playing' \| 'paused' \| 'stopped'` | `{ playState, errors? }` once it is reached |
+| `get_console` *(UI)* | `limit?` (default 100), `levels?`, `afterId?` | `LogEntry[]`, oldest first |
+| `screenshot` *(UI)* | `maxSize?` (default 1024, longest side) | PNG of the viewport as it is (edit or play) |
+Scene tools fail with a clear sentence while Play is running (except `set_play_state`, `get_*`, `screenshot`), when no scene is open, or for unknown ids. They go through the
+scene store's `edit`, so every change is one undo step and marks the scene dirty; nothing is saved until `save_all`. UI tools never open a dialog.
+
+**Frontend, `src/mcp/`**: `bridge.ts` listens for `mcp-call`, runs the handler from `tools.ts`, replies; started once from `App.vue`. `McpDialog.vue` (Help > Connect Claude (MCP)…,
+command `help.mcp`): switch, port, status or error, the ready-to-copy `claude mcp add` line and Claude Desktop JSON (both use `<exe> --mcp-stdio`), "New token". Each call is logged
+to the Console as level `action` ("Claude: create_entity"), and the status bar shows "MCP" while the server runs.

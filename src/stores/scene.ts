@@ -405,6 +405,7 @@ export async function saveAsPrefab(id: string): Promise<string | null> {
 // ---------------------------------------------------------------- files
 /** Hash of the scene file as last read or written. '' = there is no such file, so saving must not replace one. */
 let diskHash = ''
+let changedWhileSaving = false
 /** Set while the open scene's file is gone from disk: what to go back to if the same file reappears. */
 let gone: { hash: string; savedState: number | null } | null = null
 const isConflict = (e: unknown) => (e as Partial<BackendError> | null)?.code === 'conflict'
@@ -492,7 +493,11 @@ let saving: Promise<boolean> | null = null
 export function saveScene(): Promise<boolean> {
   // A save already under way may predate the latest edit, so save again after it.
   if (saving) return saving.then(ok => (ok && sceneState.dirty ? saveScene() : ok))
-  return (saving = doSave().finally(() => { saving = null }))
+  return (saving = doSave().finally(() => {
+    saving = null
+    if (changedWhileSaving && sceneState.path) void reload(sceneState.path)
+    changedWhileSaving = false
+  }))
 }
 async function doSave(): Promise<boolean> {
   const doc = sceneState.doc
@@ -549,7 +554,9 @@ export function sceneRenamed(from: string, to: string): void {
 
 onFilesChanged(changes => {
   const path = sceneState.path
-  if (!path || saving) return
+  if (!path) return
+  // Our own write or somebody else's: only the hash tells, once the save has finished.
+  if (saving) { changedWhileSaving ||= changes.some(c => c.path === path); return }
   if (changes.some(c => c.path === path && c.kind !== 'removed')) void reload(path)
   else if (changes.some(c => c.kind === 'removed' && (c.path === path || path.startsWith(c.path + '/')))) void checkGone(path)
 })
@@ -557,7 +564,8 @@ async function reload(path: string): Promise<void> {
   try {
     const { content, hash } = await backend.readText(path)
     // Nothing below waits, so an edit cannot slip in between looking at `dirty` and replacing the document.
-    if (sceneState.path !== path || saving) return
+    if (sceneState.path !== path) return
+    if (saving) { changedWhileSaving = true; return }
     if (gone?.hash === hash) {
       diskHash = hash; history.savedState = gone.savedState; gone = null
       updateDirty()

@@ -49,6 +49,7 @@ New projects contain a small playable demo: roll the ball with WASD, jump with S
 
 - [Scripting](docs/SCRIPTING.md)
 - [Surface shaders](docs/SHADERS.md)
+- [Connecting Claude (MCP)](docs/MCP.md)
 - [Architecture](docs/ARCHITECTURE.md)
 
 ## Exporting a game
@@ -70,6 +71,6 @@ Two web players exist. "Lean" holds the commonly used part of Babylon.js; the bu
 - At most four lights cast shadows at once.
 - Exported executables are unsigned; sign them before distribution.
 - Play runs project scripts inside the editor window. Only play projects you trust.
-- The AI assistant is optional, needs your own Gemini API key, and sends project text to Google when used.
+- The AI assistant is optional, uses Claude with your own Anthropic API key, and sends project text to Anthropic when used.
 
 "Unity" is a trademark of Unity Technologies. Consider another product name before publishing the editor.

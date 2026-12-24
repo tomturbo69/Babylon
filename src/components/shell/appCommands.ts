@@ -6,6 +6,7 @@ import { createEntity, defaultCamera, defaultLight, defaultMaterial } from '@stu
 import type { EntityComponents, LightKind, PrimitiveShape, Vec3 } from '@studio/runtime/types'
 import { codePathOf, layoutState, PANELS, resetLayout, showPanel, fixedPanelIds } from '@/layout'
 import { backend } from '@/lib/backend'
+import { mcp } from '@/mcp/state'
 import { registerCommand } from '@/stores/commands'
 import { flushMaterialAssets } from '@/inspector/materialAsset'
 import { bufferOf, isDirty, openFile, saveAll, saveDocument } from '@/stores/documents'
@@ -108,6 +109,7 @@ export function registerAppCommands(): () => void {
   add({ id: 'window.resetLayout', title: 'Reset Layout', category: 'Window', when: hasProject, run: resetLayout })
   add({ id: 'build.open', title: 'Build Game…', category: 'Build', key: 'Ctrl+Shift+B', when: hasProject, run: () => { openPanel('build') } })
   add({ id: 'help.shortcuts', title: 'Keyboard Shortcuts', category: 'Help', run: () => { shellDialogs.open = 'shortcuts' } })
+  add({ id: 'help.mcp', title: 'Connect Claude (MCP)…', category: 'Help', run: () => { mcp.dialogOpen = true } })
   add({ id: 'help.babylon', title: 'Babylon.js Documentation', category: 'Help', run: () => backend.openExternal('https://doc.babylonjs.com/') })
   add({ id: 'help.about', title: 'About BabylonUnity Studio', category: 'Help', run: () => { shellDialogs.open = 'about' } })
   return () => { for (const dispose of disposers) dispose() }
