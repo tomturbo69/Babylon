@@ -84,7 +84,7 @@ export class World {
     const gpu = !!(engine as { _gl?: unknown })._gl
     const materials = new MaterialLibrary(scene, assets, log, () => this.clock)
     const models = new ModelLibrary(scene, assets)
-    const shadows = new ShadowController(gpu, log)
+    const shadows = new ShadowController(gpu, log, mode === 'play')
     const batcher = new Batcher(scene, mode, materials, shadows)
     return {
       scene, materials, models, shadows, batcher,

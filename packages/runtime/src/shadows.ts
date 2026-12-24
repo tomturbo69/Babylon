@@ -4,6 +4,7 @@ import '@babylonjs/core/Lights/Shadows/shadowGeneratorSceneComponent'
 import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight'
 import { PointLight } from '@babylonjs/core/Lights/pointLight'
 import type { SpotLight } from '@babylonjs/core/Lights/spotLight'
+import { Matrix } from '@babylonjs/core/Maths/math.vector'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { Scene } from '@babylonjs/core/scene'
 import type { LogFn } from './log'
@@ -37,11 +38,39 @@ function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
   }
 }
 
+interface CascadeInternals {
+  _computeMatrices(): void
+  _viewMatrices: Matrix[]; _projectionMatrices: Matrix[]; _transformMatrices: Matrix[]; _transformMatricesAsArray: Float32Array
+}
+interface MapInternals { _renderToTarget(face: number, postProcess: boolean, dump: boolean, layer?: number, pass?: number): void }
+/** How far the last cascade may slide between two of its pictures, where 1 is half its width. */
+const DRIFT = 0.05
+
+/**
+ * The last cascade holds most of the casters and is too far away for anyone to see it lag one frame. It is drawn every other frame
+ * and keeps the matrices it was drawn with, so that its shadows stay in place. When the view turns fast it is drawn at once.
+ */
+export function restLastCascade(csm: CascadedShadowGenerator): void {
+  const c = csm as unknown as CascadeInternals, map = csm.getShadowMap() as unknown as MapInternals, last = csm.numCascades - 1
+  const compute = c._computeMatrices.bind(csm), render = map._renderToTarget.bind(map)
+  const lists = [c._viewMatrices, c._projectionMatrices, c._transformMatrices], held = lists.map(() => new Matrix())
+  let rested = true, draw = true
+  c._computeMatrices = () => {
+    compute()
+    const now = c._transformMatrices[last]!.m, then = held[2]!.m
+    draw = rested || Math.abs(now[12]! - then[12]!) > DRIFT || Math.abs(now[13]! - then[13]!) > DRIFT
+    rested = !draw
+    lists.forEach((list, k) => { if (draw) held[k]!.copyFrom(list[last]!); else list[last]!.copyFrom(held[k]!) })
+    if (!draw) held[2]!.copyToArray(c._transformMatricesAsArray, last * 16)
+  }
+  map._renderToTarget = (face, postProcess, dump, layer = 0, ...rest) => { if (draw || layer !== last) render(face, postProcess, dump, layer, ...rest) }
+}
+
 /** Keeps the set of casters in sync across all shadow-casting lights. */
 export class ShadowController {
   private readonly generators = new Map<ShadowCastingLight, ShadowGenerator>()
   private readonly casters = new Set<AbstractMesh>()
-  constructor(private readonly supported: boolean, private readonly log: LogFn) {}
+  constructor(private readonly supported: boolean, private readonly log: LogFn, private readonly playing = false) {}
 
   setLight(light: ShadowCastingLight, casts: boolean): void {
     const existing = this.generators.get(light)
@@ -64,6 +93,8 @@ export class ShadowController {
       csm.bias = 0.004
       csm.normalBias = 0.015
       cullCascades(csm, light.getScene())
+      // The editor may stop drawing after any frame, so there every frame has to be complete.
+      if (this.playing) restLastCascade(csm)
       return csm
     }
     const generator = new ShadowGenerator(light instanceof PointLight ? 512 : 1024, light)
