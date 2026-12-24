@@ -1,6 +1,7 @@
 import { Color3, Color4, DynamicTexture, MeshBuilder, ParticleSystem, PBRMaterial, PointLight, SpotLight, Vector3 } from '@babylonjs/core'
 import type { Mesh, PhysicsBody, TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
+import { LampLight } from './lib/lamplight'
 import { Sound } from './lib/sound'
 import { G, type Attacker } from './lib/state'
 import { cast, rand } from './lib/util'
@@ -31,6 +32,7 @@ export default class Effects extends Behaviour {
   private glow!: PBRMaterial
   private blastLight!: PointLight
   private headlight!: SpotLight
+  private lamp!: LampLight
 
   onStart() {
     const { scene } = this
@@ -88,6 +90,7 @@ export default class Effects extends Behaviour {
     this.headlight.diffuse = new Color3(1, 0.93, 0.78)
     this.headlight.range = 55
     this.headlight.intensity = 0
+    this.lamp = new LampLight(scene)
     G.effects = this
   }
   onDestroy() { if (G.effects === this) G.effects = null }
@@ -264,6 +267,7 @@ export default class Effects extends Behaviour {
     for (const s of Object.values(this.systems)) s.system.manualEmitCount = s.queue.length
     const car = G.player?.car, night = G.day?.night ?? 0
     this.headlight.intensity = car && !car.wrecked ? night * 900 : 0
+    if (G.player) this.lamp.update(car?.node.position ?? G.player.node.position, night)
     if (car) {
       car.local(0, 0.9, 1.9, this.headlight.position)
       const f = car.local(0, 0.55, 12).subtractInPlace(this.headlight.position)

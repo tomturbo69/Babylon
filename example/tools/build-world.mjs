@@ -2,7 +2,7 @@
 // Overwrites Assets/Scenes/City.scene.json, so hand edits to that scene belong in here, or stop running this.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { AIRFIELD, BLOCKS, CURB, HALF, LAND, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
+import { AIRFIELD, BLOCKS, CURB, FLOODS, HALF, LAND, PIER_LAMPS, PLACES, blockCenter, roadLine } from '../Assets/Scripts/lib/layout.ts'
 import { SPECS } from '../Assets/Scripts/lib/vehicles.ts'
 import { writeModels } from './models.mjs'
 
@@ -233,7 +233,7 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   entity('Airport island', world, { at: [x, -5, 0], scale: [w, 10, l], mesh: shape('box', false), material: shaded('Airfield', 'Airfield', { asphaltColor: scan('Asphalt_c'), asphaltDetail: scan('Asphalt_n'), grassColor: scan('Grass_c'), grassDetail: scan('Grass_n'), runway, taxiway: runway + 45, apron }), physics: FIXED })
   const field = entity('Airport', null)
   FIXED_ROOTS.add(field)
-  const wall = (name, mat, px, pz, sx, sy, sz, y = 0) => entity(name, field, { at: [px, y + sy / 2, pz], scale: [sx, sy, sz], mesh: shape('box'), material: mat, physics: FIXED })
+  const wall = (name, mat, px, pz, sx, sy, sz, y = 0) => entity(name, field, { at: [px, y + sy / 2, pz], tags: ['lit'], scale: [sx, sy, sz], mesh: shape('box'), material: mat, physics: FIXED })
   // Hangars are open towards the apron.
   const hangar = (px, pz, mat) => {
     wall('Hangar', mat, px + 14, pz, 0.6, 11, 34); wall('Hangar', mat, px, pz - 17, 28, 11, 0.6); wall('Hangar', mat, px, pz + 17, 28, 11, 0.6); wall('Hangar roof', mat, px, pz, 29.5, 0.7, 36, 11)
@@ -245,9 +245,9 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   // Fort Neon, fenced, in the north.
   const olive = { ...base, color: '#6f7257', roughness: 0.9 }, fence = { ...base, color: '#b3ab98', roughness: 0.92 }, fx = x + 62, fz = 235
   for (const [px, pz, sx, sz] of [[fx, fz + 40, 100, 0.4], [fx - 50, fz, 0.4, 80], [fx + 50, fz, 0.4, 80], [fx - 29, fz - 40, 42, 0.4], [fx + 29, fz - 40, 42, 0.4]]) wall('Fence', fence, px, pz, sx, 3, sz)
-  for (const [px, pz] of [[-28, 22], [0, 22], [28, 22]]) { wall('Barracks', olive, fx + px, fz + pz, 20, 5, 12); entity('Barracks roof', field, { at: [fx + px, 5.6, fz + pz], rot: [0, 0, 0], scale: [21.5, 1.4, 13.5], mesh: shape('box'), material: { ...base, color: '#4a4d3b', roughness: 0.95 } }) }
+  for (const [px, pz] of [[-28, 22], [0, 22], [28, 22]]) { wall('Barracks', olive, fx + px, fz + pz, 20, 5, 12); entity('Barracks roof', field, { tags: ['lit'], at: [fx + px, 5.6, fz + pz], rot: [0, 0, 0], scale: [21.5, 1.4, 13.5], mesh: shape('box'), material: { ...base, color: '#4a4d3b', roughness: 0.95 } }) }
   for (const s of [-1, 1]) { wall('Watch tower', olive, fx + s * 45, fz - 35, 3, 9, 3); wall('Watch tower top', olive, fx + s * 45, fz - 35, 4.6, 2.6, 4.6, 9) }
-  for (let k = 0; k < 6; k++) entity('Crate', field, { at: [fx + 36 + (k % 3) * 2.1, 0.8 + Math.floor(k / 3) * 1.6, fz + 2], rot: [0, k * 7, 0], scale: [1.8, 1.6, 1.8], mesh: shape('box'), material: { ...base, color: '#5b5a3c' }, physics: FIXED })
+  for (let k = 0; k < 6; k++) entity('Crate', field, { tags: ['lit'], at: [fx + 36 + (k % 3) * 2.1, 0.8 + Math.floor(k / 3) * 1.6, fz + 2], rot: [0, k * 7, 0], scale: [1.8, 1.6, 1.8], mesh: shape('box'), material: { ...base, color: '#5b5a3c' }, physics: FIXED })
   parked('Tank', fx - 20, 0.1, fz - 6, 180); parked('Tank', fx - 8, 0.1, fz - 6, 180); parked('PoliceHeli', fx + 22, 0.1, fz - 10, 200)
   // Bridge to the city.
   entity('Bridge', world, { at: [-LAND, -0.45, -180], scale: [14, 1, 16], mesh: shape('box', false), material: { ...base, color: '#8f8b83' }, physics: FIXED })
@@ -256,8 +256,8 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   // Marina: three jetties in the south.
   const plank = { ...base, color: '#8a7356', roughness: 0.9 }
   for (const k of [-24, 0, 24]) {
-    entity('Jetty', world, { at: [k, -0.15, -LAND - 16], scale: [3, 0.3, 34], mesh: shape('box'), material: plank, physics: FIXED })
-    for (const z of [2, 12, 22, 32]) for (const s of [-1.4, 1.4]) entity('Post', world, { at: [k + s, -1.2, -LAND - z], scale: [0.28, 3.4, 0.28], mesh: shape('cylinder'), material: { ...base, color: '#5a4a38' } })
+    entity('Jetty', world, { tags: ['lit'], at: [k, -0.15, -LAND - 16], scale: [3, 0.3, 34], mesh: shape('box'), material: plank, physics: FIXED })
+    for (const z of [2, 12, 22, 32]) for (const s of [-1.4, 1.4]) entity('Post', world, { tags: ['lit'], at: [k + s, -1.2, -LAND - z], scale: [0.28, 3.4, 0.28], mesh: shape('cylinder'), material: { ...base, color: '#5a4a38' } })
   }
   neon('marina', 0, 3.4, -LAND - 1.5, 6)
   for (const e of [-2.4, 2.4]) entity('Post', world, { at: [e, 1.6, -LAND - 1.5], scale: [0.2, 3.4, 0.2], mesh: shape('cylinder'), material: { ...base, color: '#5a4a38' } })
@@ -271,7 +271,7 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   const huts = ['GuardHutPink', 'GuardHutTeal', 'GuardHutYellow'], shades = ['ParasolPink', 'ParasolTeal', 'ParasolYellow'], towels = ['LoungerRed', 'LoungerBlue']
   const ramps = [blockCenter(2), blockCenter(4)], taken = [0]
   ;[-255, -150, -45, 45, 150, 255].forEach((x, k) => {
-    entity('Lifeguard hut', city, { at: [x, 0, -HALF - 31], rot: [0, 180, 0], mesh: model(huts[k % 3]), physics: { ...FIXED, shape: 'mesh' } })
+    entity('Lifeguard hut', city, { tags: ['lit'], at: [x, 0, -HALF - 31], rot: [0, 180, 0], mesh: model(huts[k % 3]), physics: { ...FIXED, shape: 'mesh' } })
     taken.push(x)
   })
   // Groups of two under one parasol, all facing the sea.
@@ -282,6 +282,10 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
     for (const s of [-1, 1]) if (random() < 0.85) breakable('Lounger', pick(towels), at + s * range(0.75, 1), z - 0.3, 180 + range(-14, 14), 1, 0)
   }
 }
+
+for (const [x, z] of FLOODS) entity('Floodlight', city, { at: [x, 0, z], rot: [0, 90, 0], mesh: model('Floodlight'), physics: { ...FIXED, shape: 'mesh' } })
+// The arm of a lamp post reaches 2.2 m along its +Z.
+for (const [x, z] of PIER_LAMPS) breakable('Lamp post', 'Lamp', x, z + 2.2, 180, 1, 0)
 
 // --- Player and prefabs -------------------------------------------------------------------------------------------------
 const person = name => ({ mesh: model(`People/${name}`), physics: { body: 'dynamic', shape: 'capsule', mass: 80, friction: 0, restitution: 0, linearDamping: 0, angularDamping: 0.6 } })

@@ -86986,6 +86986,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -378,
@@ -87026,6 +87029,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87066,6 +87072,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87106,6 +87115,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87146,6 +87158,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87186,6 +87201,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87226,6 +87244,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87266,6 +87287,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -378,
@@ -87306,6 +87330,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87346,6 +87373,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87386,6 +87416,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87426,6 +87459,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87466,6 +87502,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87506,6 +87545,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87546,6 +87588,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -378,
@@ -87586,6 +87631,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87626,6 +87674,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87666,6 +87717,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -392,
@@ -87706,6 +87760,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87746,6 +87803,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87786,6 +87846,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -406,
@@ -87826,6 +87889,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -388,
@@ -87866,6 +87932,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -388,
@@ -87906,6 +87975,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -388,
@@ -87946,6 +88018,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -388,
@@ -88019,6 +88094,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -418,
@@ -88066,6 +88144,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -468,
@@ -88113,6 +88194,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -368,
@@ -88160,6 +88244,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -447,
@@ -88207,6 +88294,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -389,
@@ -88254,6 +88344,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -446,
@@ -88301,6 +88394,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -446,
@@ -88341,6 +88437,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -418,
@@ -88388,6 +88487,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -418,
@@ -88428,6 +88530,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -390,
@@ -88475,6 +88580,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -390,
@@ -88515,6 +88623,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -463,
@@ -88562,6 +88673,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -463,
@@ -88609,6 +88723,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -373,
@@ -88656,6 +88773,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -373,
@@ -88703,6 +88823,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -382,
@@ -88750,6 +88873,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -379.9,
@@ -88797,6 +88923,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -377.8,
@@ -88844,6 +88973,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -382,
@@ -88891,6 +89023,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -379.9,
@@ -88938,6 +89073,9 @@
       "parent": "airport",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -377.8,
@@ -89542,6 +89680,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -24,
@@ -89589,6 +89730,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -25.4,
@@ -89629,6 +89773,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -22.6,
@@ -89669,6 +89816,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -25.4,
@@ -89709,6 +89859,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -22.6,
@@ -89749,6 +89902,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -25.4,
@@ -89789,6 +89945,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -22.6,
@@ -89829,6 +89988,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -25.4,
@@ -89869,6 +90031,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -22.6,
@@ -89909,6 +90074,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 0,
@@ -89956,6 +90124,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -1.4,
@@ -89996,6 +90167,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 1.4,
@@ -90036,6 +90210,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -1.4,
@@ -90076,6 +90253,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 1.4,
@@ -90116,6 +90296,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -1.4,
@@ -90156,6 +90339,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 1.4,
@@ -90196,6 +90382,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -1.4,
@@ -90236,6 +90425,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 1.4,
@@ -90276,6 +90468,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 24,
@@ -90323,6 +90518,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 22.6,
@@ -90363,6 +90561,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 25.4,
@@ -90403,6 +90604,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 22.6,
@@ -90443,6 +90647,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 25.4,
@@ -90483,6 +90690,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 22.6,
@@ -90523,6 +90733,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 25.4,
@@ -90563,6 +90776,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 22.6,
@@ -90603,6 +90819,9 @@
       "parent": "world",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 25.4,
@@ -91113,6 +91332,9 @@
       "parent": "city",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -255,
@@ -91152,6 +91374,9 @@
       "parent": "city",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -150,
@@ -91191,6 +91416,9 @@
       "parent": "city",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": -45,
@@ -91230,6 +91458,9 @@
       "parent": "city",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 45,
@@ -91269,6 +91500,9 @@
       "parent": "city",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 150,
@@ -91308,6 +91542,9 @@
       "parent": "city",
       "enabled": true,
       "static": true,
+      "tags": [
+        "lit"
+      ],
       "transform": {
         "position": {
           "x": 255,
@@ -95851,6 +96088,388 @@
         "mesh": {
           "kind": "model",
           "src": "Assets/Models/LoungerBlue.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "floodlight",
+      "name": "Floodlight",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -408,
+          "y": 0,
+          "z": -94
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_2",
+      "name": "Floodlight 2",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -408,
+          "y": 0,
+          "z": -44
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_3",
+      "name": "Floodlight 3",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -408,
+          "y": 0,
+          "z": 44
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_4",
+      "name": "Floodlight 4",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -408,
+          "y": 0,
+          "z": 94
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_5",
+      "name": "Floodlight 5",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -432,
+          "y": 0,
+          "z": 247
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_6",
+      "name": "Floodlight 6",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -404,
+          "y": 0,
+          "z": 247
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_7",
+      "name": "Floodlight 7",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -462,
+          "y": 0,
+          "z": 212
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "floodlight_8",
+      "name": "Floodlight 8",
+      "parent": "city",
+      "enabled": true,
+      "static": true,
+      "transform": {
+        "position": {
+          "x": -374,
+          "y": 0,
+          "z": 212
+        },
+        "rotation": {
+          "x": 0,
+          "y": 90,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Floodlight.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "static",
+          "shape": "mesh",
+          "mass": 1,
+          "friction": 0.7,
+          "restitution": 0.05
+        }
+      }
+    },
+    {
+      "id": "lamp_post_393",
+      "name": "Lamp post 393",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": -8,
+          "y": 0,
+          "z": -357.8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Lamp.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        }
+      }
+    },
+    {
+      "id": "lamp_post_394",
+      "name": "Lamp post 394",
+      "parent": "props",
+      "enabled": true,
+      "static": true,
+      "tags": [
+        "breakable"
+      ],
+      "transform": {
+        "position": {
+          "x": 8,
+          "y": 0,
+          "z": -357.8
+        },
+        "rotation": {
+          "x": 0,
+          "y": 180,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Lamp.glb",
           "castShadows": true,
           "receiveShadows": true
         }

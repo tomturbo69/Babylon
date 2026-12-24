@@ -3,6 +3,7 @@ import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { Sound, type Loop } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
+import { lampLit } from './lib/lamplight'
 import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
 import { cast, clamp, damp, pick, tint, turn } from './lib/util'
 import { specOf, type Spec } from './lib/vehicles'
@@ -66,6 +67,7 @@ export default class Vehicle extends Behaviour implements Target {
 
   onStart() {
     this.meshes = this.entity.meshes
+    lampLit(this.meshes)
     const nodes = this.node.getChildTransformNodes(false)
     for (const name of WHEELS) {
       const node = nodes.find(n => n.name === name)

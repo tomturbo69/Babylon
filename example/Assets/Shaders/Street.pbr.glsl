@@ -50,6 +50,44 @@ vec3 lampMirror(vec3 p, vec3 look, vec3 n) {
   float grazing = 0.08 + 0.92 * pow(1.0 - clamp(-look.y, 0.0, 1.0), 4.0);
   return vec3(1.8, 1.0, 0.42) * sum * grazing * 2.6;
 }
+// Blocks with shops on their ground floor; follows kindOf in tools/build-world.mjs.
+float hasShops(vec2 b) {
+  if (b.x < 0.0 || b.x > 5.0 || b.y < 0.0 || b.y > 5.0) return 0.0;
+  if (b.x == 3.0 && (b.y == 1.0 || b.y == 3.0)) return 0.0;
+  return b.x == 0.0 && b.y > 0.0 ? 0.0 : 1.0;
+}
+float softBand(float v, float a, float b, float w) { return smoothstep(a - w, a + w, v) * (1.0 - smoothstep(b - w, b + w, v)); }
+// What the reflected ray meets on the row of houses `away` metres off: lit shop windows and the neon above them.
+vec3 shopFront(vec3 p, vec3 r, float away, float toward, float along, float slope, vec2 seed) {
+  if (toward < 0.02) return vec3(0.0);
+  float t = away / toward, y = p.y + r.y * t, u = along + slope * t;
+  if (y > 9.0) return vec3(0.0);
+  float w = 0.15 + 0.03 * t, cell = floor(u / 5.5), sign = floor(u / 13.0);
+  float rnd = hash21(vec2(cell, seed.x * 7.0 + seed.y)), tube = hash21(vec2(sign + 40.0, seed.x * 3.0 + seed.y));
+  vec3 c = mix(vec3(1.0, 0.42, 0.62), vec3(0.45, 0.85, 1.0), fract(rnd * 9.0)) * step(0.2, rnd) * softBand(y, 0.5, 3.8, w) * softBand(fract(u / 5.5), 0.06, 0.94, w / 5.5) * 0.55;
+  vec3 neon = tube < 0.35 ? vec3(1.0, 0.08, 0.42) : tube < 0.6 ? vec3(0.05, 0.75, 1.0) : tube < 0.75 ? vec3(1.0, 0.62, 0.08) : vec3(0.0);
+  c += neon * softBand(y, 4.6, 6.2, w) * softBand(fract(u / 13.0), 0.2, 0.75, w / 13.0) * 2.4;
+  return c / (1.0 + 0.0006 * t * t);
+}
+vec3 shopMirror(vec3 p, vec2 f, vec3 look, vec3 n) {
+  vec3 r = reflect(look, normalize(vec3(n.x * 0.12, 1.0, n.z * 0.12)));
+  vec2 line = floor((p.xz + 360.0) / 90.0), s = vec2(r.x < 0.0 ? -1.0 : 1.0, r.z < 0.0 ? -1.0 : 1.0);
+  vec3 sum = vec3(0.0);
+  // Houses across a road along x, then those across a road along z. The hotels stand back from the beach road.
+  if (abs(f.y) < 8.0) {
+    float away = line.y == 0.0 && s.y > 0.0 ? 57.0 : 13.0, t = (away - f.y * s.y) / max(abs(r.z), 0.02), x = p.x + r.x * t;
+    vec2 b = vec2(floor((x + 315.0) / 90.0), s.y > 0.0 ? line.y : line.y - 1.0);
+    float within = step(abs(mod(x + 315.0, 90.0) - 45.0), 32.0);
+    sum += hasShops(b) * within * shopFront(p, r, away - f.y * s.y, abs(r.z), p.x, r.x, b);
+  }
+  if (abs(f.x) < 8.0) {
+    float t = (13.0 - f.x * s.x) / max(abs(r.x), 0.02), z = p.z + r.z * t;
+    vec2 b = vec2(s.x > 0.0 ? line.x : line.x - 1.0, floor((z + 315.0) / 90.0));
+    float within = step(abs(mod(z + 315.0, 90.0) - 45.0), 32.0) * step(0.5, b.y);
+    sum += hasShops(b) * within * shopFront(p, r, 13.0 - f.x * s.x, abs(r.x), p.z, r.z, b + 11.0);
+  }
+  return sum * (0.05 + 0.95 * pow(1.0 - clamp(-look.y, 0.0, 1.0), 4.0)) * 1.3;
+}
 // 1 inside [a, b], softened by the pixel size.
 float band(float v, float a, float b) {
   float w = fwidth(v) + 0.001;
@@ -130,5 +168,13 @@ void surface(inout Surface s) {
     s.roughness = mix(0.95, 0.3, damp);
     s.normal = normalize(vec3((d.x * 2.0 - 1.0) * (1.0 - damp), 1.0, (d.y * 2.0 - 1.0) * (1.0 - damp)));
   }
-  s.emissive = (s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) + lampMirror(s.worldPosition, -normalize(s.viewDirection), s.normal) * mirror) * night * inside;
+  if (inside < 0.5) {
+    // The two lamps at the marina.
+    vec3 q = vec3(abs(p.x), s.worldPosition.y, p.y);
+    s.emissive = s.albedo * vec3(1.8, 1.0, 0.42) * (lampAt(q, vec3(0.0, 1.0, 0.0), vec2(8.0, -360.0)) + lampAt(q, vec3(0.0, 1.0, 0.0), vec2(-8.0, -360.0))) * night;
+    return;
+  }
+  if (night <= 0.0) return;
+  if (mirror <= 0.0) { s.emissive = s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) * night; return; }
+  s.emissive = (s.albedo * lampLight(s.worldPosition, vec3(0.0, 1.0, 0.0)) + (lampMirror(s.worldPosition, -normalize(s.viewDirection), s.normal) + shopMirror(s.worldPosition, f, -normalize(s.viewDirection), s.normal)) * mirror) * night;
 }

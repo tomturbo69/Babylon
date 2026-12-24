@@ -14,7 +14,7 @@ const MATERIALS = {
   TaxiSign: { color: '#ffd34d', emissive: '#d99a10' },
   Gun: { roughness: 0.38, metallic: 0.55 },
   Solid: { roughness: 0.85 }, Metal: { roughness: 0.45, metallic: 0.6 }, Leaves: { roughness: 0.9 },
-  Lamp: { color: '#ffdca0', emissive: '#ffb84d' },
+  Lamp: { color: '#ffdca0', emissive: '#ffb84d' }, Flood: { color: '#eef7ee', emissive: '#e4fff0' },
   LightRed: { color: '#ff2a1a', emissive: '#ff2010' }, LightGreen: { color: '#1aff6a', emissive: '#10e050' },
 }
 
@@ -54,6 +54,9 @@ function guns() {
 
 const props = {
   lamp: [{ name: 'LampPost', mats: { Metal: S().lathe([[0.14, 0], [0.13, 0.5], [0.07, 0.6], [0.055, 6.2]], '#4a5058', { sides: 8 }).bar([0, 6.15, 0], [0, 6.4, 2.1], 0.09, '#4a5058').box([0, 6.42, 2.2], [0.3, 0.12, 0.75], '#4a5058'), Lamp: S().box([0, 6.34, 2.22], [0.24, 0.06, 0.6], '#ffffff') } }],
+  floodlight: [{ name: 'Floodlight', mats: {
+    Metal: [-1.2, -0.4, 0.4, 1.2].reduce((s, x) => s.box([x, 14, 0.32], [0.62, 0.5, 0.3], '#3b4047').box([x, 14, -0.32], [0.62, 0.5, 0.3], '#3b4047'), S().lathe([[0.3, 0], [0.28, 0.4], [0.17, 0.5], [0.1, 14.3]], '#6b7076', { sides: 8 }).box([0, 13.75, 0], [3.4, 0.12, 0.12], '#6b7076').box([0, 14.3, 0], [3.4, 0.12, 0.12], '#6b7076')),
+    Flood: [-1.2, -0.4, 0.4, 1.2].reduce((s, x) => s.box([x, 14, 0.48], [0.52, 0.4, 0.02], '#ffffff').box([x, 14, -0.48], [0.52, 0.4, 0.02], '#ffffff'), S()) } }],
   signal: [{ name: 'Signal', mats: { Metal: S().lathe([[0.13, 0], [0.12, 0.4], [0.07, 0.5], [0.06, 5.4]], '#3b4047', { sides: 8 }).bar([0, 5.3, 0], [-4.4, 5.5, 0], 0.09, '#3b4047').box([-4.2, 5.1, 0], [0.36, 0.85, 0.26], '#1c1f23').box([0, 3.0, -0.1], [0.3, 0.75, 0.24], '#1c1f23') } },
     { name: 'Red', mats: { LightRed: S().ball([-4.2, 5.33, -0.13], 0.11, '#ffffff', { sides: 8, rows: 4 }).ball([0, 3.2, -0.22], 0.09, '#ffffff', { sides: 8, rows: 4 }) } },
     { name: 'Green', mats: { LightGreen: S().ball([-4.2, 4.87, -0.13], 0.11, '#ffffff', { sides: 8, rows: 4 }).ball([0, 2.8, -0.22], 0.09, '#ffffff', { sides: 8, rows: 4 }) } }],

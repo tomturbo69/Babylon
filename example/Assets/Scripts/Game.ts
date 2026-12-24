@@ -1,6 +1,7 @@
 import { Color3, MeshBuilder, PBRMaterial, Quaternion, Vector3 } from '@babylonjs/core'
 import type { Mesh, TransformNode } from '@babylonjs/core'
 import { Behaviour, type Entity } from '@studio/runtime'
+import { lampLit } from './lib/lamplight'
 import { CURB, PLACES } from './lib/layout'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
@@ -41,7 +42,9 @@ export default class Game extends Behaviour {
       if (G.game === this) G.game = null
     })
 
+    for (const e of this.findByTag('lit')) lampLit(e.meshes)
     for (const e of this.findByTag('breakable')) {
+      if (!e.name.startsWith('Lamp')) lampLit(e.meshes)
       const { node } = e, turn = Quaternion.FromEulerVector(node.rotation)
       node.rotationQuaternion = turn.clone()
       const prop: Prop = { entity: e, node, home: node.position.clone(), turn, state: 'up', velocity: new Vector3(), axis: new Vector3(1, 0, 0), angle: 0, spin: 0, time: 0 }

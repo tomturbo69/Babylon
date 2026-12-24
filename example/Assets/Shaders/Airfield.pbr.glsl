@@ -21,6 +21,18 @@ float valueNoise(vec2 p) {
 }
 float band(float v, float h) { float w = fwidth(v) + 0.01; return 1.0 - smoothstep(h - w, h + w, abs(v)); }
 
+// Floodlight masts; the same list as FLOODS in Assets/Scripts/lib/layout.ts.
+float flood(vec3 p, vec2 at) {
+  vec3 d = vec3(at.x, 14.0, at.y) - p;
+  float r2 = dot(d, d);
+  return max(d.y, 0.0) / sqrt(r2) * 300.0 / (r2 + 20.0);
+}
+vec3 floodLight(vec3 p) {
+  float sum = flood(p, vec2(-408.0, -94.0)) + flood(p, vec2(-408.0, -44.0)) + flood(p, vec2(-408.0, 44.0)) + flood(p, vec2(-408.0, 94.0))
+    + flood(p, vec2(-432.0, 247.0)) + flood(p, vec2(-404.0, 247.0)) + flood(p, vec2(-462.0, 212.0)) + flood(p, vec2(-374.0, 212.0));
+  return vec3(0.86, 1.0, 0.9) * sum;
+}
+
 void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0);
   s.emissive = vec3(0.0);
@@ -66,4 +78,5 @@ void surface(inout Surface s) {
   float ends = exp(-dot(last, last) * 6.0) * band(x, 14.0);
   vec2 blue = vec2(abs(t) - 7.0, mod(p.y, 20.0) - 10.0);
   s.emissive = night * (vec3(3.0, 2.1, 1.0) * lamp + vec3(0.2, 3.0, 0.8) * ends + vec3(0.1, 0.4, 3.0) * exp(-dot(blue, blue) * 9.0) * band(p.y, 277.0));
+  s.emissive += night * s.albedo * floodLight(s.worldPosition);
 }

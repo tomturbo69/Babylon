@@ -19,6 +19,11 @@ export const SEA = -1.3
 /** The airport island in the west: w along x, l along z. `runway` is the x of its centre line. */
 export const AIRFIELD = { x: -LAND - 115, z: 0, w: 230, l: 680, runway: -LAND - 165 } as const
 
+/** Floodlight masts on the apron and in the fort. Airfield.pbr.glsl has the same list. */
+export const FLOODS = [[-408, -94], [-408, -44], [-408, 44], [-408, 94], [-432, 247], [-404, 247], [-462, 212], [-374, 212]] as const
+/** Lamps at the marina, also in Street.pbr.glsl. */
+export const PIER_LAMPS = [[-8, -LAND + 5], [8, -LAND + 5]] as const
+
 export const roadLine = (i: number): number => i * PITCH - HALF
 export const blockCenter = (i: number): number => roadLine(i) + PITCH / 2
 

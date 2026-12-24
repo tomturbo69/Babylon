@@ -1,4 +1,5 @@
 import { Matrix, Mesh, Quaternion, Vector3, VertexBuffer, VertexData } from '@babylonjs/core'
+import { lampLit } from './lamplight'
 import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import type { Entity } from '@studio/runtime'
 import { CLIPS, JOINTS, PARENTS, type Clip } from './clips'
@@ -111,6 +112,7 @@ export class HumanRig {
     this.rest = this.joints.map(n => n.position.clone())
     this.leg = (this.rest[THIGH_L + 1]!.length() + this.rest[THIGH_L + 2]!.length()) * CM
     this.meshes = [...entity.meshes]
+    lampLit(this.meshes)
     this.walk = track(female ? CLIPS.f_walk : CLIPS.m_walk)
     this.run = track(female ? CLIPS.f_run : CLIPS.m_run)
     this.stand = track(female ? CLIPS.f_idle : CLIPS.m_idle)
@@ -118,6 +120,7 @@ export class HumanRig {
   /** Hands over an entity with Guns.glb, one node per weapon. */
   equip(guns: Entity): void {
     this.gunNode = guns.node
+    lampLit(guns.meshes)
     guns.node.rotationQuaternion = null
     for (const n of guns.node.getChildTransformNodes(false)) if (n.name.startsWith('Gun_') && !n.name.includes(':')) this.guns.set(n.name.slice(4), n)
     this.hold(this.weapon)
