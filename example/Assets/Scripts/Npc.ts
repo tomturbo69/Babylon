@@ -95,6 +95,7 @@ export default class Npc extends Behaviour implements Target {
     const c = CORNERS[this.corner]!, w = WALK + rand(-0.9, 1.1)
     this.goal.set(blockCenter(this.block[0]) + c[0] * w, 0, blockCenter(this.block[1]) + c[1] * w)
   }
+  turnTo(yaw: number) { this.rig.yaw = yaw }
   async arm() { this.rig.equip(await this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 })) }
   remove() { this.idle = true; this.rig.visible = false; this.onDown = null; this.car = null; this.entity.enabled = false }
   scare(at: Vector3, seconds = 9) { if (this.role === 'citizen') { this.fear = Math.max(this.fear, seconds * rand(0.7, 1.3)); this.threat.copyFrom(at) } }

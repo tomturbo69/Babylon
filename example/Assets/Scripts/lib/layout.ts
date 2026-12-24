@@ -32,6 +32,7 @@ export const PLACES = {
   bank: { name: 'Bay National Bank', ...at(2, 4, 0, -34), icon: '$', color: '#7dff8a' },
   guns: { name: 'Gun shop', ...at(4, 1, 0, -34), icon: 'G', color: '#ffd166' },
   garage: { name: 'Respray garage', ...at(5, 1, 34.5, 0), icon: 'R', color: '#c792ff' },
+  club: { name: 'Moonlight Club', ...at(2, 1, 0, -34), icon: 'C', color: '#ff8fd0' },
   airport: { name: 'Airport', x: AIRFIELD.x + 85, z: 0, icon: 'A', color: '#9fd8ff' },
   base: { name: 'Fort Neon', x: AIRFIELD.x + 60, z: 235, icon: 'M', color: '#b6c27a' },
   marina: { name: 'Marina', x: 0, z: -LAND + 6, icon: 'B', color: '#7fe3d6' },

@@ -1,16 +1,138 @@
+import type { Mesh, PBRMaterial } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import type { Blip } from './Hud'
-import { G, type Attacker } from './lib/state'
+import Npc from './Npc'
 import type Vehicle from './Vehicle'
+import { Failed, Job, beacon, beaconMaterial, blip } from './lib/job'
+import { CURB } from './lib/layout'
+import { personFile } from './lib/people'
+import { Sound } from './lib/sound'
+import { G, type Attacker } from './lib/state'
+import { STORY } from './lib/story'
+import { flatDistance } from './lib/util'
+import type { WeaponId } from './lib/weapons'
 
-/** Runs the story. */
+const SAVE = 'neon-bay-1'
+interface Saved { done: number; money: number; ammo: [WeaponId, { spare: number; loaded: number }][] }
+
+/** Runs the story: shows where the next mission starts, plays it, pays for it and remembers it. */
 export default class Missions extends Behaviour {
+  /** Mission to begin with, for testing. 0 continues the saved game. @range 0 12 1 */
+  from = 0
   blips: Blip[] = []
+  /** Missions passed so far. */
+  done = 0
 
-  onStart() { G.missions = this }
-  onDestroy() { if (G.missions === this) G.missions = null }
+  private job: Job | null = null
+  private glow!: PBRMaterial
+  private marker!: Mesh
+  private loaded = false
+  private rest = 2
+  private readonly left: Vehicle[] = []
+  private readonly givers = new Map<string, Npc>()
 
-  fail(_reason: string) {}
+  async onStart() {
+    G.missions = this
+    this.glow = beaconMaterial(this.scene)
+    this.marker = beacon(this.scene, this.glow)
+    this.marker.setEnabled(false)
+    for (const [name, look] of [['Carmen', 'Violet'], ['Duke', 'Denim']] as const) {
+      const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
+      if (n) this.givers.set(name, n)
+    }
+  }
+  onDestroy() { this.job?.fail(''); if (G.missions === this) G.missions = null }
+
+  get busy(): boolean { return !!this.job }
+  fail(reason: string) { this.job?.fail(reason) }
   enteredCar(_car: Vehicle) {}
   carDestroyed(_car: Vehicle, _by: Attacker) {}
+
+  // --- Saved game -------------------------------------------------------------------------------------------------------
+  private load() {
+    this.loaded = true
+    if (this.from > 0) { this.done = this.from - 1; return }
+    try {
+      const s = JSON.parse(localStorage.getItem(SAVE) ?? 'null') as Saved | null
+      if (!s || !Number.isInteger(s.done)) return
+      this.done = Math.min(s.done, STORY.length)
+      const p = G.player!
+      p.pay(s.money - p.money)
+      for (const [id, a] of s.ammo) p.ammo.set(id, a)
+    } catch { /* A damaged or forbidden store means a new game. */ }
+  }
+  private save() {
+    const p = G.player!
+    const s: Saved = { done: this.done, money: p.money, ammo: [...p.ammo] }
+    try { localStorage.setItem(SAVE, JSON.stringify(s)) } catch { /* Private windows may refuse. */ }
+  }
+  /** Forgets the story, from the console or a menu. */
+  jump(to: number) { this.job?.fail(''); this.done = to; this.rest = 0 }
+  restart() { this.job?.fail(''); this.done = 0; localStorage.removeItem(SAVE) }
+
+  onUpdate(dt: number) {
+    const player = G.player
+    if (!player || !G.started || dt <= 0) return
+    if (!this.loaded) this.load()
+    this.glow.alpha = 0.34 + 0.1 * Math.sin(this.time.elapsed * 4)
+    this.clean()
+    if (this.job) { this.job.update(dt); this.blips = this.job?.blips ?? []; return }
+    this.rest -= dt
+    const next = STORY[this.done]
+    const open = !!next && this.rest < 0 && player.state === 'alive'
+    this.marker.setEnabled(open)
+    this.blips = open ? [blip(next.at, '#ff8fd0')] : []
+    if (!open) return
+    this.marker.position.set(next.at.x, 1.7, next.at.z)
+    this.marker.scaling.set(1.6, 1, 1.6)
+    const giver = this.givers.get(next.giver)
+    // Rico hears from Carmen by telephone at first.
+    if (giver && this.done > 0 && (giver.idle || giver.down || flatDistance(giver.node.position, next.at as never) > 6) && flatDistance(player.position, next.at as never) > 40) {
+      giver.spawn('gang', next.at.x + 2.6, CURB + 0.05, next.at.z + 1.2)
+      giver.health = 1e6
+    }
+    if (giver && !giver.idle) giver.turnTo(Math.atan2(player.position.x - giver.node.position.x, player.position.z - giver.node.position.z))
+    if (flatDistance(player.position, next.at as never) < 2.6 && player.speed < 7) {
+      if ((G.wanted?.stars ?? 0) > 0) { G.hud?.goal('Lose the police first'); this.rest = 1; return }
+      void this.play()
+    }
+  }
+
+  private async play() {
+    const mission = STORY[this.done]!, job = this.job = new Job(this.scene, this.glow)
+    this.marker.setEnabled(false)
+    G.hud?.big(mission.title, '#ff8fd0', 3, `Mission ${this.done + 1} of ${STORY.length}`)
+    let reason: string | null = null
+    try { await mission.run(job) } catch (e) {
+      if (!(e instanceof Failed)) console.error(e)
+      reason = e instanceof Failed ? e.message : 'Something went wrong.'
+    }
+    this.left.push(...job.close())
+    this.job = null
+    this.blips = []
+    if (G.missions !== this) return
+    if (reason === null) {
+      this.done++
+      this.rest = 6
+      G.player!.pay(mission.reward)
+      G.player!.health = 100
+      this.save()
+      Sound.passed()
+      const end = this.done === STORY.length
+      G.hud?.big(end ? 'NEON BAY IS YOURS' : 'MISSION PASSED', '#8dffb0', end ? 9 : 5, `+$${mission.reward.toLocaleString('en-US')}`)
+    } else {
+      this.rest = 4
+      if (reason && G.player?.state === 'alive') { Sound.failed(); G.hud?.big('MISSION FAILED', '#ff4058', 4, reason) }
+      else if (reason) G.hud?.toast('Mission failed. Go back to the marker to try again.')
+    }
+  }
+  /** Vehicles of finished missions go once the hero has left them behind. */
+  private clean() {
+    for (let k = this.left.length - 1; k >= 0; k--) {
+      const c = this.left[k]!
+      if (c === G.player!.car || flatDistance(c.node.position, G.player!.position) < 140) continue
+      this.left.splice(k, 1)
+      c.entity.destroy()
+    }
+  }
 }

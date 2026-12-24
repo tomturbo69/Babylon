@@ -26,7 +26,7 @@ export default class Game extends Behaviour {
   onStart() {
     G.game = this
     Sound.open()
-    const start = () => { Sound.unlock(); if (!G.started) { G.started = true; this.input.lockPointer() } }
+    const start = () => { Sound.unlock(); if (G.started) G.hud?.resume(); if (!G.started) { G.started = true; this.input.lockPointer() } }
     const canvas = this.scene.getEngine().getRenderingCanvas()
     canvas?.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)

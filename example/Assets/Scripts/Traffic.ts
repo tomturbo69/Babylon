@@ -12,7 +12,7 @@ import type { WeaponId } from './lib/weapons'
 type Way = readonly [dx: number, dz: number]
 const WAYS: readonly Way[] = [[0, 1], [1, 0], [0, -1], [-1, 0]]
 /** Kept ready for police, gangs and missions. */
-const RESERVE: readonly Part[] = ['cop', 'gang', 'cop', 'swat', 'citizen', 'cop', 'gang', 'swat', 'soldier', 'gang', 'cop', 'gang', 'swat', 'citizen', 'soldier', 'cop', 'gang', 'swat', 'gang', 'cop']
+const RESERVE: readonly Part[] = ['cop', 'gang', 'cop', 'swat', 'citizen', 'cop', 'gang', 'swat', 'soldier', 'gang', 'cop', 'gang', 'swat', 'citizen', 'soldier', 'cop', 'gang', 'swat', 'gang', 'cop', 'gang', 'soldier', 'gang', 'soldier', 'gang', 'soldier']
 /** Follows the right-hand lane from crossing to crossing. */
 export interface Route { i: number; j: number; way: Way; next: Way; blocked: number; back: number }
 
@@ -64,10 +64,19 @@ export default class Traffic extends Behaviour {
   }
   /** Borrows someone from the reserve. */
   recruit(role: Role, at: Vector3, weapon: WeaponId, part: Part = role): Npc | null {
-    const n = this.pool.find(p => p.idle && p.part === part) ?? this.pool.filter(p => p.part === part && p.down && p.downTime > 5 && !p.onDown).sort((x, y) => y.downTime - x.downTime)[0]
+    const n = this.pool.find(p => p.idle && p.part === part) ?? this.pool.filter(p => p.part === part && p.down && p.downTime > 2 && !p.onDown).sort((x, y) => y.downTime - x.downTime)[0]
     if (!n) return null
     n.spawn(role, at.x, at.y, at.z, weapon)
     return n
+  }
+  /** Sends a car through the streets from crossing (i, j) on. Missions use it for whoever has to be followed. */
+  roam(car: Vehicle, i: number, j: number, heading: number) {
+    const way = WAYS[heading % 4]!
+    car.place(laneX(i, way, LANES[0]) + way[0] * 20, 0.15, laneZ(j, way, LANES[0]) + way[1] * 20, Math.atan2(way[0], way[1]))
+    car.driver = 'traffic'
+    car.handbrake = false
+    const ni = i + way[0], nj = j + way[1]
+    this.routes.set(car, { i: ni, j: nj, way, next: this.choose(ni, nj, way), blocked: 0, back: 0 })
   }
   ejectDriver(car: Vehicle) {
     this.routes.delete(car)

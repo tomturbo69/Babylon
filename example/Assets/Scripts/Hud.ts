@@ -121,6 +121,8 @@ export default class Hud extends Behaviour {
     this.el.pause!.style.display = on ? 'grid' : 'none'
   }
   private hadLock = false
+  /** A click goes on with the game, even where the browser refuses to lock the mouse. */
+  resume() { if (this.paused) { this.input.lockPointer(); this.setPaused(false) } }
 
   // --- Gun shop ---------------------------------------------------------------------------------------------------------
   private readonly stock: WeaponId[] = WEAPON_ORDER.filter(id => WEAPONS[id].price > 0)
