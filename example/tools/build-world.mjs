@@ -53,6 +53,7 @@ const M = {
     facade('ShedBlue', { wall: '#5f7f96', trim: '#39505f', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false }),
     facade('ShedRust', { wall: '#97664a', trim: '#5a4134', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false }),
   ],
+  steel: material('Steel', { color: '#ffffff', roughness: 0.6, shader: 'Assets/Shaders/Steel.pbr.glsl', shaderParams: {} }),
   containers: ['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178', '#8d3f5b'].map((color, line) => material(`Container_${line + 1}`, { color, roughness: 0.6, shader: 'Assets/Shaders/Container.pbr.glsl', shaderParams: { line, lettering: 'Assets/Textures/Containers.jpg' } })),
   white: facade('Hospital', { wall: '#eef1f2', trim: '#8fa3ad', glass: '#2e5a70', bay: 3.0, storey: 3.6, fill: 0.7, shops: false }),
   navy: facade('Police', { wall: '#54657e', trim: '#2b3648', glass: '#1d2a3a', bay: 3.2, storey: 3.6, fill: 0.6, shops: false }),
@@ -200,7 +201,7 @@ for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) {
       const row = k % 4, high = k > 3
       entity('Container', city, { at: [x + 8 + (row % 2) * 13, CURB + (high ? 3.9 : 1.3), z - 22 + Math.floor(row / 2) * 14 + (high ? 0.4 : 0)], rot: [0, 90 * (row === 3 ? 1 : 0), 0], mesh: model('Container'), material: pick(M.containers.slice(0, 5)), physics: FIXED })
     }
-    if (j % 2) entity('Crane', city, { at: [x + 24 * seaside, CURB, z + 24], rot: [0, 90, 0], mesh: model('Crane'), physics: { ...FIXED, shape: 'mesh' } })
+    if (j % 2) entity('Crane', city, { at: [x + 24 * seaside, CURB, z + 24], rot: [0, 90, 0], mesh: model('Crane'), material: M.steel, physics: { ...FIXED, shape: 'mesh' } })
   } else {
     const h = { hospital: 24, police: 16, bank: 13, guns: 9, garage: 6 }[kind]
     const mat = { hospital: M.white, police: M.navy, bank: M.towers[2], guns: M.mid[0], garage: M.shed[0] }[kind]

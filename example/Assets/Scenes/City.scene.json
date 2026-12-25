@@ -73806,6 +73806,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Steel.mat.json",
         "physics": {
           "body": "static",
           "shape": "mesh",
@@ -75523,6 +75524,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Steel.mat.json",
         "physics": {
           "body": "static",
           "shape": "mesh",
@@ -77240,6 +77242,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
+        "material": "Assets/Materials/Steel.mat.json",
         "physics": {
           "body": "static",
           "shape": "mesh",

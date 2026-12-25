@@ -1,0 +1,10 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.6,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Steel.pbr.glsl",
+  "shaderParams": {}
+}
