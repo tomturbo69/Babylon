@@ -2,6 +2,7 @@ import { PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Vector3 } from '@ba
 import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { Sound, type Loop } from './lib/sound'
+import type { Trail } from './lib/skids'
 import { G, type Attacker, type Target } from './lib/state'
 import { lampLit } from './lib/lamplight'
 import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
@@ -43,7 +44,7 @@ export default class Vehicle extends Behaviour implements Target {
   /** Still figure at the wheel, shown while someone other than the hero drives. */
   figure: AbstractMesh | null = null
 
-  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number }[] = []
+  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number; trail?: Trail | null }[] = []
   private lights: TransformNode[] = []
   private lamps: Lamps = {}
   private beam: AbstractMesh | null = null
@@ -189,12 +190,14 @@ export default class Vehicle extends Behaviour implements Target {
 
     this.grounded = 0
     let slide = 0
+    // Only on the roads of the city, and not for everyone who stops at a light.
+    const marks = spec.mode === 'car' && (this.driver === 'player' || this.driver === 'cop') ? G.effects?.skids : null
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!, front = i < 2
       turn(q, w.rest.x, RAY_TOP, w.rest.z, from).addInPlace(this.node.position)
       turn(q, w.rest.x, -DROOP, w.rest.z, to).addInPlace(this.node.position)
       const hit = cast(scene, from, to, body)
-      if (!hit) { w.drop = damp(w.drop, DROOP, 12, dt); continue }
+      if (!hit) { w.drop = damp(w.drop, DROOP, 12, dt); w.trail = null; continue }
       this.grounded++
       const squeeze = RAY_TOP + DROOP - hit.distance
       w.drop = DROOP - squeeze
@@ -216,6 +219,12 @@ export default class Vehicle extends Behaviour implements Target {
       const wanted = -across * quarter * 0.62
       const lateral = clamp(wanted, -limit, limit)
       if (Math.abs(wanted) > limit) slide += Math.abs(across)
+      if (marks) {
+        // Sliding sideways, locked by a brake, or spinning at the start.
+        const rubber = Math.max(Math.abs(wanted) > limit ? Math.abs(across) / 5 : 0, this.handbrake && !front ? Math.abs(along) / 9 : 0,
+          throttle * along < -7 ? 0.65 : 0, !front && throttle > 0.9 && along > 0.4 && along < 6 ? 0.5 * spec.power / 9 : 0)
+        w.trail = rubber > 0.22 ? marks.draw(w.trail ?? null, at, hit.normal, Math.min(0.85, rubber)) : null
+      }
 
       let drive = 0
       const braking = throttle !== 0 && Math.sign(throttle) !== Math.sign(along) && Math.abs(along) > 0.8

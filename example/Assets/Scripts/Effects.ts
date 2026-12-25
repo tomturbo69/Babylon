@@ -4,6 +4,7 @@ import { Behaviour } from '@studio/runtime'
 import { ContactShadows } from './lib/contact'
 import { LampLight } from './lib/lamplight'
 import { Sound } from './lib/sound'
+import { Skids } from './lib/skids'
 import { Stains } from './lib/stains'
 import { G, type Attacker } from './lib/state'
 import { cast, rand } from './lib/util'
@@ -37,6 +38,7 @@ export default class Effects extends Behaviour {
   private lamp!: LampLight
   private contact!: ContactShadows
   stains!: Stains
+  skids!: Skids
 
   onStart() {
     const { scene } = this
@@ -98,6 +100,7 @@ export default class Effects extends Behaviour {
     this.contact = new ContactShadows(scene)
     this.stains = new Stains(scene)
     this.onCleanup(() => this.stains.dispose())
+    this.skids = new Skids(scene)
     G.effects = this
   }
   onDestroy() { if (G.effects === this) G.effects = null }
@@ -284,6 +287,7 @@ export default class Effects extends Behaviour {
     if (this.slowed && performance.now() > this.slowUntil) { if (this.time.scale === this.slowed) this.time.scale = 1; this.slowed = 0 }
     this.contact.update(G.camera?.node.position)
     this.stains.update(this.time.delta)
+    this.skids.update()
     for (const s of Object.values(this.systems)) s.system.manualEmitCount = s.queue.length
     const car = G.player?.car, night = G.day?.night ?? 0
     this.headlight.intensity = car && !car.wrecked ? night * 900 : 0

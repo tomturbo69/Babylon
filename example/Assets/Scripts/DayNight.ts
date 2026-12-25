@@ -60,9 +60,9 @@ export default class DayNight extends Behaviour {
     const image = this.world.pipeline?.imageProcessing?.imageProcessingConfiguration
     if (!image) return
     const { curves, night } = this
-    curves.globalSaturation = 14 + dusk * 8 - wet * 22 * (1 - night)
+    curves.globalSaturation = 14 - dusk * 6 - wet * 22 * (1 - night)
     curves.highlightsHue = 32; curves.highlightsDensity = (22 + dusk * 16) * (1 - night) * (1 - wet)
-    curves.shadowsHue = 215 + night * 40; curves.shadowsDensity = 26 + night * 14
+    curves.shadowsHue = 215 + night * 40; curves.shadowsDensity = (24 + night * 12) * (1 - dusk * 0.75)
     curves.midtonesSaturation = 6
     if (image.colorCurves !== curves) { image.colorCurves = curves; image.colorCurvesEnabled = true }
   }
