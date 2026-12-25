@@ -5,8 +5,8 @@ import { ImageProcessingConfiguration } from '@babylonjs/core/Materials/imagePro
 import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent'
 import '@babylonjs/core/Rendering/depthRendererSceneComponent'
-import type { SSAO2RenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline'
 import type { Scene } from '@babylonjs/core/scene'
+import { DepthFx } from './depthfx'
 import type { LogFn } from './log'
 import type { PostFx } from './types'
 
@@ -19,10 +19,9 @@ const TONE_MAPPING = {
 /** Applies PostFx to whichever camera is active. */
 export class PostFxController {
   private pipeline: DefaultRenderingPipeline | null = null
-  private ssao: SSAO2RenderingPipeline | null = null
+  private depthFx: DepthFx | null = null
   private camera: Camera | null = null
   private applied = ''
-  private ssaoSequence = 0
   constructor(private readonly scene: Scene, private readonly supported: boolean, private readonly log: LogFn) {}
 
   /** Cheap when nothing changed; called every frame. `key` must change whenever `fx` does. */
@@ -36,7 +35,7 @@ export class PostFxController {
       // While the scene loads, its end marks everything anyway.
       if (!blocked) this.scene.markAllMaterialsAsDirty(Constants.MATERIAL_ImageProcessingDirtyFlag | Constants.MATERIAL_PrePassDirtyFlag)
     }
-    void this.updateSsao(fx.ssao)
+    this.updateDepthFx(fx)
   }
 
   private apply(camera: Camera | null, fx: PostFx, key: string): void {
@@ -63,6 +62,8 @@ export class PostFxController {
       image.vignetteWeight = fx.vignetteWeight
       image.vignetteColor.set(0, 0, 0, 0)
     }
+    p.sharpenEnabled = fx.sharpen > 0
+    if (p.sharpenEnabled) { p.sharpen.edgeAmount = fx.sharpen; p.sharpen.colorAmount = 1 }
     p.chromaticAberrationEnabled = fx.chromaticAberration > 0
     if (p.chromaticAberrationEnabled) p.chromaticAberration.aberrationAmount = fx.chromaticAberration
     p.grainEnabled = fx.grain > 0
@@ -76,29 +77,18 @@ export class PostFxController {
     }
   }
 
-  private async updateSsao(enabled: boolean): Promise<void> {
-    const sequence = ++this.ssaoSequence
-    if (!enabled) { this.ssao?.dispose(false); this.ssao = null; return }
-    if (this.ssao || !this.camera) return
-    const camera = this.camera
-    try {
-      const [{ SSAO2RenderingPipeline: Pipeline }] = await Promise.all([
-        import('@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/ssao2RenderingPipeline'),
-        import('@babylonjs/core/Rendering/geometryBufferRendererSceneComponent'),
-        import('@babylonjs/core/Rendering/prePassRendererSceneComponent'),
-      ])
-      if (sequence !== this.ssaoSequence || this.scene.isDisposed) return
-      const ssao = new Pipeline('studio-ssao', this.scene, { ssaoRatio: 0.5, blurRatio: 1 }, [camera])
-      ssao.radius = 1.5
-      ssao.totalStrength = 1.1
-      ssao.samples = 16
-      this.ssao = ssao
-    } catch (e) { this.log('warn', `Ambient occlusion is unavailable: ${(e as Error).message}`) }
+  private updateDepthFx(fx: PostFx): void {
+    const wanted = fx.ssao || fx.sunShafts > 0
+    if (!wanted || !this.camera) { this.depthFx?.dispose(); this.depthFx = null; return }
+    if (!this.depthFx) {
+      if (!DepthFx.supported(this.scene)) return
+      this.depthFx = new DepthFx(this.scene, this.camera, message => this.log('warn', `Ambient occlusion and sun shafts are unavailable: ${message}`))
+    }
+    this.depthFx.settings = { occlusion: fx.ssao, sunShafts: fx.sunShafts }
   }
 
   private clear(): void {
-    this.ssaoSequence++
-    this.ssao?.dispose(false); this.ssao = null
+    this.depthFx?.dispose(); this.depthFx = null
     this.pipeline?.dispose(); this.pipeline = null
     this.camera = null
     this.applied = ''

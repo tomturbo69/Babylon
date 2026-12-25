@@ -21,6 +21,7 @@ import { MaterialLibrary } from './materials'
 import { ModelLibrary } from './models'
 import type { PlaySession } from './play'
 import { PostFxController } from './postfx'
+import { Pacer } from './pacer'
 import { ShadowController } from './shadows'
 import type { EntityDef, EnvironmentDef, PostFx, ProjectSettings, SceneDoc } from './types'
 
@@ -57,6 +58,7 @@ export class World {
   private cameraFx: { fx: PostFx; key: string } | null = null
   private loadSequence = 0
   private clock = 0
+  private readonly pacer = new Pacer()
   private isPaused = false
   private disposed = false
   private readonly reported = new Set<string>()
@@ -237,7 +239,7 @@ export class World {
   /** Advances the game and renders one frame. Call from the engine's render loop. */
   tick(): void {
     if (this.disposed) return
-    const dt = Math.min(this.options.engine.getDeltaTime() / 1000, MAX_FRAME)
+    const dt = this.pacer.next(Math.min(this.options.engine.getDeltaTime() / 1000, MAX_FRAME))
     const filling = this.session?.filling ?? false
     if (this.held && !filling) this.hold(false)
     // Whatever goes wrong in a script or observer, the next frame gets its chance.

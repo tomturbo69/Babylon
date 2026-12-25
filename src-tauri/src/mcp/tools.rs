@@ -138,6 +138,8 @@ fn components(nullable: bool) -> Value {
                         "fxaa": { "type": "boolean" }, "msaaSamples": { "type": "integer", "enum": [1, 2, 4, 8] },
                         "chromaticAberration": { "type": "number" }, "grain": { "type": "number" }, "ssao": { "type": "boolean" },
                         "depthOfField": { "type": "boolean" }, "focusDistance": { "type": "number" },
+                        "sunShafts": { "type": "number", "description": "0 to 1: light streaming past things in front of the brightest directional light." },
+                        "sharpen": { "type": "number", "description": "0 to 1" },
                     },
                 },
             },

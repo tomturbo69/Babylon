@@ -91,6 +91,8 @@ const remove = (name: 'mesh' | 'light' | 'camera' | 'physics' | 'audio') => setC
     <SliderField label="Chromatic Aberration" :max="100" :step="1" :model-value="entity.components.camera.postFx.chromaticAberration" @update:model-value="fx('chromaticAberration', $event)" />
     <SliderField label="Film Grain" :max="50" :step="1" :model-value="entity.components.camera.postFx.grain" @update:model-value="fx('grain', $event)" />
     <CheckField label="Ambient Occlusion (SSAO)" :model-value="entity.components.camera.postFx.ssao" @update:model-value="fx('ssao', $event)" />
+    <SliderField label="Sun Shafts" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.sunShafts ?? 0" @update:model-value="fx('sunShafts', $event)" />
+    <SliderField label="Sharpen" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.sharpen ?? 0" @update:model-value="fx('sharpen', $event)" />
     <CheckField label="Depth of Field" :model-value="entity.components.camera.postFx.depthOfField" @update:model-value="fx('depthOfField', $event)" />
     <SliderField v-if="entity.components.camera.postFx.depthOfField" label="Focus Distance" :min="0.1" :max="100" :step="0.1" soft-max :model-value="entity.components.camera.postFx.focusDistance" @update:model-value="fx('focusDistance', $event)" />
     <CheckField label="FXAA" :model-value="entity.components.camera.postFx.fxaa" @update:model-value="fx('fxaa', $event)" />

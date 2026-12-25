@@ -82,6 +82,9 @@ void surface(inout Surface s) { s.albedo *= tint; s.emissive += tint * helper(s.
   `instantiate(prefabPath, position?)`, `destroy(entity?)`, `find(name)`, `findByTag(tag)`, `loadScene(path)`, `onCleanup(fn)`, `startCoroutine(gen)`.
 - `installHostGlobals(babylon: object)` sets `globalThis.__STUDIO__ = { babylon, runtime }`.
 - `defaults.ts`: `createEntity(partial)`, `defaultMaterial()`, `defaultLight(kind)`, `defaultCamera()`, `defaultPhysics()`, `defaultEnvironment()`, `defaultPostFx()`, `defaultSettings(name)`, `newId()`.
+- `depthfx.ts`: ambient occlusion and sun shafts (`postFx.ssao`, `postFx.sunShafts`), drawn from a copy of the depth buffer before particles and see-through things. No second geometry pass.
+- `pacer.ts`: evens out the time steps handed to the game, because the browser calls for frames a little early or late.
+- `instancing.ts` draws equal meshes together; `bundles.ts` copies small, resting ones of a neighbourhood into one mesh (play mode only).
 Runtime code imports Babylon by deep path (`@babylonjs/core/Meshes/mesh`) so the lean player tree-shakes; side-effect imports are explicit.
 
 ## Editor stores (plain Vue `reactive`/`shallowReactive` modules, no Pinia)

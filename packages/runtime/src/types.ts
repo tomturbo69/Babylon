@@ -24,6 +24,10 @@ export interface PostFx {
   bloom: boolean; bloomWeight: number; bloomThreshold: number
   vignette: boolean; vignetteWeight: number; fxaa: boolean; msaaSamples: 1 | 2 | 4 | 8
   chromaticAberration: number; grain: number; ssao: boolean; depthOfField: boolean; focusDistance: number
+  /** Light streaming past the edges of things in front of the sun, 0 to 1. */
+  sunShafts: number
+  /** Crisper edges, 0 to 1. */
+  sharpen: number
 }
 export interface CameraComponent { fovDeg: number; near: number; far: number; main: boolean; postFx: PostFx }
 export interface PhysicsComponent { body: 'static' | 'dynamic' | 'kinematic'; shape: 'auto' | 'box' | 'sphere' | 'capsule' | 'cylinder' | 'convex' | 'mesh'; mass: number; friction: number; restitution: number; linearDamping?: number; angularDamping?: number; trigger?: boolean }
