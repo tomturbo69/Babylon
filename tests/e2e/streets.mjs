@@ -40,6 +40,13 @@ try {
   const box = () => p.locator('canvas').first().boundingBox()
   const at = async (x, y) => { const b = await box(); return [b.x + b.width * x, b.y + b.height * y] }
   const click = async (x, y, options) => { const q = await at(x, y); await p.mouse.move(...q); await p.mouse.click(...q, options) }
+  // Chromium warns "Program object expected" when a shader is deleted while it still compiles in the background, which does no harm.
+  await p.evaluate(() => {
+    const P = WebGL2RenderingContext.prototype, compiling = new WeakSet(), seen = window.__programs = { early: 0, dead: 0 }, { linkProgram, deleteProgram, getProgramParameter } = P
+    P.linkProgram = function (x) { compiling.add(x); return linkProgram.call(this, x) }
+    P.deleteProgram = function (x) { if (x && compiling.has(x)) { compiling.delete(x); seen.early++ } return deleteProgram.call(this, x) }
+    P.getProgramParameter = function (x, name) { if (!this.isContextLost() && !this.isProgram(x)) seen.dead++; const value = getProgramParameter.call(this, x, name); if (value && (name === 0x91B1 || name === this.LINK_STATUS)) compiling.delete(x); return value }
+  })
   await step('the mouse draws a street and a second one across it', async () => {
     await p.getByRole('button', { name: /Streets Tool/ }).click()
     await click(0.15, 0.6); await click(0.85, 0.6); await p.keyboard.press('Escape')
@@ -134,7 +141,13 @@ try {
     const problems = await call('check_project'); assert(!problems.length, JSON.stringify(problems).slice(0, 300))
     const built = await call('build_game', { target: 'web' }); assert(built.ok, JSON.stringify(built.diagnostics))
   })
-  await step('no errors in either window', async () => { assert(!app.problems.length, app.problems.slice(0, 5).join(' / ')) })
+  await step('no errors in either window', async () => {
+    const { early, dead } = await p.evaluate(() => window.__programs), known = app.problems.filter(x => /glGetProgramiv: Program object expected/.test(x)), other = app.problems.filter(x => !known.includes(x))
+    assert(!other.length, other.slice(0, 5).join(' / '))
+    assert(!dead, `${dead} queries for deleted shaders`)
+    assert(!known.length || early, `${known.length} warnings about shaders, but none was deleted early`)
+    return `${early} shaders deleted while compiling, ${known.length} warnings about it`
+  })
 } finally {
   await http?.close().catch(() => {})
   // Only entries of this test, also of runs that were cut short.
