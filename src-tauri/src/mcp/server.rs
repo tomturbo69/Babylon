@@ -4,7 +4,7 @@ use crate::error::{AppError, AppResult};
 use bytes::Bytes;
 use http_body_util::{BodyExt, Full, LengthLimitError, Limited};
 use hyper::header::{self, HeaderName, HeaderValue};
-use hyper::{body::Incoming, service::service_fn, Method, Request, Response, StatusCode};
+use hyper::{body::Incoming, http::request::Parts, service::service_fn, Method, Request, Response, StatusCode};
 use hyper_util::rt::{TokioIo, TokioTimer};
 use serde_json::{json, Value};
 use std::convert::Infallible;
@@ -109,44 +109,21 @@ fn same_secret(given: &[u8], expected: &[u8]) -> bool {
     given.len() == expected.len() && given.iter().zip(expected).fold(0u8, |diff, (a, b)| diff | (a ^ b)) == 0
 }
 
+/// Closing a connection with unread data resets it, and the client may lose the refusal it was just sent. So what is
+/// left of a small body is read and thrown away, but a stranger gets neither much time nor much traffic out of it.
+async fn discard(body: Incoming) {
+    let _ = tokio::time::timeout(Duration::from_secs(1), Limited::new(body, 64 * 1024).collect()).await;
+}
+
 async fn answer(request: Request<Incoming>, shared: &Shared) -> Response<Full<Bytes>> {
-    let field = |name: HeaderName| request.headers().get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
-    let local = |value: &str, prefix: &str| [format!("{prefix}127.0.0.1:{}", shared.port), format!("{prefix}localhost:{}", shared.port)].iter().any(|allowed| allowed == value);
-    // Both checks stop web pages: one that rebinds its own host name to this address, and one that posts across origins.
-    if !field(header::HOST).is_some_and(|host| local(&host, "")) {
-        return refuse(StatusCode::FORBIDDEN, "This server only answers to its loopback address.");
+    let (head, body) = request.into_parts();
+    if let Some(refusal) = refusal(&head, shared) {
+        discard(body).await;
+        return refusal;
     }
-    if request.headers().contains_key(header::ORIGIN) && !field(header::ORIGIN).is_some_and(|origin| local(&origin, "http://")) {
-        return refuse(StatusCode::FORBIDDEN, "Requests from web pages are not accepted.");
-    }
-    let presented = field(header::AUTHORIZATION).and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
-    if !presented.is_some_and(|token| same_secret(token.as_bytes(), shared.token.as_bytes())) {
-        let mut response = refuse(StatusCode::UNAUTHORIZED, "Missing or wrong token. Copy the current setup from Help > Connect Claude (MCP) in the editor.");
-        response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
-        return response;
-    }
-    if request.uri().path() != ENDPOINT {
-        return refuse(StatusCode::NOT_FOUND, "The MCP endpoint is /mcp.");
-    }
-    if request.method() != Method::POST {
-        // No stream is offered for GET, and there are no sessions to DELETE.
-        let mut response = refuse(StatusCode::METHOD_NOT_ALLOWED, "Send JSON-RPC messages with POST.");
-        response.headers_mut().insert(header::ALLOW, HeaderValue::from_static("POST"));
-        return response;
-    }
-    if !field(header::CONTENT_TYPE).is_some_and(|t| t.split(';').next().is_some_and(|t| t.trim().eq_ignore_ascii_case("application/json"))) {
-        return refuse(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/json.");
-    }
-    let too_large = || refuse(StatusCode::PAYLOAD_TOO_LARGE, "The message is larger than 16 MB.");
-    if field(header::CONTENT_LENGTH).and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| l > MAX_BODY) {
-        return too_large();
-    }
-    let meta = HttpMeta {
-        version: field(HeaderName::from_static("mcp-protocol-version")),
-        method: field(HeaderName::from_static("mcp-method")),
-        name: field(HeaderName::from_static("mcp-name")),
-    };
-    let body = match Limited::new(request.into_body(), MAX_BODY).collect().await {
+    let field = |name: &'static str| head.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let meta = HttpMeta { version: field("mcp-protocol-version"), method: field("mcp-method"), name: field("mcp-name") };
+    let body = match Limited::new(body, MAX_BODY).collect().await {
         Ok(body) => body.to_bytes(),
         Err(e) if e.downcast_ref::<LengthLimitError>().is_some() => return too_large(),
         Err(_) => return refuse(StatusCode::BAD_REQUEST, "The request body could not be read."),
@@ -156,6 +133,45 @@ async fn answer(request: Request<Incoming>, shared: &Shared) -> Response<Full<By
         Err(e) => protocol::parse_error(e),
     };
     respond(StatusCode::from_u16(status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR), body.as_ref())
+}
+
+fn too_large() -> Response<Full<Bytes>> {
+    refuse(StatusCode::PAYLOAD_TOO_LARGE, "The message is larger than 16 MB.")
+}
+
+/// Why a request is turned away, if its head alone says so.
+fn refusal(request: &Parts, shared: &Shared) -> Option<Response<Full<Bytes>>> {
+    let field = |name: HeaderName| request.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let local = |value: &str, prefix: &str| [format!("{prefix}127.0.0.1:{}", shared.port), format!("{prefix}localhost:{}", shared.port)].iter().any(|allowed| allowed == value);
+    // Both checks stop web pages: one that rebinds its own host name to this address, and one that posts across origins.
+    if !field(header::HOST).is_some_and(|host| local(&host, "")) {
+        return Some(refuse(StatusCode::FORBIDDEN, "This server only answers to its loopback address."));
+    }
+    if request.headers.contains_key(header::ORIGIN) && !field(header::ORIGIN).is_some_and(|origin| local(&origin, "http://")) {
+        return Some(refuse(StatusCode::FORBIDDEN, "Requests from web pages are not accepted."));
+    }
+    let presented = field(header::AUTHORIZATION).and_then(|v| v.strip_prefix("Bearer ").map(|t| t.trim().to_string()));
+    if !presented.is_some_and(|token| same_secret(token.as_bytes(), shared.token.as_bytes())) {
+        let mut response = refuse(StatusCode::UNAUTHORIZED, "Missing or wrong token. Copy the current setup from Help > Connect Claude (MCP) in the editor.");
+        response.headers_mut().insert(header::WWW_AUTHENTICATE, HeaderValue::from_static("Bearer"));
+        return Some(response);
+    }
+    if request.uri.path() != ENDPOINT {
+        return Some(refuse(StatusCode::NOT_FOUND, "The MCP endpoint is /mcp."));
+    }
+    if request.method != Method::POST {
+        // No stream is offered for GET, and there are no sessions to DELETE.
+        let mut response = refuse(StatusCode::METHOD_NOT_ALLOWED, "Send JSON-RPC messages with POST.");
+        response.headers_mut().insert(header::ALLOW, HeaderValue::from_static("POST"));
+        return Some(response);
+    }
+    if !field(header::CONTENT_TYPE).is_some_and(|t| t.split(';').next().is_some_and(|t| t.trim().eq_ignore_ascii_case("application/json"))) {
+        return Some(refuse(StatusCode::UNSUPPORTED_MEDIA_TYPE, "Content-Type must be application/json."));
+    }
+    if field(header::CONTENT_LENGTH).and_then(|l| l.parse::<usize>().ok()).is_some_and(|l| l > MAX_BODY) {
+        return Some(too_large());
+    }
+    None
 }
 
 #[cfg(test)]
@@ -272,6 +288,22 @@ mod tests {
         }
         let head = format!("POST /mcp HTTP/1.1\r\nHost: localhost:{port}\r\nConnection: close\r\nContent-Type: application/json\r\n{good}Content-Length: {}\r\n\r\n", ping.len());
         assert_eq!(raw(port, &head, ping.as_bytes()).0, 200);
+    }
+    #[test]
+    fn a_refusal_arrives_even_if_the_body_comes_late() {
+        let server = start();
+        let port = server.port;
+        for _ in 0..20 {
+            let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(10))).unwrap();
+            stream.write_all(format!("POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\nContent-Length: 2\r\n\r\n").as_bytes()).unwrap();
+            std::thread::sleep(Duration::from_millis(20));
+            let _ = stream.write_all(b"{}");
+            std::thread::sleep(Duration::from_millis(5));
+            let mut out = vec![];
+            let _ = stream.read_to_end(&mut out);
+            assert!(out.starts_with(b"HTTP/1.1 401"), "{}", String::from_utf8_lossy(&out));
+        }
     }
     #[test]
     fn only_json_posts_to_the_endpoint() {
