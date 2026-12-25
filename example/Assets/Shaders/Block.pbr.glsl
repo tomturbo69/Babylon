@@ -152,6 +152,27 @@ void surface(inout Surface s) {
     slick = min(oil, 1.0);
   }
 
+  if (organic < 0.5 && homes < 0.5 && freight < 0.5) {
+    // A plaza of granite slabs in running bond, between bands of darker stone.
+    vec2 bay = abs(fract(p / 7.2) - 0.5) * 7.2, w = fwidth(p) + 0.004;
+    float edge = max(bay.x, bay.y), belt = smoothstep(3.2 - w.x, 3.2 + w.x, edge), near = clamp(1.0 - w.x * 7.0, 0.0, 1.0);
+    vec2 size = mix(vec2(1.2, 0.6), vec2(0.4), step(3.2, edge)), q = p / size;
+    q.x += 0.5 * mod(floor(q.y), 2.0) * (1.0 - step(3.2, edge));
+    vec2 id = floor(q), rim = (0.5 - abs(fract(q) - 0.5)) * size;
+    float own = hash21(id + 17.0), gap = smoothstep(0.012, 0.004, min(rim.x, rim.y)) * near;
+    // Crystals: each slab is cut from another part of the block.
+    vec3 fleck = texture(walkColor, p * 1.9 + own * 7.0).rgb, coarse = texture(walkColor, p * 0.55 + own * 3.0).rgb;
+    float speck = (valueNoise(p * 160.0) - 0.5) * clamp(1.0 - w.x * 120.0, 0.0, 1.0);
+    float grey = dot(fleck, vec3(0.6)) + dot(coarse, vec3(0.5));
+    vec3 pale = mix(vec3(0.40, 0.375, 0.345), vec3(0.325, 0.30, 0.29), own), dark = mix(vec3(0.23, 0.22, 0.23), vec3(0.30, 0.24, 0.22), own);
+    yard = mix(pale, dark, belt) * (0.62 + 0.42 * grey) * (0.86 + 0.24 * own) * (1.0 + 0.55 * speck) * tint;
+    // Feet, rain and time.
+    yard *= 1.0 - 0.26 * smoothstep(0.42, 0.8, broad * 0.5 + soft * 0.35 + fine * 0.15);
+    yard *= 1.0 - 0.62 * gap;
+    yd = vec3(texture(walkDetail, p * 1.9 + own * 7.0).xy, mix(0.62, 0.38, belt) + 0.12 * own - 0.1 * speck);
+    yd.xy = mix(vec2(0.5), yd.xy, 0.55) + (vec2(own, fract(own * 7.0)) - 0.5) * 0.03;
+  }
+
   float isWalk = smoothstep(32.95, 33.0, d), isKerb = smoothstep(36.66, 36.7, d);
   vec3 c = mix(yard, walk, isWalk);
   vec3 det = mix(yd, wd, isWalk);

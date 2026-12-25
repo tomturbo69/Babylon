@@ -1,4 +1,4 @@
-import { Color3, PBRMaterial, Vector3, type HDRCubeTexture, type TransformNode } from '@babylonjs/core'
+import { Color3, ColorCurves, PBRMaterial, Vector3, type HDRCubeTexture, type TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { Rain } from './lib/rain'
 import { G } from './lib/state'
@@ -54,6 +54,19 @@ export default class DayNight extends Behaviour {
     return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
   }
 
+  /** The picture as film would keep it: warm lights, cool shadows, and by night a touch of violet. */
+  private readonly curves = new ColorCurves()
+  private grade(dusk: number, wet: number) {
+    const image = this.world.pipeline?.imageProcessing?.imageProcessingConfiguration
+    if (!image) return
+    const { curves, night } = this
+    curves.globalSaturation = 14 + dusk * 8 - wet * 22 * (1 - night)
+    curves.highlightsHue = 32; curves.highlightsDensity = (22 + dusk * 16) * (1 - night) * (1 - wet)
+    curves.shadowsHue = 215 + night * 40; curves.shadowsDensity = 26 + night * 14
+    curves.midtonesSaturation = 6
+    if (image.colorCurves !== curves) { image.colorCurves = curves; image.colorCurvesEnabled = true }
+  }
+
   /** Turns the photograph in the reflections until its sun stands where the game's sun stands. */
   private turnReflections(sun: number) {
     const photo = this.scene.environmentTexture as HDRCubeTexture | null
@@ -92,16 +105,17 @@ export default class DayNight extends Behaviour {
     this.turnReflections(moon ? MOON : 0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
     scene.environmentIntensity = 0.95 - this.night * 0.68 - dusk * 0.25 - wet * 0.22 * (1 - this.night)
     const ambient = scene.getLightByName('__ambient')
-    if (ambient) { ambient.intensity = 0.34 + this.night * 0.12 + rain.flash * 2.4; ambient.diffuse.copyFrom(mix('ambient')) }
+    if (ambient) { ambient.intensity = 0.27 - dusk * 0.06 + this.night * 0.19 + rain.flash * 2.4; ambient.diffuse.copyFrom(mix('ambient')) }
     if (light) {
       light.diffuse.copyFrom(mix('sun'))
-      light.intensity = 0.75 * this.night + 4.2 * (1 - this.night) * clamp(height * 2.2 + 0.3, 0.15, 1)
+      light.intensity = 0.75 * this.night + (4.9 + dusk) * (1 - this.night) * clamp(height * 2.2 + 0.3, 0.15, 1)
       light.intensity *= 1 - 0.82 * wet
     }
     // By night the same light is the moon, high in the south.
     const up = this.night > 0.5 ? 0.9 : Math.max(0.1, 1.12 * height), compass = this.night > 0.5 ? MOON : Math.PI * (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1))
     const sun = new Vector3(Math.sin(compass) * Math.cos(up), Math.sin(up), Math.cos(compass) * Math.cos(up))
     this.node.rotation.set(Math.atan2(sun.y, Math.hypot(sun.x, sun.z)), Math.atan2(-sun.x, -sun.z), 0)
+    this.grade(dusk, wet)
     this.sky?.emissiveColor.set(this.night, dusk, (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1)) / 2)
     // The sky's own colour is free, so it says how overcast it is.
     this.sky?.albedoColor.set(1 - wet, rain.flash, 1)

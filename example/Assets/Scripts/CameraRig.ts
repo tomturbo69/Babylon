@@ -29,6 +29,14 @@ export default class CameraRig extends Behaviour {
   private tremor = 0
   private zoom = 0
   private close = 0
+  /** The point the camera follows. It trails the hero a little, so that steps, kerbs and jumps are not passed on to the picture. */
+  private readonly anchor = new Vector3(0, -1e4, 0)
+  private lastYaw = 0
+  private roll = 0
+  private rush = 0
+  /** Metres the picture sinks when the hero lands, and how fast. */
+  private dip = 0
+  private dipSpeed = 0
 
   onStart() {
     this.node.rotationQuaternion = null
@@ -38,6 +46,8 @@ export default class CameraRig extends Behaviour {
 
   follow(car: Vehicle | null) { this.car = car; this.idle = 9 }
   shake(amount: number) { this.tremor = Math.min(1, Math.max(this.tremor, amount)) }
+  /** Gives way under a landing. */
+  sink(amount: number) { this.dipSpeed -= amount }
   kick(amount: number) { this.pitch += amount; this.yaw += (Math.random() - 0.5) * amount }
 
   get forward(): Vector3 { return direction.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)) }
@@ -73,8 +83,15 @@ export default class CameraRig extends Behaviour {
     this.zoom = damp(this.zoom, aiming ? 1 : 0, 12, dt)
     this.close = damp(this.close, player.brawling ? 1 : 0, 3, dt)
     this.shoulder = damp(this.shoulder, car ? 0 : aiming ? 0.62 : 0.35 + 0.35 * this.close, 10, dt)
-    const p = player.position
-    focus.set(p.x, p.y + (car ? car.spec.size[1] + 0.55 : player.state === 'dead' ? 0.6 : 1.62), p.z)
+    const at = player.position, p = this.anchor, tight = player.scoped || aiming
+    if (!G.started || Vector3.DistanceSquared(at, p) > 64) p.copyFrom(at)
+    else {
+      const speed = car ? Math.abs(car.speed) : 0, side = tight ? 45 : car ? 16 + speed * 0.5 : 13, height = tight ? 30 : car ? 11 : 9
+      p.set(damp(p.x, at.x, side, dt), damp(p.y, at.y, height, dt), damp(p.z, at.z, side, dt))
+    }
+    this.dipSpeed += (-this.dip * 190 - this.dipSpeed * 19) * Math.min(dt, 0.033)
+    this.dip += this.dipSpeed * Math.min(dt, 0.033)
+    focus.set(p.x, p.y + this.dip + (car ? car.spec.size[1] + 0.55 : player.state === 'dead' ? 0.6 : 1.62), p.z)
     const rx = Math.cos(this.yaw) * this.shoulder, rz = -Math.sin(this.yaw) * this.shoulder
     const ignore = car ? car.body : player.body
     if (this.shoulder > 0.05 && !cast(this.scene, focus, a.set(focus.x + rx * 1.4, focus.y, focus.z + rz * 1.4), ignore)) { focus.x += rx; focus.z += rz }
@@ -91,8 +108,17 @@ export default class CameraRig extends Behaviour {
 
     this.tremor = Math.max(0, this.tremor - dt * 1.6)
     const s = this.tremor ** 2 * 0.12, t = this.time.elapsed * 40
-    node.rotation.set(-this.pitch + Math.sin(t * 1.1) * s, this.yaw + Math.sin(t * 1.7) * s, Math.sin(t * 1.3) * s)
+    // Leans into bends, and is never quite still in the hand.
+    const turned = angleDelta(this.lastYaw, car ? car.yaw : this.yaw) / Math.max(dt, 0.004)
+    this.lastYaw = car ? car.yaw : this.yaw
+    this.roll = damp(this.roll, car && !pilot ? clamp(-turned * car.speed * 0.0016, -0.035, 0.035) : 0, 4, dt)
+    this.rush = damp(this.rush, !car && !tight ? clamp((player.pace - 4.5) / 4, 0, 1) : 0, 4, dt)
+    const slow = this.time.elapsed, sway = tight ? 0.0006 : 0.0011 + 0.0016 * this.rush
+    node.rotation.set(
+      -this.pitch + Math.sin(t * 1.1) * s + (Math.sin(slow * 0.83) + Math.sin(slow * 1.91) * 0.6) * sway,
+      this.yaw + Math.sin(t * 1.7) * s + (Math.sin(slow * 0.61 + 1) + Math.sin(slow * 1.47) * 0.6) * sway,
+      Math.sin(t * 1.3) * s + this.roll)
     if (player.scoped) { camera.fov = player.scoped * Math.PI / 180; return }
-    camera.fov = (this.fieldOfView - this.zoom * 20 + (car ? Math.min(14, Math.abs(car.speed) * 0.3) : 0)) * Math.PI / 180
+    camera.fov = (this.fieldOfView - this.zoom * 20 + this.rush * 6 + (car ? Math.min(14, Math.abs(car.speed) * 0.3) : 0)) * Math.PI / 180
   }
 }

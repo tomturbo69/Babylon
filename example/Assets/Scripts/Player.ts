@@ -95,6 +95,8 @@ export default class Player extends Behaviour implements Target {
 
   /** Where the hero is, on foot or in a car. */
   get position(): Vector3 { return this.node.position }
+  /** Metres per second over the ground. */
+  pace = 0
   /** Direction the hero faces, in radians. */
   get facing(): number { return this.rig.yaw }
   get aiming(): boolean { return this.raised > 0 }
@@ -181,6 +183,7 @@ export default class Player extends Behaviour implements Target {
   private touchDown(speed: number) {
     const hard = clamp((speed - 3) / 8, 0, 1)
     Sound.step(1.1 + hard)
+    G.camera?.sink(0.5 + 2.2 * hard)
     if (speed < 6.5) return
     Sound.thud(0.25 + 0.5 * hard)
     G.camera?.shake(0.12 + 0.4 * hard)
@@ -211,7 +214,7 @@ export default class Player extends Behaviour implements Target {
     const square = this.brawling && !(input.isDown('ShiftLeft') || input.padDown(10)), foe = this.foe
     if (foe && (square || (this.rig.striking && !this.landed)) && !this.aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(foe.node.position.x - this.node.position.x, foe.node.position.z - this.node.position.z)) * (1 - Math.exp(-16 * dt))
     if (this.aiming && G.camera) this.rig.yaw += angleDelta(this.rig.yaw, G.camera.yaw) * (1 - Math.exp(-22 * dt))
-    const speed = Math.hypot(velocity.x, velocity.z)
+    const speed = this.pace = Math.hypot(velocity.x, velocity.z)
     this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0, rising: this.vertical, crouch: this.crouch > 0,
       fight: square || this.blocking || this.stagger > 0, block: this.blocking, back: (square || this.stagger > 0) && velocity.x * Math.sin(this.rig.yaw) + velocity.z * Math.cos(this.rig.yaw) < -0.3 })
     if (this.grounded && speed > 1 && (this.steps += speed * dt) > 2.1) { this.steps = 0; Sound.step(0.5 + speed / 16) }

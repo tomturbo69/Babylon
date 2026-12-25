@@ -24,11 +24,11 @@ const laneZ = (j: number, way: Way, lane: number): number => roadLine(j) - way[0
 /** Fills the streets around the hero with cars and people, and drives the cars. */
 export default class Traffic extends Behaviour {
   /** Moving cars. @range 0 40 1 */
-  cars = 16
+  cars = 20
   /** Cars at the kerb. @range 0 30 1 */
-  parked = 9
+  parked = 16
   /** People on the pavement. @range 0 60 1 */
-  people = 26
+  people = 34
 
   private readonly routes = new Map<Vehicle, Route>()
   private readonly fleet: Vehicle[] = []
