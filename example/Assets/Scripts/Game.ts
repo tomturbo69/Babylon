@@ -3,6 +3,7 @@ import type { Scene, TransformNode } from '@babylonjs/core'
 import { Behaviour, type Entity } from '@studio/runtime'
 import { lampLit } from './lib/lamplight'
 import { CURB } from './lib/layout'
+import { length } from './lib/net'
 import { town } from './lib/town'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
@@ -28,7 +29,7 @@ export default class Game extends Behaviour {
   onStart() {
     G.game = this
     Sound.open()
-    const start = () => { Sound.unlock(); if (G.started) G.hud?.resume(); if (!G.started) { G.started = true; this.input.lockPointer() } }
+    const start = () => { Sound.unlock(); if (!G.started || G.hud?.paused) G.player?.hold(); if (G.started) G.hud?.resume(); if (!G.started) { G.started = true; this.input.lockPointer() } }
     const canvas = this.scene.getEngine().getRenderingCanvas()
     canvas?.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)
@@ -100,8 +101,47 @@ export default class Game extends Behaviour {
     if (!player) return false
     if (player.car) return talk && (G.missions?.taxi() ?? false)
     if (flatDistance(player.position, town().places.guns) < 4) { G.hud?.openShop(); return true }
+    if (this.stand()) return this.ride()
     return false
   }
+  /** Whether the hero is at a stand of motorcycle taxis where somebody waits. */
+  private stand(): boolean {
+    const p = G.player!.position
+    return !!G.traffic?.stands.some(([x, z]) => Math.hypot(x - p.x, z - p.z) < 3.4) && [...G.npcs].some(n => n.waits && !n.idle && !n.down && flatDistance(n.node.position, p) < 6)
+  }
+  private riding = false
+  /** A ride on the back of a motorbike to the place marked on the map. */
+  private ride(): boolean {
+    const player = G.player!, to = G.hud?.destination
+    if (this.riding) return true
+    if (!to) { G.hud?.toast('Motorcycle taxi: mark a place on the map (M) first, then press E here.'); return true }
+    if ((G.wanted?.stars ?? 0) > 0) { G.hud?.toast('Not with the police behind you.'); return true }
+    if (G.missions?.busy) { G.hud?.toast('Not in the middle of a job.'); return true }
+    const far = length(town().net.route(player.position, to)), fare = Math.round(2 + far / 100)
+    if (player.money < fare) { G.hud?.toast(`The ride costs $${fare}.`); return true }
+    this.riding = true
+    this.startCoroutine(this.travel(to, fare, far))
+    return true
+  }
+  private *travel(to: { x: number; z: number }, fare: number, far: number) {
+    G.hud?.fade(true)
+    Sound.starter()
+    yield 0.8
+    const player = G.player!, { walks } = town()
+    let best = to, least = Infinity
+    for (const [w, k] of walks.near(to, 90)) { const p = walks.point(w, k), d = Math.hypot(p.x - to.x, p.z - to.z); if (d < least) { least = d; best = p } }
+    player.pay(-fare)
+    player.warp(best.x, best.z, Math.atan2(to.x - best.x, to.z - best.z))
+    if (G.day) G.day.hour = (G.day.hour + far / 1000 * 0.06) % 24
+    if (G.hud) G.hud.destination = null
+    yield 0.9
+    G.hud?.fade(false)
+    G.hud?.toast(`Motorcycle taxi, ${(far / 1000).toFixed(1)} km: $${fare}.`)
+    this.riding = false
+  }
+  /** Tells once what a stand is for. */
+  private hinted = false
+  private hint() { if (!this.hinted && this.stand()) { this.hinted = true; G.hud?.toast('Motorcycle taxi: press E for a ride to the place marked on the map.') } }
   private garageWait = 0
   private updateGarage(dt: number) {
     const player = G.player, car = player?.car
@@ -163,6 +203,7 @@ export default class Game extends Behaviour {
       }
     }
     this.updateGarage(dt)
+    if (!player.car && town().wins.length) this.hint()
 
     for (const car of G.cars) {
       if (Math.abs(car.speed) < 2.5) continue

@@ -7,7 +7,7 @@ import type { Lane, Point, Sample, Spot3 } from './lib/net'
 import { anyone, personFile, type Part } from './lib/people'
 import { Figure, Rider } from './lib/riders'
 import { town } from './lib/town'
-import { angleDelta, clamp, flatDistance, pick, rand } from './lib/util'
+import { angleDelta, cast, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
 import Vehicle from './Vehicle'
 import { SPECS, specOf, vehicleFile } from './lib/vehicles'
@@ -24,6 +24,9 @@ export interface Route {
   stop: number; begin: number
   blocked: number; back: number
 }
+/** Places for bikes beside a stand: metres to its right and ahead. */
+const BAYS = [[2, 0.4], [2.9, 0.4], [3.8, 0.4], [-2.1, 0.4], [-3, 0.4], [-3.9, 0.4], [4.7, 0.4], [-4.8, 0.4]] as const
+const from = new Vector3(), to = new Vector3()
 /** Metres per second by class of street. */
 const PACE = [6, 6.5, 11, 12.5, 14, 20] as const
 /** What does not fit into the lanes between the houses. */
@@ -47,7 +50,7 @@ export default class Traffic extends Behaviour {
   private readonly pool: Npc[] = []
   private readonly drivers: Npc[] = []
   private readonly queue: Vehicle[] = []
-  private stands: readonly (readonly [number, number, number])[] = []
+  stands: readonly (readonly [number, number, number])[] = []
   private check = 0
 
   async onStart() {
@@ -227,7 +230,7 @@ export default class Traffic extends Behaviour {
   /** Drivers and bikes at the stands of the motorcycle taxis nearest to the hero. */
   private staff() {
     const p = G.player!.position, { wins } = town()
-    if (!wins.length) return
+    if (!wins.length || this.drivers.length < 4 || this.queue.length < 6) return
     const near = [...wins].map(w => [Math.hypot(w[0] - p.x, w[1] - p.z), w] as const).filter(([d]) => d < 160).sort((a, b) => a[0] - b[0]).slice(0, 2).map(([, w]) => w)
     if (near.length === this.stands.length && near.every(w => this.stands.includes(w))) return
     // Those who are in view stay.
@@ -236,12 +239,30 @@ export default class Traffic extends Behaviour {
       if (this.stands[n] === w) return
       const yaw = w[2] * Math.PI / 180, s = Math.sin(yaw), c = Math.cos(yaw), at = (right: number, ahead: number) => [w[0] + c * right + s * ahead, w[1] - s * right + c * ahead] as const
       for (let k = 0; k < 2; k++) { const d = this.drivers[n * 2 + k]; if (d) { const [x, z] = at(k * 1.1 - 0.5, 0.75 + k * 0.2); d.wait(x, z, yaw + (k ? -0.5 : 0.35)) } }
-      for (let k = 0; k < 3; k++) {
-        const b = this.queue[n * 3 + k], [x, z] = at(2 + k * 0.95, 0.4)
-        if (b && b !== G.player!.car && !b.keep && this.clear(x, z, 0.8)) { b.reset(); b.place(x, 0.25, z, yaw + 0.35) }
+      // Bikes stand wherever there is room beside it.
+      let used = 0
+      for (const [right, ahead] of BAYS) {
+        const b = this.queue[n * 3 + used], [x, z] = at(right, ahead)
+        if (used > 2 || !b) break
+        if (b === G.player!.car || b.keep) { used++; continue }
+        if (!this.clear(x, z, 0.7) || !this.free(x, z, yaw + 0.35)) continue
+        b.reset(); b.place(x, 0.22, z, yaw + 0.35); used++
       }
+      // Those without room wait below the map.
+      for (; used < 3; used++) { const b = this.queue[n * 3 + used]; if (b && b !== G.player!.car && !b.keep) b.place(rand(-300, 300), -11, rand(-300, 300), 0) }
     })
     this.stands = near
+  }
+
+  /** Whether a motorbike can stand here: level ground below, and nothing in the way from wheel to wheel. */
+  private free(x: number, z: number, yaw: number): boolean {
+    const s = Math.sin(yaw), c = Math.cos(yaw)
+    for (const d of [-0.9, 0, 0.9]) {
+      const hit = cast(this.scene, from.set(x + s * d, 2.6, z + c * d), to.set(x + s * d, -1, z + c * d))
+      if (!hit || hit.point.y > 0.3) return false
+    }
+    for (const w of [-0.3, 0.3]) if (cast(this.scene, from.set(x - s * 1.1 + c * w, 0.6, z - c * 1.1 - s * w), to.set(x + s * 1.1 + c * w, 0.6, z + c * 1.1 - s * w))) return false
+    return true
   }
 
   // --- Ways ---------------------------------------------------------------------------------------------------------------

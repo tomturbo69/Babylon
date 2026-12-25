@@ -80,6 +80,8 @@ export default class Lawn extends Behaviour {
       this.empty[slot] = !planted
       field.thinInstancePartialBufferUpdate('matrix', PER_CELL, slot * PER_CELL)
     }
+    // Nothing to draw where nothing grows.
+    field.isVisible = this.empty.includes(false)
   }
 
   private plant(a: number, b: number, slot: number): boolean {

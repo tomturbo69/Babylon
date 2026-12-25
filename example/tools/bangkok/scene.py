@@ -18,7 +18,7 @@ def material(name, shader, **p):
 GROUND = material('Block_BkkGround', 'Ground', asphaltColor=scan('Asphalt_c'), asphaltDetail=scan('Asphalt_n'), pavingColor=scan('Sidewalk_c'), pavingDetail=scan('Sidewalk_n'), grassColor=scan('Grass_c'), lampMap=scan('BangkokLight'))
 FACADE = material('Building_BkkFacade', 'Facade', plasterColor=scan('Plaster_c'), plasterDetail=scan('Plaster_n'), lampMap=scan('BangkokLight'))
 SIGNS, NAMES = material('Billboard_BkkSigns', 'Signboard', atlas=scan('BangkokSigns')), material('Billboard_BkkNames', 'Signboard', atlas=scan('BangkokNames'))
-WATER = material('Sea', 'Sea') if not (A / 'Materials/Sea.mat.json').exists() else 'Assets/Materials/Sea.mat.json'
+WATER = material('Sea.Bangkok', 'Sea', shallow='#66593f', deep='#4a4534', river=1)
 
 entities, ids = [], defaultdict(int); v = lambda t: {'x': round(float(t[0]), 3), 'y': round(float(t[1]), 3), 'z': round(float(t[2]), 3)}
 def entity(name, parent=None, at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), tags=None, static=False, **c):
@@ -34,12 +34,14 @@ def copy(i, **over):
     entities.append(e); return e
 START = (398.0, 0.17, 348.0)
 copy('camera', at=(START[0], 6, START[2] - 8)); copy('sun')
+for q in entities[-1]['components']['scripts']:
+    if q['src'].endswith('DayNight.ts'): q.setdefault('props', {})['hour'] = 15.8
 # Only this scene has it: Assets/Scripts/lib/town.ts looks for it.
 entity('Bangkok'); copy('game'); 
-world = entity('World'); copy('sky', parent=world); copy('sea', parent=world, at=(-1950, -1.3, 0))['transform']['scale'] = v((700, 1, 1700)); copy('seabed', parent=world, at=(0, -14, 0))['transform']['scale'] = v((12000, 2, 12000)); copy('lawn')
+world = entity('World'); copy('sky', parent=world); copy('sea', parent=world, at=(-1950, -1.3, 0)).update(components={**old['sea']['components'], 'material': WATER}); entities[-1]['transform']['scale'] = v((700, 1, 1700)); copy('seabed', parent=world, at=(0, -14, 0))['transform']['scale'] = v((12000, 2, 12000)); copy('lawn')
 B = 'Bangkok/'; town = entity('Town')
 put = lambda name, file, mat, far=None, shadow=True, body=True: entity(name, town, static=True, mesh=model(B + file, far, shadow), **({'material': mat} if mat else {}), **({'physics': FIXED} if body else {}))
-put('Ground', 'Ground', GROUND, None, False); put('Decks', 'Decks', GROUND, None, True); put('Houses', 'Houses', FACADE, 1100); put('Towers', 'Towers', FACADE); put('Works', 'Works', FACADE, 1300); put('Fittings', 'Fittings', FACADE, 300, True, False); put('Details', 'Details', FACADE, 210, True, False)
+put('Ground', 'Ground', GROUND, None, False); put('Decks', 'Decks', GROUND, None, True); put('Houses', 'Houses', FACADE, 1100); put('Towers', 'Towers', FACADE); put('Works', 'Works', FACADE, 1300); put('Fittings', 'Fittings', FACADE, 300, True, False); put('Details', 'Details', FACADE, 210, True, False); put('Details west', 'DetailsWest', FACADE, 210, True, False)
 put('Signs', 'Signs', SIGNS, 330, False, False); put('Station names', 'Names', NAMES, 280, False, False); put('Canals', 'Canals', WATER, 700, False, False)
 
 put('Beyond', 'Beyond', FACADE, None, False, False); put('Ground beyond', 'BeyondGround', GROUND, None, False); put('Barriers', 'Barriers', FACADE, 320)

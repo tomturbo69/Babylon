@@ -3,6 +3,7 @@ import math, pickle, random, sys
 from multiprocessing import Pool
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely import LineString, Point, Polygon, box
 from shapely.affinity import rotate, scale, translate
 from shapely.ops import unary_union
@@ -27,6 +28,59 @@ def tone(c, rng, by=0.06):
     r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5)); k = 1 + rng.uniform(-by, by); h = [max(0, min(255, int(v * k + rng.uniform(-4, 4)))) for v in (r, g, b)]; return linear('#%02x%02x%02x' % tuple(h))
 
 class Block: pass
+def fill(taken, make):
+    """Houses for the large yards about which the map knows nothing: rows of them, square to the next street."""
+    solid = unary_union([b.shape for b in taken if b.base < 5]); tree = STRtree([r.line for r in LOW if r.kind >= 1]); streets = [r for r in LOW if r.kind >= 1]; rng = random.Random(909); out = []
+    rail = unary_union(BTS).buffer(40); high = unary_union([r.line.buffer(r.width / 2 + 3) for r in HIGH]); holy = unary_union([b.shape.buffer(22) for b in taken if b.kind in ('temple', 'church', 'cathedral', 'mosque')])
+    room = yard.difference(unary_union([solid.buffer(2.2), rail, high, holy, box(-2050, -140, -1600, -120)])).buffer(-7.5)
+    for p in polys(room):
+        q = p.buffer(5.5).intersection(yard); c = p.representative_point(); r = streets[tree.nearest(c)]; e = r.line.interpolate(r.line.project(c)); f = r.line.interpolate(max(0, r.line.project(c) - 1)); yaw = math.degrees(math.atan2(e.y - f.y, e.x - f.x)) if e.distance(f) > 0.1 else 0
+        t = shapely.affinity.rotate(q, -yaw, origin=(c.x, c.y)); shapely.prepare(t); x0, z0, x1, z1 = t.bounds; z = z0
+        while z < z1:
+            d = rng.uniform(12, 20); x = x0
+            while x < x1:
+                w = rng.choice([8, 12, 16, 20, 28]); g = box(x, z, x + w, z + d)
+                if shapely.contains(t, g):
+                    h = House(); h.id, h.name, h.kind, h.tags = f'{int(x * 7 + z * 131)}', '', 'yes', {}; h.height = 0; a = w * d
+                    out.append(make(h, shapely.affinity.rotate(g, yaw, origin=(c.x, c.y)), 0, GROUND + 3.4 * rng.choice([1, 2, 2, 3, 3, 4, 5, 7] if a > 200 else [1, 1, 2, 2, 3]) + 0.9, rng)); x += w + rng.choice([0.0, 0.0, 3.5, 6.0])
+                else: x += 3
+            z += d + rng.uniform(4.5, 8)
+    print(len(out), 'houses in empty yards'); return out
+def landmarks(m, d, b):
+    """What everybody knows these by, and no map tells."""
+    c = b.shape.centroid; gold, stone, dark = linear('#d8a62e'), linear('#ded4c0'), linear('#20262b'); M, L = (256 * METAL, 0), (256 * PLAIN, 0)
+    if b.id == '376802715':  # State Tower: a golden dome on a ring of columns, 247 m above the river
+        y = b.top; m.lathe((c.x, y, c.y), [(12, 0), (12, 3), (11, 3)], stone, 24, L); m.lathe((c.x, y, c.y), [(11.2, 10), (11.8, 10.4), (11.8, 11.6), (10.6, 11.8)], stone, 24, L)
+        for k in range(16): a = k / 16 * 2 * math.pi; m.lathe((c.x + 10.4 * math.cos(a), y, c.y + 10.4 * math.sin(a)), [(0.62, 3), (0.5, 9.6), (0.75, 10.1)], stone, 8, L)
+        m.lathe((c.x, y, c.y), [(8.2, 3), (8.2, 11)], linear('#6d5a34'), 20, (256 * GLOW, 0))
+        m.lathe((c.x, y + 11.8, c.y), [(10.6 * math.cos(t), 10.6 * math.sin(t)) for t in (i / 10 * math.pi / 2 for i in range(10))] + [(0.9, 10.6), (0.8, 12.4), (0.25, 13), (0.05, 17)], gold, 28, M)
+    if b.name.startswith('Sathorn Unique'):  # the unfinished tower: rounded balconies at the corners, a temple on top
+        r = list(b.shape.minimum_rotated_rectangle.exterior.coords)[:4]
+        for p in r:
+            q = shapely.shortest_line(Point(p), b.shape.buffer(-1.5)).coords[-1]
+            for k in range(3, int(b.top / 3.3)): m.lathe((q[0], k * 3.3, q[1]), [(0, 0), (4.4, 0), (4.4, 0.9), (4.2, 0.9), (4.2, 0.25), (0, 0.25)], linear('#99938a'), 9, L)
+        y = b.top; m.lathe((c.x, y, c.y), [(9, 0), (9, 5), (0, 5)], linear('#a19b90'), 16, L); m.lathe((c.x, y + 13, c.y), [(8.6, 0), (9.2, 0.4), (9.2, 1.6), (0, 1.8)], linear('#a19b90'), 16, L); m.lathe((c.x, y + 14.8, c.y), [(7.4 * math.cos(t), 6.6 * math.sin(t)) for t in (i / 6 * math.pi / 2 for i in range(7))], linear('#8d887e'), 16, L)
+        for k in range(12): a = k / 12 * 2 * math.pi; m.lathe((c.x + 7.8 * math.cos(a), y + 5, c.y + 7.8 * math.sin(a)), [(0.55, 0), (0.45, 8)], linear('#aba598'), 7, L)
+    if b.name == 'UOB' and b.top > 80 and abs(c.x + 136) < 6:  # the Robot: two eyes with lids, antennas, and nuts on its sides
+        r = min((r for r in LOW if r.kind >= 3), key=lambda r: r.line.distance(c)); e = r.line.interpolate(r.line.project(c)); yaw = math.atan2(e.x - c.x, e.y - c.y); sx, sz = math.sin(yaw), math.cos(yaw); steel = linear('#6f777b')
+        far = lambda ux, uz: max((x - c.x) * ux + (z - c.y) * uz for x, z in b.shape.exterior.coords); f = far(sx, sz); side = far(sz, -sx); y = b.base + 5.0
+        def disc(px, pz, ux, uz, h, rad, deep, col, uv, n=20):
+            """A cylinder lying down, looking along (ux, uz)."""
+            ring = [(math.cos(k / n * 2 * math.pi) * rad, math.sin(k / n * 2 * math.pi) * rad) for k in range(n + 1)]
+            for (a0, b0), (a1, b1) in zip(ring, ring[1:]):
+                q = lambda a, b, o: (px + uz * a + ux * o, h + b, pz - ux * a + uz * o)
+                m.quad(q(a0, b0, 0), q(a1, b1, 0), q(a1, b1, deep), q(a0, b0, deep), col, (uv,) * 4, np.array((uz * (a0 + a1) / 2, (b0 + b1) / 2, -ux * (a0 + a1) / 2)) / rad); m.add([q(0, 0, deep), q(a0, b0, deep), q(a1, b1, deep)], (ux, 0, uz), col, uv)
+        for s in (-1, 1):
+            px, pz = c.x + sx * f + sz * 6.2 * s, c.y + sz * f - sx * 6.2 * s; disc(px, pz, sx, sz, y, 3.6, 0.8, steel, M); disc(px, pz, sx, sz, y, 3.0, 1.0, dark, (256 * GLOW, 0)); disc(px, pz, sx, sz, y, 1.5, 1.15, linear('#c9d6da'), M)
+            m.box((px + sx * 0.6, y + 1.3, pz + sz * 0.6), (7.4, 0.9, 1.4), steel, yaw, M)
+            ax, az = c.x + sz * 7 * s, c.y - sx * 7 * s; m.lathe((ax, b.top, az), [(1.0, 0), (1.0, 1.4), (0.35, 1.8), (0.28, 9), (0.8, 9.2), (0.8, 10), (0.1, 10.4), (0.06, 15)], steel, 10, M)
+        for h, o in ((26, 1.5), (42, 1.5), (58, 1)):
+            w = [q for q in _around if q.base <= h < q.top]; wide = max((abs((x - c.x) * sz - (z - c.y) * sx) for q in w for x, z in q.shape.exterior.coords), default=side)
+            for s in (-1, 1): disc(c.x + sz * s * wide, c.y - sx * s * wide, sz * s, -sx * s, h, 2.6, 0.7, steel, M, 6); disc(c.x + sz * s * wide, c.y - sx * s * wide, sz * s, -sx * s, h, 1.2, 1.3, linear('#4a5054'), M, 12)
+    if b.name == 'Assumption Cathedral' and b.top > 24 and b.shape.area < 60:  # the towers: white bands and pointed roofs
+        x0, z0, x1, z1 = b.shape.bounds; w = max(x1 - x0, z1 - z0) / 2; r = list(b.shape.minimum_rotated_rectangle.exterior.coords); yaw = math.atan2(r[1][0] - r[0][0], r[1][1] - r[0][1])
+        for y in (8, 16, 22, b.top - 0.4): m.box((c.x, y, c.y), (w * 1.75, 0.7, w * 1.75), linear('#e8e0d0'), yaw, L)
+        m.lathe((c.x, b.top, c.y), [(w * 0.9, 0.3), (w * 0.75, 2.2), (0.12, 6.4), (0.1, 8.4)], linear('#8d4a38'), 8, L)
 _blocks = Path(tempfile.gettempdir()) / 'neon-bay-blocks.pickle'
 def survey():
     """Style, height, colour and final outline of every house."""
@@ -64,7 +118,14 @@ def survey():
             elif a < 260: e = GROUND + 3.4 * rng.choice([2, 2, 3, 3, 4] if front else [1, 2, 2, 3, 3]) + 0.9
             elif a < 900: e = GROUND + 3.4 * rng.choice([2, 3, 3, 4, 5, 6] if front else [1, 2, 2, 3, 4]) + 0.9
             else: e = rng.choice([12, 16, 19, 23, 26]) if h.kind not in ('warehouse', 'industrial') else 9
-        b = make(h, s, 0, max(3.2, e), rng); b.whole = None; out.append(b)
+        if e > 90 and a > 1500:
+            # The map knows only the outline of the whole plot; the tower stands on a base.
+            slim = s
+            while slim.area > 0.42 * a and slim.area > 900: slim = max(polys(slim.buffer(-1.5, join_style='mitre')), key=lambda p: p.area, default=Polygon())
+            if slim.area > 500: b = make(h, slim.simplify(0.3), rng.choice([24.0, 28.0, 32.0]), e, rng); b.whole = h; out.append(b); e = b.base
+        b = make(h, s, 0, max(3.2, e), rng); b.whole = h; out.append(b)
+    out += fill(out, make)
+    group = {}
     for b in out:
         rng = random.Random(b.seed * 977 + int(b.shape.area)); a, t, k = b.shape.area, b.top - b.base, b.kind; tall = b.top
         n = b.name
@@ -72,7 +133,9 @@ def survey():
         elif 'MahaNakhon' in n or 'Mahanakhon' in n or (b.part and abs(b.shape.centroid.x + 35) < 40 and abs(b.shape.centroid.y + 125) < 45): b.style, b.color = DARK, '#7e858c'
         elif 'State Tower' in n: b.style, b.color = CONDO, '#d8cdb8'
         elif 'Empire' in n: b.style, b.color = GLASS, '#a4a9ad'
-        elif 'Robot' in n or b.id == '163681523': b.style, b.color = OFFICE, '#c8cbc9'
+        elif n == 'UOB' and abs(b.shape.centroid.x + 136) < 6 and abs(b.shape.centroid.y + 448) < 6: b.style, b.color = OFFICE, '#b4b9bb'
+        elif 'Assumption Cathedral' in n: b.style, b.color = CIVIC, '#b9674e'
+        elif 'Unique' in n: b.style, b.color = RAW, '#a8a296'
         elif k in ('temple',): b.style, b.color = TEMPLE, '#f0ece0'
         elif k in ('church', 'cathedral'): b.style, b.color = CIVIC, '#c9806a'
         elif k in ('parking', 'garages'): b.style, b.color = GARAGE, '#b9b4aa'
@@ -89,7 +152,12 @@ def survey():
         elif a > 1100 and tall < 24 and rng.random() < 0.12: b.style, b.color = GARAGE, '#b9b4aa'
         elif a > 900 or tall > 25: b.style, b.color = rng.choice([OFFICE, OFFICE, CONDO, HOTEL, CIVIC, SHOP]), rng.choice(OFFICE_COLORS)
         else: b.style, b.color = SHOP, rng.choice(SHOP_COLORS)
-        b.tint = tone(b.color, rng); b.rng = rng
+        # All parts of a tower look alike, but the lowest may be of stone.
+        w = getattr(b, 'whole', None); key = n or (w and w.id != 'r' and w.id)
+        if key and max(b.top, group.get(key, (0, 0, 0))[2]) > 38 and b.style not in (RAW, TEMPLE):
+            if key not in group or b.top > 38 > group[key][2]: group[key] = (b.style, b.color, b.top)
+            elif not (b.base == 0 and b.top < 38): b.style, b.color, _ = group[key]
+        b.tint = tone(b.color, rng, 0.02 if key in group else 0.06); b.rng = rng
     return [b for b in out if b.shape.area > 8]
 
 def facade(m, b, blocks, tree, streets):
@@ -263,13 +331,14 @@ def piece(key):
             r = LOW[k]
             if r.line.distance(Point(x, z)) < r.width / 2 + (reach if r.kind > 1 else 7 if r.kind else 3): return True
         return False
+    global _around; _around = [b for b in blocks if b.name == 'UOB']
     low, towers, details, signs = {}, {}, {}, {}
     def cell(d, b, size, name): i, j = math.floor(b.shape.centroid.x / size), math.floor(b.shape.centroid.y / size); return d.setdefault(f'{name} {i} {j}', (((i + .5) * size, 0, (j + .5) * size), Mesh()))[1]
     for b in blocks:
         if (math.floor(b.shape.centroid.x / CHUNK), math.floor(b.shape.centroid.y / CHUNK)) != key: continue
         tall = b.top > 38; m = cell(towers, b, 500, 'Towers') if tall else cell(low, b, 200, 'Houses'); det = cell(details, b, 100, 'Details'); sg = cell(signs, b, 100, 'Signs'); rng = b.rng
         fronts, roof, parapet = facade(m, b, blocks, tree, streets)
-        V = 256 * b.seed
+        landmarks(m, det, b); V = 256 * b.seed
         if b.style == TEMPLE: temple(m, b, rng)
         elif not (b.style == HOUSE or b.style == SHOP and b.top < 12 and rng.random() < 0.35) or not pitched(m, b, rng):
             for p in polys(b.shape): m.flat(p, roof, linear(rng.choice(['#8f8b82', '#7d7a74', '#9a958a', '#6f7a74'])), (256 * ROOF, V))
@@ -288,5 +357,9 @@ def build(out):
     # Every square of a kilometre by its own process; the tiles of all kinds end at its edges.
     blocks = survey(); _blocks.write_bytes(pickle.dumps(blocks)); keys = sorted({(math.floor(b.shape.centroid.x / CHUNK), math.floor(b.shape.centroid.y / CHUNK)) for b in blocks})
     with Pool(6) as pool: made = pool.map(piece, keys, chunksize=1)
-    for k, name in enumerate(('Houses', 'Towers', 'Details', 'Signs')): write(f'{out}/{name}.glb', {n: v for m in made for n, v in m[k].items() if v[1].count})
+    for k, name in enumerate(('Houses', 'Towers', 'Details', 'Signs')):
+        parts = {n: v for m in made for n, v in m[k].items() if v[1].count}
+        # No file may become too large for Git, so the small things in the west have their own.
+        if name == 'Details': write(f'{out}/DetailsWest.glb', {n: v for n, v in parts.items() if v[0][0] < -400}); parts = {n: v for n, v in parts.items() if v[0][0] >= -400}
+        write(f'{out}/{name}.glb', parts)
 if __name__ == '__main__': build(sys.argv[1])

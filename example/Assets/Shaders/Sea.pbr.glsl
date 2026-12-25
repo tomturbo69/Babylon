@@ -1,5 +1,6 @@
 // @name Sea
 // @uniform color shallow = #2ab7b0 "Shallow"
+// @uniform float river = 0.0 "Muddy river without a shore"
 // @uniform color deep = #0b4a6b "Deep"
 
 vec2 swell(vec2 p, float t) {
@@ -17,6 +18,8 @@ vec2 swell(vec2 p, float t) {
 void surface(inout Surface s) {
   vec2 p = s.worldPosition.xz;
   float dist = min(max(abs(p.x), abs(p.y)) - 365.0, max(abs(p.x + 480.0) - 115.0, abs(p.y) - 340.0));
+  // A river is the same everywhere: brown water in long streaks, no surf.
+  if (river > 0.5) dist = 34.0 + 22.0 * sin(p.x * 0.05 + sin(p.y * 0.011) * 3.0);
   float calm = 1.0 / (1.0 + 2.2 * length(fwidth(p)));
   vec2 slope = swell(p, time) * calm;
   s.normal = normalize(vec3(-slope.x, 1.0, -slope.y));

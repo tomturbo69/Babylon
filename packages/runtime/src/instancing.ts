@@ -24,6 +24,8 @@ const MIN_CELL = 50
 const MANY = 1000, TURNS = 4
 /** The same for static meshes in their final batch, and for the batches, in a really large scene. */
 const REST_TURNS = 12
+/** In a town of tens of thousands of meshes no more than this many of each are looked at in one frame. */
+const REST_SHARE = 800
 /** Metres. What moves out of view and farther away than this is only followed in every few frames: just its shadow could be seen. */
 const BEHIND = 60, BEHIND_TURNS = 4
 /** The same for meshes without geometry, which hardly ever get one. */
@@ -439,17 +441,18 @@ export class Batcher {
     if (this.disposed) return
     // In a large scene meshes take turns, so a change made to one behind the engine's back shows a few frames later.
     const turns = this.items.size > MANY ? TURNS : 1, turn = this.turn++ % turns
-    const eye = this.scene.activeCamera?.globalPosition, rests = this.items.size > MANY * 4 ? REST_TURNS : turns
+    const eye = this.scene.activeCamera?.globalPosition, large = this.items.size > MANY * 4
+    const rests = (count: number) => large ? Math.max(REST_TURNS, Math.ceil(count / REST_SHARE)) : turns
     for (const batch of this.outlined) batch.outlined.length = 0
     this.outlined.clear()
     for (const batch of this.waiting) { batch.refresh(); if (!batch.waiting) { this.waiting.delete(batch); this.candidatesDirty = true } }
-    this.batchRound.visit(rests, batch => {
+    this.batchRound.visit(rests(this.byMesh.size), batch => {
       batch.refresh()
       if (batch.waiting && !this.waiting.has(batch)) { this.waiting.add(batch); this.candidatesDirty = true }
       if (!this.changed.has(batch) && batch.cull(eye, this.share)) this.nearDirty = true
     })
     const lit = this.selectivelyLit()
-    this.restingRound.visit(rests, item => {
+    this.restingRound.visit(rests(this.resting.size), item => {
       const { mesh, batch } = item
       if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && mesh.layerMask === item.layerMask && getMaterial(mesh) === item.material && !lit?.has(mesh)) return
       this.wake(item)

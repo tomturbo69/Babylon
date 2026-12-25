@@ -16,21 +16,36 @@ const MAX_SHADOW_LIGHTS = 4
 /** Radius of the smallest shadow worth drawing, where 1 is half the width of a cascade, from the nearest to the farthest. */
 const SPECK = [0.0025, 0.005, 0.011]
 
+/** With more casters than this, only those near the camera are looked at in every picture. Which these are is found anew after so many pictures; metres to spare for tall things whose shadows reach into view, and for driving on. */
+const MANY_CASTERS = 600, CLOSE_FRAMES = 40, CLOSE_SPARE = 160
+
 /**
  * Babylon draws every caster into every cascade. The cascades look along the light, so a caster matters only if it lies within the
  * sides of the box; how near or far it is does not count, because depth is clamped.
  */
 function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
-  const map = csm.getShadowMap()!, visible: AbstractMesh[] = []
+  const map = csm.getShadowMap()!, visible: AbstractMesh[] = [], close: AbstractMesh[] = []
+  let age = 0, known: unknown = null, count = -1
   map.getCustomRenderList = (cascade, list, length) => {
     if (!list) return null
     const speck = SPECK[Math.min(cascade, SPECK.length - 1)]!
     // At this point the scene looks through the cascade.
     const { m } = scene.getTransformMatrix()
     const w = Math.hypot(m[0]!, m[4]!, m[8]!), h = Math.hypot(m[1]!, m[5]!, m[9]!)
+    // Of the thousands of casters in a town only those within reach of the shadows are looked at, and the others now and then.
+    const eye = scene.activeCamera?.globalPosition
+    if (length < MANY_CASTERS || !eye) { close.length = 0; for (let i = 0; i < length; i++) close.push(list[i]!); count = -1 }
+    else if (known !== list || count !== length || age++ >= CLOSE_FRAMES) {
+      known = list; count = length; age = 0; close.length = 0
+      const far = csm.shadowMaxZ + CLOSE_SPARE
+      for (let i = 0; i < length; i++) {
+        const mesh = list[i]!, { centerWorld: c, radiusWorld: r } = mesh.getRawBoundingInfo().boundingSphere, x = c.x - eye.x, z = c.z - eye.z
+        if (x * x + z * z < (far + r) ** 2) close.push(mesh)
+      }
+    }
     visible.length = 0
-    for (let i = 0; i < length; i++) {
-      const mesh = list[i]!, { centerWorld: c, radiusWorld: r } = mesh.getBoundingInfo().boundingSphere
+    for (const mesh of close) {
+      const { centerWorld: c, radiusWorld: r } = mesh.getBoundingInfo().boundingSphere
       const x = c.x * m[0]! + c.y * m[4]! + c.z * m[8]! + m[12]!, y = c.x * m[1]! + c.y * m[5]! + c.z * m[9]! + m[13]!
       // Smaller than two or three texels: its shadow would only shimmer.
       if (r * Math.max(w, h) < speck) continue

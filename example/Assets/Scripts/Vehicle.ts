@@ -368,7 +368,10 @@ export default class Vehicle extends Behaviour implements Target {
     this.body?.setLinearVelocity(Vector3.Zero())
     this.body?.setAngularVelocity(Vector3.Zero())
     this.speed = 0
+    this.landing = 4
   }
+  /** Steps after being put somewhere in which nothing may push it: until then the physics still know it at its old place. */
+  private landing = 0
   get yaw(): number { turn(this.node.rotationQuaternion!, 0, 0, 1, heading); return Math.atan2(heading.x, heading.z) }
   /** A point given in the car's own axes. */
   local(x: number, y: number, z: number, out = new Vector3()): Vector3 { return turn(this.node.rotationQuaternion!, x, y, z, out).addInPlace(this.node.position) }
@@ -380,6 +383,7 @@ export default class Vehicle extends Behaviour implements Target {
       if (this.driver === 'none' && isAsleep(body)) return
       this.wake()
     }
+    if (this.landing > 0) { this.landing--; body.setLinearVelocity(Vector3.ZeroReadOnly); body.setAngularVelocity(Vector3.ZeroReadOnly); return }
     const mass = this.mass, tracks = spec.mode === 'tank', quarter = mass / 4
     turn(q, 0, 1, 0, up); turn(q, 0, 0, 1, forward); turn(q, 1, 0, 0, right)
     turn(q, 0, this.balance, 0, centre).addInPlace(this.node.position)

@@ -35,6 +35,7 @@ const CSS = `
 .nb-hurt{inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,0,20,.75))}
 .nb-foe{left:50%;top:34px;width:300px;margin-left:-150px;text-align:center;opacity:0;transition:opacity .25s;font-size:14px;letter-spacing:.04em}.nb-foe i{display:block;height:7px;margin-top:5px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.nb-foe u{display:block;height:100%;transform-origin:left;background:#d3192e;transition:transform .12s}
 .nb-combo{right:17%;top:42%;text-align:center;font:italic 900 58px/1 "Segoe UI",system-ui;color:#fff;opacity:0;transition:opacity .2s;text-shadow:0 0 18px #ff2a45,0 3px 8px #000}.nb-combo small{display:block;font-size:17px;letter-spacing:.12em;color:#ff8f9c}
+.nb-fade{inset:0;background:#050406;opacity:0;transition:opacity .6s}
 .nb-big{inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;font:italic 900 clamp(44px,8vw,108px)/1 "Segoe UI",system-ui;letter-spacing:.02em}
 .nb-big small{display:block;font:600 22px/1.4 "Segoe UI",system-ui;margin-top:14px;letter-spacing:0}
 .nb-title{inset:0;display:grid;align-content:center;padding-left:8vw;background:linear-gradient(90deg,rgba(18,6,38,.78),rgba(18,6,38,.12) 62%,transparent);transition:opacity .6s}
@@ -75,7 +76,7 @@ export default class Hud extends Behaviour {
   private hitTime = 0
   private bigTime = 0
   private sayTime = 0
-  private paused = false
+  paused = false
   private fpsTime = 0
 
   onStart() {
@@ -92,7 +93,7 @@ export default class Hud extends Behaviour {
       <div class="nb-speed" data-k="speed"></div><div class="nb-goal" data-k="goal"></div><div class="nb-say" data-k="say" role="status"></div>
       <div class="nb-toast" data-k="toasts"></div><div class="nb-cross" data-k="cross"></div><div class="nb-hit" data-k="hit"></div>
       <div class="nb-foe" data-k="foe"><span data-k="foeName"></span><i><u data-k="foeHealth"></u></i></div><div class="nb-combo" data-k="combo"></div>
-      <div class="nb-big" data-k="big"></div>
+      <div class="nb-fade" data-k="fade"></div><div class="nb-big" data-k="big"></div>
       <div class="nb-shop" data-k="shop"></div>
       <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
       <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small><small data-k="graphics"></small></div></div>
@@ -229,6 +230,8 @@ export default class Hud extends Behaviour {
     this.drawMap()
     this.nameStreet()
   }
+  /** Darkens the picture, for example while time passes. */
+  fade(on: boolean) { this.el.fade!.style.opacity = on ? '1' : '0' }
   private streetWait = 0
   private nameStreet() {
     if ((this.streetWait -= this.time.delta) > 0 || !town().bangkok) return

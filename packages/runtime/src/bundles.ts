@@ -151,6 +151,8 @@ export class Bundles {
   private readonly materials = new Map<string, { material: PBRMaterial; users: number }>()
   private queue: Member[][] = []
   private frame = 0
+  /** Searches in a row that have found nothing to do. */
+  private idle = 0
 
   constructor(private readonly scene: Scene, private readonly shadows: ShadowController) {}
 
@@ -166,6 +168,7 @@ export class Bundles {
     if (!member) return
     if (gone) this.members.delete(batch)
     member.since = this.frame
+    this.idle = 0
     const { bundle } = member
     if (!bundle) return
     member.bundle = null
@@ -178,7 +181,8 @@ export class Bundles {
 
   update(batches: Iterable<Bundleable>, eye: Vector3 | undefined): void {
     this.frame++
-    if (this.frame % SEARCH === 0 && !this.queue.length) this.search(batches)
+    // Once everything has found its place there is little left to find, and looking takes long in a large scene.
+    if (this.frame % (SEARCH * Math.min(8, 1 + (this.idle >> 2))) === 0 && !this.queue.length) { this.search(batches); this.idle = this.queue.length ? 0 : this.idle + 1 }
     const start = performance.now()
     while (this.queue.length && performance.now() - start < BUDGET) this.build(this.queue.pop()!)
     let n = 0

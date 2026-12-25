@@ -1,6 +1,7 @@
 import { Color3, ColorCurves, PBRMaterial, Vector3, type HDRCubeTexture, type TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { Rain } from './lib/rain'
+import { town } from './lib/town'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
 
@@ -8,6 +9,7 @@ const linear = (hex: string) => Color3.FromHexString(hex).toLinearSpace()
 // Babylon wants the fog as it looks on screen and converts it itself.
 const DAY = { fog: Color3.FromHexString('#a3b6c4'), sun: linear('#fff0d8'), ambient: linear('#fff1de') }
 const DUSK = { fog: Color3.FromHexString('#b08f92'), sun: linear('#ffa458'), ambient: linear('#e4d0c2') }
+const NIGHT_BKK = { fog: new Color3(0.072, 0.056, 0.05).toGammaSpace(), sun: linear('#9aa0c4'), ambient: linear('#6f6878') }, DAY_BKK = { fog: Color3.FromHexString('#b7bfc2'), sun: linear('#fff0d2'), ambient: linear('#fff3e0') }, DUSK_BKK = { fog: Color3.FromHexString('#b89a86'), sun: linear('#ffae60'), ambient: linear('#e8d3bd') }
 const NIGHT = { fog: new Color3(0.062, 0.042, 0.082).toGammaSpace(), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
 /** Compass direction of the moon, also in Sky.pbr.glsl. */
 const MOON = Math.PI * 1.1
@@ -34,6 +36,8 @@ export default class DayNight extends Behaviour {
     for (const m of sky?.meshes ?? []) {
       // The camera stands inside the ball and takes it along, so that nobody flies out of the sky.
       m.applyFog = false
+      // It only follows the camera when it hangs on nothing else.
+      m.setParent(null)
       m.infiniteDistance = true
       m.alwaysSelectAsActiveMesh = true
       if (m.material) { m.material.backFaceCulling = false; m.material.disableDepthWrite = true }
@@ -62,7 +66,8 @@ export default class DayNight extends Behaviour {
     const { curves, night } = this
     curves.globalSaturation = 14 - dusk * 6 - wet * 22 * (1 - night)
     curves.highlightsHue = 32; curves.highlightsDensity = (22 + dusk * 16) * (1 - night) * (1 - wet)
-    curves.shadowsHue = 215 + night * 40; curves.shadowsDensity = (24 + night * 12) * (1 - dusk * 0.75)
+    // Bangkok's nights are lit by sodium lamps and shop windows, Miami's by neon.
+    curves.shadowsHue = 215 + night * (town().bangkok ? -8 : 40); curves.shadowsDensity = (24 + night * (town().bangkok ? -8 : 12)) * (1 - dusk * 0.75)
     curves.midtonesSaturation = 6
     if (image.colorCurves !== curves) { image.colorCurves = curves; image.colorCurvesEnabled = true }
   }
@@ -84,7 +89,7 @@ export default class DayNight extends Behaviour {
     const day = this.hour > 5 && this.hour < 21
     this.night = day ? 1 - clamp((height + 0.16) / 0.26, 0, 1) : 1
     const dusk = day ? clamp(1 - Math.abs(height - 0.12) / 0.42, 0, 1) * (1 - this.night) : 0
-    const mix = (k: 'fog' | 'sun' | 'ambient') => Color3.Lerp(Color3.Lerp(DAY[k], DUSK[k], dusk), NIGHT[k], this.night)
+    const [d, e, n] = town().bangkok ? [DAY_BKK, DUSK_BKK, NIGHT_BKK] : [DAY, DUSK, NIGHT], mix = (k: 'fog' | 'sun' | 'ambient') => Color3.Lerp(Color3.Lerp(d[k], e[k], dusk), n[k], this.night)
 
     const { scene, light } = this
     const eye = G.camera?.node.position, { rain } = this, wet = rain.strength

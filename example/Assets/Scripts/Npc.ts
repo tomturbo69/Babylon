@@ -156,6 +156,7 @@ export default class Npc extends Behaviour implements Target {
   }
   /** Somebody who waits in one place for customers. */
   wait(x: number, z: number, yaw: number) { this.spawn('citizen', x, CURB + 0.05, z); this.post = yaw; this.goal.set(x, 0, z); this.rig.yaw = yaw }
+  get waits(): boolean { return this.post !== null }
   /** Heads for the next step, now and then on the other side of the street. */
   private onwards() {
     const { walks } = town(), over = Math.random() < 0.03 ? walks.across(this.walk, this.step) : null

@@ -1,0 +1,14 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.85,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Sea.pbr.glsl",
+  "shaderParams": {
+    "shallow": "#66593f",
+    "deep": "#4a4534",
+    "river": 1
+  }
+}
