@@ -102,6 +102,14 @@ export default class Game extends Behaviour {
     if (player.car) return talk && (G.missions?.taxi() ?? false)
     if (flatDistance(player.position, town().places.guns) < 4) { G.hud?.openShop(); return true }
     if (this.stand()) return this.ride()
+    if (player.train) { if (player.train.boarding) player.alight(); else G.hud?.toast(`Next station: ${player.train.station}. Press E there to get off.`); return true }
+    for (const train of G.trains) if (train.takes(player.position)) {
+      if (player.money < 2) { G.hud?.toast('The skytrain costs $2.'); return true }
+      player.pay(-2)
+      player.board(train)
+      G.hud?.toast('BTS Skytrain: $2. Press E at a station to get off.')
+      return true
+    }
     return false
   }
   /** Whether the hero is at a stand of motorcycle taxis where somebody waits. */
@@ -138,6 +146,21 @@ export default class Game extends Behaviour {
     G.hud?.fade(false)
     G.hud?.toast(`Motorcycle taxi, ${(far / 1000).toFixed(1)} km: $${fare}.`)
     this.riding = false
+  }
+  /** Calls out the stations, and puts everyone out where the line ends. */
+  private called = ''
+  private skytrain() {
+    const player = G.player!, { train } = player
+    if (!train) {
+      for (const t of G.trains) if (t.takes(player.position) && this.called !== t.station) { this.called = t.station; G.hud?.toast(`BTS ${t.station}: press E to get in.`) }
+      return
+    }
+    if (train.ends) { player.alight(); G.hud?.toast(`${train.station}: the train ends here.`); return }
+    if (!train.rides || player.state !== 'alive') { player.alight(); return }
+    const call = `${train.station} ${train.boarding}`
+    if (call === this.called || !train.station) return
+    this.called = call
+    G.hud?.toast(train.boarding ? `${train.station}. Press E to get off.` : `Next station: ${train.station}`)
   }
   /** Tells once what a stand is for. */
   private hinted = false
@@ -203,7 +226,7 @@ export default class Game extends Behaviour {
       }
     }
     this.updateGarage(dt)
-    if (!player.car && town().wins.length) this.hint()
+    if (!player.car && town().wins.length) { this.hint(); this.skytrain() }
 
     for (const car of G.cars) {
       if (Math.abs(car.speed) < 2.5) continue

@@ -1,14 +1,17 @@
 # Neon Bay
 
-An open-world action game set in Miami in the summer of 1980, made with BabylonUnity Studio. Open this folder as a project, open `Assets/Scenes/City.scene.json` and press Play.
+An open-world action game made with BabylonUnity Studio. It plays in a part of central Bangkok: Silom, Sathorn and Bang Rak, about four by two kilometres at full size, with streets, canals and house outlines from OpenStreetMap. Open this folder as a project and press Play, or build it for the desktop.
 
-Rico comes home after eight years in prison. Twelve missions, from a stolen sports car to a helicopter duel, take the city back from Victor Salazar. Progress, money and weapons are saved after each mission. Everything in the city can also be driven, flown or blown up without any mission.
+Rico starts on Silom Road with a tuk-tuk. Twelve missions for Ploy and Uncle Lek lead from there to the unfinished tower by the river. Progress, money and weapons are saved after each mission. Everything can also be driven, flown or blown up without any mission.
 
-Orange markers start side jobs that can be played again and again: two rampages against Salazar's men, a bare-knuckle fight at the docks, a race round the bay, a helicopter tour between the towers and a boat race. In any taxi, E starts a shift: every passenger pays more the faster you are, and getting out ends it.
+- **Skytrain:** trains run between five stations by the clock. Take the stairs to the platform and press E at an open door; E at a station gets you off.
+- **Motorcycle taxis:** drivers in orange vests wait at stands. Mark a place on the map (M) and press E at a stand to be taken there.
+- **Taxis and tuk-tuks:** E at the wheel starts a shift. Every passenger pays more the faster you are.
+- Orange markers start side jobs, and white dots on the map show lost mixtapes nearby.
 
-Thirty lost mixtapes lie in gardens, alleys, on the shore and on four roofs; they show up as white dots on the map when you are near. Long jumps with a car, for example over the orange ramps, pay by the metre.
+Landmarks are recreated from their outlines and heights: the pixel tower, the tower with the golden dome, the robot building, the unfinished "ghost tower", the cathedral and the towers across the river. Shops, brands and the story are invented.
 
-Three motorbikes, the Kestrel 900, the Nomad and the Baja 250, stand where the game begins, and more are in traffic. Shift lifts the front wheel. A hard crash throws the rider off.
+The first version of the game, set in Miami in 1980, is still there as `Assets/Scenes/City.scene.json`. Both share all scripts; `Assets/Scripts/lib/town.ts` tells them apart.
 
 ## Controls
 
@@ -20,7 +23,7 @@ Three motorbikes, the Kestrel 900, the Nomad and the Baja 250, stand where the g
 | Space | Jump | Handbrake; helicopters climb |
 | Shift | Sprint | Helicopters descend |
 | F | Get in | Get out |
-| E | Gun shop | Start a taxi shift |
+| E | Gun shop, skytrain, motorcycle taxi | Start a taxi shift |
 | With fists (1): left, right button | Punch, kick; mix them for combinations, hold left for a haymaker, sprint into either | |
 | Q | Cover up; just in time it stuns the attacker | |
 | V | Kick, also with a gun in hand | |
@@ -34,13 +37,15 @@ Gamepads work as well.
 ## What is where
 
 - `Assets/Scripts`: one script per part of the game (`Player`, `Vehicle` with `Tank`, `Aircraft` and `Boat`, `Traffic`, `Wanted`, `Effects`, `Missions`, `Hud`, `DayNight`).
-- `Assets/Scripts/lib/story.ts`: the missions, each a short script that reads from top to bottom.
+- `Assets/Scripts/lib/bangkok-story.ts` (and `story.ts` for Miami): the missions, each a short script that reads from top to bottom.
 - `Assets/Scripts/lib/extras.ts`: the side jobs, built from the same parts as the missions.
 - `Assets/Scripts/lib/vehicles.ts` and `weapons.ts`: the numbers behind every vehicle and weapon.
 - `Assets/Scripts/lib/moves.ts`: punches and kicks as key poses, and what follows what. `human.ts` moves the body, `fists.ts`, `wounds.ts` and `stains.ts` do the impact and the blood.
 - `Assets/Scripts/lib/leap.ts`: jumps and falls as key poses along the arc, and how far the knees give way on landing.
 - `Assets/Scripts/lib/layout.ts`: the street grid and the places on the map. The world generator and the game both read it.
-- `tools`: everything that made the assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
+- `Assets/Scripts/lib/net.ts`: the graph of streets that traffic, police and routes follow. `Train.ts` holds the timetable.
+- `tools/bangkok`: makes the Bangkok scene. `buildings.py`, `ground.py`, `works.py` (viaduct and stations), `beyond.py` (surroundings), `props.py` and `parked.py` write models, `town.py` the street graph, `scene.py` the scene, in that order. They need Python with numpy, scipy, shapely, pillow, mapbox-earcut and fast-simplification.
+- `tools`: everything that made the other assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
   - `vehicles/*.py`, `nature/trees.py` run in Blender; `nature/leaves.py`, `signs.py`, `ads.py`, `banner.py`, `containers.py`, `skies.py` paint textures; `people/` converts the characters.
 
 For testing, the browser console has `neonBay`: `neonBay.missions.jump(8)` goes to the ninth mission, `neonBay.missions.restart()` forgets the saved story, `neonBay.explore.reset()` the tapes, `neonBay.day.hour = 21` makes it night, `neonBay.day.rain.start()` brings a shower.

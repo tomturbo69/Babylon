@@ -1,4 +1,4 @@
-import { Quaternion, type TransformNode } from '@babylonjs/core'
+import { Quaternion, type TransformNode, type Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { Sound, type Loop } from './lib/sound'
 import { G } from './lib/state'
@@ -6,6 +6,8 @@ import { RAIL } from './lib/town'
 
 /** Metres from one car to the next, and between its bogies. */
 const CAR = 22.1, BOGIE = 7.6
+/** The floor of cars and platforms above the rails. */
+const FLOOR = 1.05
 const TOP = 19, PULL = 1, WAIT = 16, AWAY = 14
 /** How far a door leaf slides, and how long that takes. */
 const LEAF = 0.68, SLIDE = 1.6
@@ -52,8 +54,14 @@ export default class Train extends Behaviour {
   private cars: { node: TransformNode; doors: { node: TransformNode; z: number; way: number }[] }[] = []
   private hum: Loop | null = null
   private open = -1
+  /** Which way it goes, and the station where it stands or will stop next. */
+  private yaw = 0
+  station = ''
+  /** About to leave its last station: everyone has to get off. */
+  ends = false
 
   onStart() {
+    G.trains.add(this)
     this.cars = this.node.getChildTransformNodes(true).map((node, k) => {
       // The last car looks back, so its doors on the platform are on the other side.
       const side = k === 3 ? 'R' : 'L', doors = node.getChildTransformNodes(false).filter(n => n.name.startsWith(`Doors_${side}`)).map(n => ({ node: n, z: n.position.z, way: n.name.endsWith('A') ? 1 : -1 }))
@@ -62,10 +70,25 @@ export default class Train extends Behaviour {
     })
     this.node.position.set(0, 0, 0)
   }
-  onDestroy() { this.hum?.stop() }
+  onDestroy() { this.hum?.stop(); G.trains.delete(this) }
+
+  /** The doors are open. */
+  get boarding(): boolean { return this.open > 0.6 }
+  /** Someone on the platform could get in here. */
+  takes(at: { x: number; y: number; z: number }): boolean {
+    return this.boarding && Math.abs(at.y - RAIL.height - FLOOR) < 1.2 && this.cars.some(({ node }) => node.isEnabled(false) && Math.hypot(at.x - node.position.x, at.z - node.position.z) < 11.5)
+  }
+  /** Runs on the viaduct, not beyond its ends. */
+  get rides(): boolean { return !!this.cars[1]?.node.isEnabled(false) }
+  /** Where a passenger is, and where one gets out onto the platform. */
+  seat(out: Vector3): Vector3 { const { x, z } = this.cars[1]!.node.position; return out.set(x, RAIL.height + FLOOR, z) }
+  platform(out: Vector3): Vector3 { this.seat(out); out.x -= Math.cos(this.yaw) * 2.7; out.z += Math.sin(this.yaw) * 2.7; return out }
 
   onUpdate() {
     const t = (this.time.elapsed + this.share * LAP) % LAP, home = t >= LAP / 2, way = home ? -1 : 1, { s, speed, waits } = home ? run(back, t - LAP / 2) : run(there, t)
+    const next = waits >= 0 ? RAIL.stops.find(q => Math.abs(q.at - s) < 1) : way > 0 ? RAIL.stops.find(q => q.at > s) : RAIL.stops.findLast(q => q.at < s)
+    this.station = next?.name ?? ''
+    this.ends = waits > WAIT - 4 && !RAIL.stops.some(q => (q.at - s) * way > 1)
     let nearest = Infinity
     const eye = G.camera?.node.position
     this.cars.forEach(({ node }, k) => {
@@ -75,6 +98,7 @@ export default class Train extends Behaviour {
       point(c + way * BOGIE, p); point(c - way * BOGIE, q)
       const yaw = Math.atan2(p.x - q.x, p.z - q.z), x = (p.x + q.x) / 2 - Math.cos(yaw) * RAIL.track, z = (p.z + q.z) / 2 + Math.sin(yaw) * RAIL.track
       node.position.set(x, RAIL.height, z)
+      if (k === 1) this.yaw = yaw
       Quaternion.RotationYawPitchRollToRef(k === 3 ? yaw + Math.PI : yaw, 0, 0, node.rotationQuaternion!)
       if (eye) nearest = Math.min(nearest, Math.hypot(eye.x - x, eye.y - RAIL.height, eye.z - z))
     })

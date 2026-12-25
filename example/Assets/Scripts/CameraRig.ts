@@ -81,11 +81,11 @@ export default class CameraRig extends Behaviour {
     const f = this.forward
     this.zoom = damp(this.zoom, aiming ? 1 : 0, 12, dt)
     this.close = damp(this.close, player.brawling ? 1 : 0, 3, dt)
-    this.shoulder = damp(this.shoulder, car ? 0 : aiming ? 0.62 : 0.35 + 0.35 * this.close, 10, dt)
+    this.shoulder = damp(this.shoulder, car || player.train ? 0 : aiming ? 0.62 : 0.35 + 0.35 * this.close, 10, dt)
     const at = player.position, p = this.anchor, tight = player.scoped || aiming
     if (!G.started || Vector3.DistanceSquared(at, p) > 64) p.copyFrom(at)
     else {
-      const speed = car ? Math.abs(car.speed) : 0, side = tight ? 45 : car ? 16 + speed * 0.5 : 13, height = tight ? 30 : car ? 11 : 9
+      const speed = car ? Math.abs(car.speed) : 0, side = player.train ? 400 : tight ? 45 : car ? 16 + speed * 0.5 : 13, height = player.train ? 400 : tight ? 30 : car ? 11 : 9
       p.set(damp(p.x, at.x, side, dt), damp(p.y, at.y, height, dt), damp(p.z, at.z, side, dt))
     }
     this.dipSpeed += (-this.dip * 190 - this.dipSpeed * 19) * Math.min(dt, 0.033)
@@ -95,9 +95,9 @@ export default class CameraRig extends Behaviour {
     const ignore = car ? car.body : player.body
     if (this.shoulder > 0.05 && !cast(this.scene, focus, a.set(focus.x + rx * 1.4, focus.y, focus.z + rz * 1.4), ignore)) { focus.x += rx; focus.z += rz }
 
-    const far = !G.started ? 9 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : this.walkDistance - 1.1 * this.close
+    const far = !G.started ? 9 : player.train ? 0.05 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : this.walkDistance - 1.1 * this.close
     wanted.copyFrom(focus); f.scaleAndAddToRef(-far, wanted)
-    const wall = cast(this.scene, focus, wanted, ignore)
+    const wall = player.train ? null : cast(this.scene, focus, wanted, ignore)
     const free = wall && G.targets.get(wall.id ?? '') === undefined ? Math.max(0.5, wall.distance - 0.3) : far
     // Snaps in when something blocks the view, eases out again.
     this.distance = free < this.distance ? free : damp(this.distance, free, 6, dt)

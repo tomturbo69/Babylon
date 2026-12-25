@@ -8,6 +8,7 @@ import type Hud from '../Hud'
 import type Missions from '../Missions'
 import type Npc from '../Npc'
 import type Player from '../Player'
+import type Train from '../Train'
 import type Traffic from '../Traffic'
 import type Vehicle from '../Vehicle'
 import type Wanted from '../Wanted'
@@ -32,6 +33,7 @@ export const G = {
   missions: null as Missions | null,
   day: null as DayNight | null,
   explore: null as Explore | null,
+  trains: new Set<Train>(),
   cars: new Set<Vehicle>(),
   npcs: new Set<Npc>(),
   /** By entity id. */

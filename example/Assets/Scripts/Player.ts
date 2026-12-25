@@ -8,6 +8,7 @@ import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
 import { Ragdoll } from './lib/ragdoll'
 import { Sound } from './lib/sound'
+import type Train from './Train'
 import { G, type Attacker, type Target } from './lib/state'
 import { angleDelta, cast, clamp, damp, flatDistance, ghost, personBody, rand } from './lib/util'
 import { WEAPONS, WEAPON_KEYS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
@@ -132,6 +133,11 @@ export default class Player extends Behaviour implements Target {
   onFixedUpdate(dt: number) {
     const { body, node: { position: p } } = this
     if (!body) return
+    if (this.train) {
+      this.train.seat(p)
+      body.setLinearVelocity(Vector3.ZeroReadOnly)
+      return
+    }
     if (this.car) {
       p.copyFrom(this.car.node.position)
       body.setLinearVelocity(Vector3.ZeroReadOnly)
@@ -206,7 +212,8 @@ export default class Player extends Behaviour implements Target {
     if (this.node.position.y < -2.2 && this.car?.spec.mode !== 'boat') this.rescue()
 
     if (this.state === 'alive' && G.started && !G.hud?.shopOpen) {
-      if (input.pressed('KeyF') || input.pressed('KeyE') || input.padPressed(3)) { if (!G.game?.interact(input.pressed('KeyE'))) { if (this.car) this.leaveCar(); else this.enterCar() } }
+      if (input.pressed('KeyF') || input.pressed('KeyE') || input.padPressed(3)) { if (!G.game?.interact(input.pressed('KeyE'))) { if (this.car) this.leaveCar(); else if (!this.train) this.enterCar() } }
+      if (this.train) return
       this.updateFight(dt)
       this.updateWeapon(dt)
       if (this.car) this.drive()
@@ -260,6 +267,25 @@ export default class Player extends Behaviour implements Target {
     G.hud?.toast(STATIONS[this.station]?.name ?? 'Radio off')
   }
 
+  /** The skytrain that carries the hero. */
+  train: Train | null = null
+  board(train: Train) {
+    this.train = train
+    this.raised = 0
+    if (this.body) ghost(this.body)
+    this.rig.visible = false
+    Sound.door()
+  }
+  alight() {
+    const { train } = this
+    if (!train) return
+    this.train = null
+    this.rig.visible = true
+    const at = train.platform(new Vector3())
+    this.warp(at.x, at.z, G.camera?.yaw)
+    this.node.position.y = at.y + 0.05
+    Sound.door()
+  }
   private enterCar() {
     let best: Vehicle | null = null, near = 4.2
     for (const c of G.cars) {
@@ -616,6 +642,7 @@ export default class Player extends Behaviour implements Target {
   /** Moves the hero, for example after an arrest or a swim. */
   warp(x: number, z: number, yaw = Math.PI) {
     if (this.car) this.leaveCar()
+    if (this.train) { this.train = null; this.rig.visible = true }
     this.node.position.set(x, CURB + 0.05, z)
     this.node.rotationQuaternion?.set(0, 0, 0, 1)
     this.doll.stop()

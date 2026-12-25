@@ -88,9 +88,12 @@ def survey():
     def make(h, shape, base, top, rng, style=None, color=None):
         b = Block(); b.id, b.name, b.kind, b.tags = h.id, h.name, h.kind, h.tags; b.shape, b.base, b.top, b.seed = shape, base, top, rng.randrange(1, 16) * 2; b.color = color; b.style = style; b.part = 'building:part' in h.tags
         return b
+    rails = unary_union(BTS).buffer(10)
     for h in HOUSES:
         rng = random.Random(int(h.id) if h.id.isdigit() else hash((round(h.shape.centroid.x), round(h.shape.centroid.y))))
         s = h.shape
+        # Stations are made by works.py.
+        if h.kind == 'train_station' or s.intersection(rails).area > 0.3 * s.area: continue
         inside = [PARTS[k] for k in parts.query(s) if PARTS[k].shape.representative_point().within(s) or PARTS[k].shape.intersection(s).area > 0.5 * PARTS[k].shape.area]
         near = [LOW[k] for k in lines.query(s.buffer(14))]
         cut = [r.line.buffer(r.width / 2 + (2.2 if r.kind > 1 else 0.7 if r.kind else 0.15)) for r in near]
