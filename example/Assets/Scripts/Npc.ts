@@ -53,7 +53,7 @@ export default class Npc extends Behaviour implements Target {
   private detourSide = 1
   private strafe = 0
   private aiming = false
-  private grounded = true
+  grounded = true
 
   onStart() {
     this.rig = new HumanRig(this.entity, FEMALE.has(this.look))

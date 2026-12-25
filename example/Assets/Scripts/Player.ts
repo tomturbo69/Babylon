@@ -35,7 +35,7 @@ export default class Player extends Behaviour implements Target {
   readonly bleeds = true
 
   private rig!: HumanRig
-  private grounded = true
+  grounded = true
   private cooldown = 0
   private raised = 0
   private hurt = 0

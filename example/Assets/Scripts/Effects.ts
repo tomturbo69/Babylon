@@ -1,6 +1,7 @@
 import { Color3, Color4, DynamicTexture, MeshBuilder, ParticleSystem, PBRMaterial, PointLight, SpotLight, Vector3 } from '@babylonjs/core'
 import type { Mesh, PhysicsBody, TransformNode } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
+import { ContactShadows } from './lib/contact'
 import { LampLight } from './lib/lamplight'
 import { Sound } from './lib/sound'
 import { G, type Attacker } from './lib/state'
@@ -33,6 +34,7 @@ export default class Effects extends Behaviour {
   private blastLight!: PointLight
   private headlight!: SpotLight
   private lamp!: LampLight
+  private contact!: ContactShadows
 
   onStart() {
     const { scene } = this
@@ -91,6 +93,7 @@ export default class Effects extends Behaviour {
     this.headlight.range = 55
     this.headlight.intensity = 0
     this.lamp = new LampLight(scene)
+    this.contact = new ContactShadows(scene)
     G.effects = this
   }
   onDestroy() { if (G.effects === this) G.effects = null }
@@ -264,6 +267,7 @@ export default class Effects extends Behaviour {
     }
   }
   onLateUpdate() {
+    this.contact.update(G.camera?.node.position)
     for (const s of Object.values(this.systems)) s.system.manualEmitCount = s.queue.length
     const car = G.player?.car, night = G.day?.night ?? 0
     this.headlight.intensity = car && !car.wrecked ? night * 900 : 0
