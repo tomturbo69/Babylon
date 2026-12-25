@@ -65,9 +65,12 @@ export default class Traffic extends Behaviour {
     if (!this.figures.length) {
       if (--this.figureWait > 0) return
       const seen = new Set<string>()
+      // Eight citizens, and beside them always officers for the police cars.
+      let citizens = 0, officers = 0
       for (const n of [...this.crowd, ...this.pool]) {
-        if (seen.has(n.look) || (n.part !== 'citizen' && n.part !== 'cop') || seen.size > 7 || n.helpless) continue
+        if (seen.has(n.look) || (n.part !== 'citizen' && n.part !== 'cop') || n.helpless || (n.part === 'cop' ? officers > 1 : citizens > 7)) continue
         seen.add(n.look)
+        if (n.part === 'cop') officers++; else citizens++
         const f = new Figure(n.look, n.part === 'cop', n)
         if (f.seat(false) && f.seat(true)) this.figures.push(f)
       }

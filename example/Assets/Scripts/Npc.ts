@@ -511,7 +511,9 @@ export default class Npc extends Behaviour implements Target {
     Sound.thud(G.camera ? Sound.falloff(Vector3.Distance(G.camera.node.position, info.point), 60) : 0)
     G.effects?.puff('mist', info.point, 10, 0.05, 1, v.scale(0.4))
     // Bumper and bonnet take the legs away; the rest follows over the car.
-    this.damage(hard * 9, car.driver === 'player' ? 'player' : 'world', v.scale(62).addInPlaceFromFloats(0, 90 + hard * 14, 0))
+    const push = v.scale(62).addInPlaceFromFloats(0, 90 + hard * 14, 0)
+    this.damage(hard * 9, car.driver === 'player' ? 'player' : 'world', push)
+    if (!this.down) this.fell(push)
     if (this.doll.active) this.doll.throw(v.scale(0.42).addInPlaceFromFloats(0, 0.6, 0), -0.55, 1)
   }
   damage(amount: number, by: Attacker, push?: Vector3, fists = false) {
