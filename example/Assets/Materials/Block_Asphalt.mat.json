@@ -12,6 +12,7 @@
     "yardColor": "Assets/Textures/AsphaltFresh_c.jpg",
     "yardDetail": "Assets/Textures/AsphaltFresh_n.jpg",
     "tint": "#ffffff",
-    "yardSize": 3
+    "yardSize": 3,
+    "freight": 1
   }
 }

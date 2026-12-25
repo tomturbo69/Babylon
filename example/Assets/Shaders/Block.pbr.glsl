@@ -8,6 +8,7 @@
 // @uniform float yardSize = 2.0 [0.5, 8] "Yard texture size"
 // @uniform float organic = 0.0 [0, 1] "Grass amount"
 // @uniform float homes = 0.0 [0, 1] "Garden paths and driveways"
+// @uniform float freight = 0.0 [0, 1] "Worn concrete where lorries load"
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -122,6 +123,35 @@ void surface(inout Surface s) {
     yd = mix(yd, texture(walkDetail, p / 2.4).rgb, max(path, drive));
   }
 
+  float slick = 0.0;
+  if (freight > 0.5) {
+    // Slabs of six metres with tarred joints, each patched and worn in its own way.
+    vec2 slabAt = floor(p / 6.0), rim = (0.5 - abs(fract(p / 6.0) - 0.5)) * 6.0;
+    float own = hash21(slabAt + 3.0), near = clamp(1.0 - fwidth(p.x) * 2.0, 0.0, 1.0), wear = valueNoise(p * 2.3) * 0.6 + fine * 0.4;
+    yard *= 0.74 + 0.36 * own + 0.18 * (broad - 0.5);
+    float seam = smoothstep(0.075, 0.035, min(rim.x, rim.y) + 0.03 * (fine - 0.5)) * near;
+    // A slab that gave way has one crack from edge to edge, jagged, with a branch.
+    vec2 q = (fract(p / 6.0) - 0.5) * 6.0;
+    float turn = own * 40.0, run = dot(q, vec2(cos(turn), sin(turn))), across = dot(q, vec2(-sin(turn), cos(turn)));
+    float jag = (valueNoise(vec2(run * 1.1, own * 90.0)) - 0.5) * 1.5 + (valueNoise(vec2(run * 4.7, own * 70.0)) - 0.5) * 0.36 + (valueNoise(vec2(run * 17.0, own * 50.0)) - 0.5) * 0.09;
+    float vein = abs(across - jag), limb = abs(across - jag - max(run - 0.4, 0.0) * 0.8 - (valueNoise(vec2(run * 6.0, own * 30.0)) - 0.5) * 0.3) + step(run, 0.4);
+    float thin = 0.008 + 0.014 * valueNoise(vec2(run * 2.0, own * 20.0)), soften = fwidth(p.x) + fwidth(p.y);
+    float crack = smoothstep(thin + soften, thin * 0.3, min(vein, limb * 1.4)) * step(0.55, hash21(slabAt + 77.0)) * near;
+    // Tyres of lorries turning in from the street.
+    float tread = smoothstep(0.62, 0.85, valueNoise(vec2(p.x * 1.9 + 4.0 * broad, p.y * 0.07))) + smoothstep(0.66, 0.88, valueNoise(vec2(p.x * 0.07, p.y * 1.9 + 4.0 * broad)));
+    // Oil dripped where engines stood: a dark heart and a wide pale halo.
+    vec2 g = floor(p / 7.0), heart = (g + 0.2 + 0.6 * vec2(hash21(g + 5.0), hash21(g + 11.0))) * 7.0;
+    float size = mix(0.3, 1.5, hash21(g + 23.0)), off = length(p - heart) + 0.9 * (soft - 0.5) + 0.3 * (fine - 0.5), here = step(0.52, hash21(g + 31.0));
+    float oil = here * (0.75 * smoothstep(size * 0.6, size * 0.2, off) + 0.3 * smoothstep(size * 1.5, size * 0.5, off));
+    // Yellow lines round the yard and bays along it, half rubbed off.
+    float along = local.x > local.y ? local.y : local.x;
+    float mark = smoothstep(0.075, 0.05, abs(d - 31.4)) + smoothstep(0.075, 0.05, abs(mod(along, 4.5) - 2.25)) * step(27.0, d) * step(d, 31.4) * step(along, 25.0);
+    yard = mix(yard, vec3(0.62, 0.42, 0.07) * (0.7 + 0.4 * soft), min(mark, 1.0) * smoothstep(0.30, 0.62, wear) * 0.85);
+    yard *= 1.0 - 0.34 * clamp(tread, 0.0, 1.0) * wear;
+    yard *= (1.0 - 0.72 * max(seam, crack)) * (1.0 - 0.8 * min(oil, 1.0));
+    slick = min(oil, 1.0);
+  }
+
   float isWalk = smoothstep(32.95, 33.0, d), isKerb = smoothstep(36.66, 36.7, d);
   vec3 c = mix(yard, walk, isWalk);
   vec3 det = mix(yd, wd, isWalk);
@@ -135,7 +165,7 @@ void surface(inout Surface s) {
   c *= 1.0 - 0.42 * film;
   s.albedo = c;
   s.metallic = 0.0;
-  s.roughness = clamp(mix(mix(det.z, 0.8, isKerb), 0.16 + 0.25 * fine, film * 0.85), 0.1, 1.0);
+  s.roughness = clamp(mix(mix(det.z * (1.0 - 0.45 * slick * (1.0 - isWalk)), 0.8, isKerb), 0.16 + 0.25 * fine, film * 0.85), 0.1, 1.0);
   if (n.y > 0.5) s.normal = normalize(vec3(bump.x, 1.1, bump.y));
   s.emissive = vec3(0.0);
   if (night > 0.0) s.emissive = c * (lampLight(s.worldPosition, n) + (n.y > 0.5 ? shopLight(s.worldPosition.xz) : vec3(0.0))) * night;

@@ -31,7 +31,7 @@ const M = {
   grass: block('Grass', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1 }),
   suburb: block('Suburb', 'Grass', { tint: '#b2c78e', yardSize: 1.7, organic: 1, homes: 1 }),
   lawn: shaded('Block_Lawn', 'Lawn', { yardColor: scan('Grass_c'), tint: '#b2c78e' }), fountain: shaded('Block_Fountain', 'Fountain', {}), pool: shaded('Block_Pool', 'Fountain', { still: 1 }),
-  asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3 }),
+  asphalt: block('Asphalt', 'AsphaltFresh', { tint: '#ffffff', yardSize: 3, freight: 1 }),
   towers: [
     facade('Azure', { wall: '#aeb9c4', trim: '#5b6570', glass: '#6f9dc0', bay: 2.4, storey: 3.6, fill: 0.92, shops: true, mirror: true }),
     facade('Onyx', { wall: '#3a3f47', trim: '#23262b', glass: '#6b7784', bay: 2.2, storey: 3.6, fill: 0.86, shops: true, mirror: true }),
