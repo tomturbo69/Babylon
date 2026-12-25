@@ -339,7 +339,7 @@ def piece(key):
     def cell(d, b, size, name): i, j = math.floor(b.shape.centroid.x / size), math.floor(b.shape.centroid.y / size); return d.setdefault(f'{name} {i} {j}', (((i + .5) * size, 0, (j + .5) * size), Mesh()))[1]
     for b in blocks:
         if (math.floor(b.shape.centroid.x / CHUNK), math.floor(b.shape.centroid.y / CHUNK)) != key: continue
-        tall = b.top > 38; m = cell(towers, b, 500, 'Towers') if tall else cell(low, b, 200, 'Houses'); det = cell(details, b, 100, 'Details'); sg = cell(signs, b, 100, 'Signs'); rng = b.rng
+        tall = b.top > 38; m = cell(towers, b, 500, 'Towers') if tall else cell(low, b, 334, 'Houses'); det = cell(details, b, 100, 'Details'); sg = cell(signs, b, 100, 'Signs'); rng = b.rng
         fronts, roof, parapet = facade(m, b, blocks, tree, streets)
         landmarks(m, det, b); V = 256 * b.seed
         if b.style == TEMPLE: temple(m, b, rng)

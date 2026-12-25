@@ -119,7 +119,8 @@ function bangkok(): Town {
   for (const [a, b, lanes, one, kind, width, name, ...m] of MAP.edges as [number, number, number, number, number, number, number, ...number[]][]) {
     const mid: Spot3[] = []
     for (let k = 0; k < m.length; k += 3) mid.push({ x: m[k]!, y: m[k + 1]!, z: m[k + 2]! })
-    streets.push({ a, b, mid, lanes, one: !!one, kind, width, name: MAP.names[name]! })
+    const offsets = MAP.offsets[streets.length]
+    streets.push({ a, b, mid, lanes: offsets?.length ?? lanes, one: !!one, kind, width, name: MAP.names[name]!, offsets })
   }
   const lamps: LampSpot[] = []
   for (let k = 0; k < MAP.lamps.length; k += 3) { const t = MAP.lamps[k + 2]! * Math.PI / 180; lamps.push({ x: MAP.lamps[k]! + Math.sin(t) * 2, y: 6.2, z: MAP.lamps[k + 1]! + Math.cos(t) * 2 }) }

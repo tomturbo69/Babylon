@@ -169,7 +169,7 @@ export default class Npc extends Behaviour implements Target {
     const p = walks.point(this.walk, this.step)
     this.goal.set(p.x + this.aside, 0, p.z + this.aside)
   }
-  statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number]) { return this.rig.statue(ride, slump, saddle, seat) }
+  statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number], stand = false) { return this.rig.statue(ride, slump, saddle, seat, stand) }
   meets(from: Vector3, way: Vector3, range: number): BodyHit | null { return this.entity.enabled ? this.rig.hit(from, way, range, 0.02) : null }
   turnTo(yaw: number) { this.rig.yaw = yaw }
   async arm() { this.rig.equip(await this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 })) }

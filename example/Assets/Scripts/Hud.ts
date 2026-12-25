@@ -50,7 +50,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Skytrain, motorbike taxi, shop'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
 /** Colours of the blocks on the map. */
 const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
 /** The big map shows this part of the world. */

@@ -82,7 +82,7 @@ export default class Traffic extends Behaviour {
     ])
   }
   /** People who only ever sit in cars. */
-  private readonly figures: Figure[] = []
+  readonly figures: Figure[] = []
   private figureWait = 3
   private seatDrivers() {
     if (!this.figures.length) {

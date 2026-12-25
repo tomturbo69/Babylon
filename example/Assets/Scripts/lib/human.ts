@@ -182,20 +182,21 @@ export class HumanRig {
     for (const m of this.meshes) m.setEnabled(on)
     this.hold(this.weapon)
   }
-  /** A copy of this person sitting at a wheel, as one still mesh with the hips at its origin. Drivers of passing cars need no more. */
-  statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number]): { mesh: Mesh; body: Segments } | null {
+  /** A copy of this person sitting at a wheel, as one still mesh with the hips at its origin. Drivers of passing cars need no more. `stand`: on its feet, with the soles at the origin. */
+  statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number], stand = false): { mesh: Mesh; body: Segments } | null {
     const { node } = this.entity, skin = this.meshes.find((m): m is Mesh => m instanceof Mesh && !!m.skeleton)
     if (!skin?.skeleton) return null
     const { yaw } = this
     this.yaw = 0
-    for (let k = 0; k < 30; k++) this.update(0.05, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: true, ride, slump, saddle, seat })
+    const low = stand ? 0 : this.hips
+    for (let k = 0; k < 30; k++) this.update(0.05, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: !stand, ride, slump, saddle, seat })
     const body = this.segments(new Float32Array(PARTS.length * 7), false)
-    for (let i = 0; i < body.length; i += 7) { body[i + 1]! -= this.hips; body[i + 4]! -= this.hips }
+    for (let i = 0; i < body.length; i += 7) { body[i + 1]! -= low; body[i + 4]! -= low }
     this.yaw = yaw
     node.computeWorldMatrix(true)
     for (const n of node.getDescendants(false)) (n as TransformNode).computeWorldMatrix(true)
     skin.skeleton.prepare(true)
-    const world = skin.getWorldMatrix().multiply(node.getWorldMatrix().clone().invert()).multiply(Matrix.Translation(0, -this.hips, 0))
+    const world = skin.getWorldMatrix().multiply(node.getWorldMatrix().clone().invert()).multiply(Matrix.Translation(0, -low, 0))
     const data = new VertexData(), positions = [...skin.getPositionData(true, true)!], normals = [...skin.getNormalsData(true, true)!]
     const p = new Vector3()
     for (let i = 0; i < positions.length; i += 3) {

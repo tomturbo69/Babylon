@@ -1,5 +1,6 @@
 import { Quaternion, type TransformNode, type Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
+import { Commuters } from './lib/commuters'
 import { Sound, type Loop } from './lib/sound'
 import { G } from './lib/state'
 import { RAIL } from './lib/town'
@@ -53,6 +54,7 @@ export default class Train extends Behaviour {
   share = 0
   private cars: { node: TransformNode; doors: { node: TransformNode; z: number; way: number }[] }[] = []
   private hum: Loop | null = null
+  private readonly commuters = new Commuters()
   private open = -1
   /** Which way it goes, and the station where it stands or will stop next. */
   private yaw = 0
@@ -107,6 +109,7 @@ export default class Train extends Behaviour {
       this.open = open
       for (const c of this.cars) for (const d of c.doors) d.node.position.z = d.z + d.way * LEAF * open
     }
+    this.commuters.update(this.cars.map(c => c.node), this.share === 0, nearest, eye)
     const near = Sound.falloff(nearest, 130)
     if (near > 0 && !this.hum) this.hum = Sound.train()
     if (near <= 0 && this.hum) { this.hum.stop(); this.hum = null }

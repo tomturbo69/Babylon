@@ -22,6 +22,9 @@ export class Figure {
     return s
   }
   private readonly saddles = new Map<string, Seat>()
+  /** On their feet, waiting for something. Null while the model has something better to do. */
+  upright(): Mesh | null { return this.standing ??= this.model.helpless ? null : this.model.statue(false, 0, undefined, undefined, true)?.mesh ?? null }
+  private standing: Mesh | null = null
   /** Makes one more picture of the fall. False when all are there. */
   prepare(): boolean {
     for (const ride of [false, true]) {

@@ -1,6 +1,7 @@
 """What the scripts have to know about the town: streets with lanes, traffic lights, ways for people, lamps, places. Also the picture with the light of all lamps.
 Usage: python town.py <Assets>"""
-import json, math, random, sys
+import json, math, random, sys, tempfile
+from pathlib import Path
 from collections import defaultdict
 import numpy as np
 import shapely
@@ -68,6 +69,30 @@ def network():
     used = sorted({e[k] for e in edges for k in 'ab'}); new = {k: i for i, k in enumerate(used)}
     for e in edges: e['a'], e['b'] = new[e['a']], new[e['b']]
     return [nodes[k] for k in used], edges, sorted(new[g] for g in gates if g in new)
+
+def beside_piers(e, nodes, room=1.2):
+    """Where the lanes of a street run that has columns of a viaduct in it: metres from the middle, or nothing if none are in the way."""
+    global _piers
+    try: _piers
+    except NameError: _piers = json.load(open(Path(tempfile.gettempdir()) / 'neon-bay-piers.json'))
+    if e['high'] or e['kind'] > 4: return None
+    a, b = nodes[e['a']], nodes[e['b']]; l = LineString([(a[0], a[2]), *[(m[0], m[2]) for m in e['mid']], (b[0], b[2])]); w = e['width']; near = []
+    for x, z, h in _piers:
+        p = Point(x, z)
+        if l.distance(p) > w / 2 + 3: continue
+        s = l.project(p)
+        if s < 1 or s > l.length - 1: continue
+        u, v = l.interpolate(max(0, s - 0.5)), l.interpolate(min(l.length, s + 0.5)); d = math.dist((u.x, u.y), (v.x, v.y)) or 1; near.append((((x - u.x) * (v.y - u.y) - (z - u.y) * (v.x - u.x)) / d, h + room))
+    if not near: return None
+    n, free = e['lanes'], w - 0.9; old = [(k + 0.5) * free / n - free / 2 if e['one'] else (k + 0.5) * free / 2 / n for k in range(n)]
+    # To the right of the direction of travel. Lane 0 lies next to the middle, and everyone keeps left.
+    taken = near if e['one'] else near + [(-c, h) for c, h in near]
+    if not any(abs(-o - c) < h for o in old for c, h in taken): return None
+    parts = [(-(w / 2 - 1.1), w / 2 - 1.1 if e['one'] else -1.2)]
+    for c, h in taken: parts = [q for lo, hi in parts for q in ((lo, min(hi, c - h)), (max(lo, c + h), hi)) if q[1] - q[0] >= 0]
+    if not parts: return None
+    lo, hi = max(parts, key=lambda q: q[1] - q[0]); k = max(1, min(n, int((hi - lo) / 2.6) + 1)); r = [(lo + hi) / 2] if k == 1 else [hi - (hi - lo) * i / (k - 1) for i in range(k)]
+    return [round(-q, 2) for q in r]
 
 def lights(nodes, edges):
     """Junctions with traffic lights: groups of nodes, and for every street into a group which of the two phases it follows."""
@@ -161,14 +186,16 @@ if __name__ == '__main__':
                 f = (k + .5) / max(1, int(d / 5)); x, z = p[0] + (q[0] - p[0]) * f, p[1] + (q[1] - p[1]) * f
                 if rng.random() < 0.8: shops.append((x + (t.x - m[0]) / e * 1.6, z + (t.y - m[1]) / e * 1.6, rng.choice(colors), rng.uniform(0.10, 0.34)))
     light_map(assets / 'Textures/BangkokLight.jpg', L, shops)
+    offsets = {k: o for k, e in enumerate(edges) if (o := beside_piers(e, nodes))}; print(len(offsets), 'streets keep clear of columns')
     names = sorted({e['name'] for e in edges}); f = lambda v: int(v) if v == int(v) else v
     data = {
         'nodes': [f(v) for n in nodes for v in n], 'names': names, 'gates': gates, 'signals': signal,
         # a, b, lanes each way, one way, class, width, name, then x y z of the points between the ends
         'edges': [[e['a'], e['b'], e['lanes'], int(e['one']), e['kind'], e['width'], names.index(e['name']), *[f(v) for p in e['mid'] for v in p]] for e in edges],
+        'offsets': {str(k): o for k, o in offsets.items()},
         'paths': [[int(c), *[f(round(v, 1)) for p in l for v in p]] for l, c in paths], 'lamps': [f(v) for x, z, yaw, _ in L for v in (round(x, 1), round(z, 1), yaw)],
     }
     head = '// Made by tools/bangkok/town.py from OpenStreetMap, (c) OpenStreetMap contributors, ODbL. Do not edit.\n'
-    (assets / 'Scripts/lib/bangkok-map.ts').write_text(head + 'export const MAP: { nodes: number[]; names: string[]; gates: number[]; signals: number[]; edges: number[][]; paths: number[][]; lamps: number[] } = JSON.parse(`' + json.dumps(data, separators=(',', ':'), ensure_ascii=False).replace('\\', '\\\\').replace('`', "'") + '`)\n', encoding='utf8')
+    (assets / 'Scripts/lib/bangkok-map.ts').write_text(head + 'export const MAP: { nodes: number[]; names: string[]; gates: number[]; signals: number[]; edges: number[][]; offsets: Record<string, number[]>; paths: number[][]; lamps: number[] } = JSON.parse(`' + json.dumps(data, separators=(',', ':'), ensure_ascii=False).replace('\\', '\\\\').replace('`', "'") + '`)\n', encoding='utf8')
     json.dump([list(l) for l in L], open(Path(tempfile.gettempdir()) / 'neon-bay-lamps.json', 'w'))
     print(len(nodes), 'nodes', len(edges), 'edges', round(sum(e['length'] for e in edges) / 1000, 1), 'km', len(gates), 'gates', count, 'lights', len(paths), 'paths', round(sum(LineString(l).length for l, _ in paths) / 1000, 1), 'km', len(L), 'lamps', len(shops), 'shops')

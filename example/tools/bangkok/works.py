@@ -1,6 +1,6 @@
 """Everything on stilts: the BTS viaduct with its stations, flyovers, the expressway, the Taksin bridge and the footbridges.
 Usage: python works.py <Assets>"""
-import bisect, json, math, sys
+import tempfile, bisect, json, math, sys
 from pathlib import Path
 import numpy as np
 import shapely
@@ -90,6 +90,8 @@ def railing(way, a, b, o, y, h=1.1, glass=False):
         for k in range(n): w = u + (v - u) * k / n; m.tube([w, w + (0, h, 0)], 0.025, white, 4, uv(METAL))
         for f in (0.35, 0.7): m.tube([u + (0, h * f, 0), v + (0, h * f, 0)], 0.016, white, 4, uv(METAL))
 
+"""Middle and half the width of the feet on the ground, for the lanes that have to keep clear of them."""
+PIERS = []
 def pier(way, s, top, w, d, head, foot=0.0, style=PLAIN):
     """A column with chamfered corners that widens to carry the deck."""
     x, y, z = way.at(s); m = solid.at(x, z); dx, dz = way.ahead(s); q = lambda o, a, h: (x + dz * o + dx * a, h, z - dx * o + dz * a); c = 0.28
@@ -101,6 +103,7 @@ def pier(way, s, top, w, d, head, foot=0.0, style=PLAIN):
             j = (k + 1) % 8; A, B, C, D = q(*a[k], y0), q(*a[j], y0), q(*b[j], y1), q(*b[k], y1); o = ((a[k][0] + a[j][0]) / 2, (a[k][1] + a[j][1]) / 2); n = np.cross(np.subtract(D, A), np.subtract(B, A)); n = n / (np.linalg.norm(n) or 1)
             if n[0] * (dz * o[0] + dx * o[1]) + n[2] * (-dx * o[0] + dz * o[1]) < 0: n = -n
             m.quad(A, B, C, D, pale, ((256 * BLANK, y0), (256 * BLANK, y0), (256 * BLANK, y1), (256 * BLANK, y1)), n)
+    if foot > -1: PIERS.append((round(float(x), 2), round(float(z), 2), max(w, d) + 0.35))
     if foot > -1: m.box((x, 0, z), (w * 2 + 0.7, 0.55, d * 2 + 0.7), linear('#b9b6ae'), way.yaw(s), uv(PLAIN))
     # Yellow and black at the foot, for the drivers.
     if foot > -1:
@@ -321,5 +324,6 @@ if __name__ == '__main__':
     viaduct(line, stops); [station(line, s, n) for n, s in enumerate(stops)]; ways = flyovers(); footbridges(); skywalk()
     out = assets / 'Models/Bangkok'; solid.save(out / 'Works.glb'); tops.save(out / 'Decks.glb'); fine.save(out / 'Fittings.glb'); names.save(out / 'Names.glb')
     l = RAILWAY.simplify(0.08)
+    json.dump(PIERS, open(Path(tempfile.gettempdir()) / 'neon-bay-piers.json', 'w'))
     (assets / 'Scripts/lib/bangkok-rail.ts').write_text('// Made by tools/bangkok/works.py from OpenStreetMap, (c) OpenStreetMap contributors, ODbL. Do not edit.\n/** The middle of the viaduct from the river to the park: x, z, x, z ... Trains keep left. */\nexport const RAIL = { height: %s, track: %s, line: %s, stops: %s }\n' % (RAIL, TRACK, json.dumps([round(v, 2) for p in l.coords for v in p], separators=(',', ':')), json.dumps([{'name': n, 'thai': t, 'at': round(s, 1)} for (n, t, *_), s in zip(STATIONS, stops)], ensure_ascii=False)), encoding='utf8')
     print('line', round(RAILWAY.length), [round(s) for s in stops])

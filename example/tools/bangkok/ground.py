@@ -12,7 +12,7 @@ from plan import *
 
 """First texture coordinate; Ground.pbr.glsl has the same list."""
 ASPHALT, WHITE, YELLOW, PAVING, CONCRETE, YARD, GRASS, KERB, WALL, SOIL, TACTILE = range(11)
-CURB, BED, TILE = 0.15, -2.6, 200
+CURB, BED, TILE = 0.15, -2.6, 500
 
 def degree():
     """Junctions of roads with traffic, with the half width of the widest of them."""

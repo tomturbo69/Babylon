@@ -28,6 +28,8 @@ let singing = 0
 const up = new Vector3(), forward = new Vector3(), right = new Vector3(), centre = new Vector3(), velocity = new Vector3(), spin = new Vector3()
 const from = new Vector3(), to = new Vector3(), arm = new Vector3(), at = new Vector3(), push = new Vector3(), heading = new Vector3(), side = new Vector3(), spot = new Vector3()
 
+/** From how far away people in cars and wheels are drawn, in metres. */
+const CABIN_REACH = 60, WHEEL_REACH = 130
 /** Arcade car: one rigid box on four suspension rays, with tyre forces at the wheels. Whoever drives sets the controls. */
 export default class Vehicle extends Behaviour implements Target {
   kind = 'Sedan'
@@ -489,11 +491,27 @@ export default class Vehicle extends Behaviour implements Target {
     body.applyAngularImpulse(push)
   }
 
+  /** Until parts too small to see are looked at again. */
+  private glance = Math.random() * 0.3
+  private wheelsShown = true
+  /** Leaves out what is too small to see from here. A telescopic sight brings it back. */
+  private simplify() {
+    const eye = this.scene.activeCamera
+    if (!eye) return
+    const d = Vector3.Distance(eye.globalPosition, this.node.position) * eye.fov / 0.9
+    if (!this.spec.bike) for (const r of this.riders) { const on = d < (r.mesh.isVisible ? CABIN_REACH * 1.08 : CABIN_REACH); if (r.mesh.isVisible !== on) r.mesh.isVisible = on }
+    const on = d < (this.wheelsShown ? WHEEL_REACH * 1.08 : WHEEL_REACH)
+    if (on === this.wheelsShown) return
+    this.wheelsShown = on
+    for (const w of this.wheels) if (w.node) for (const m of [w.node, ...w.node.getChildMeshes(false)]) if ('isVisible' in m) m.isVisible = on
+  }
+
   onUpdate(dt: number) {
     if (dt <= 0) return
+    if ((this.glance -= dt) <= 0) { this.glance = 0.3; this.simplify() }
     this.roll += this.speed * dt / 0.36
     if (this.fork && !this.tilt) Quaternion.RotationAxisToRef(this.fork.axis, -this.angle, this.fork.node.rotationQuaternion ??= new Quaternion())
-    for (let i = 0; i < this.wheels.length; i++) {
+    if (this.wheelsShown) for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!
       if (!w.node) continue
       if (this.tilt) {
@@ -607,6 +625,8 @@ export default class Vehicle extends Behaviour implements Target {
   damage(amount: number, by: Attacker, shove?: Vector3) {
     if (shove) { this.wake(); this.body?.applyImpulse(shove, this.local(0, 0.5, 0, at)) }
     if (this.wrecked) return
+    // Drivers of the town scrape past each other now and then; that alone must not set anything on fire.
+    if (by === 'world' && this.driver === 'traffic' && amount < 120) return
     this.health -= amount
     this.lastHitBy = by
     if (this.health <= 0 && this.fuse <= 0) { this.health = 0; this.fuse = by === 'player' && amount > 400 ? 0.05 : 4 }
