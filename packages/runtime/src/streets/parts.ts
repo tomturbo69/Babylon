@@ -1,0 +1,51 @@
+/** What the engine makes itself instead of loading: streets, buildings and cars, as a list of meshes with a material each. */
+import { BUILTIN_MATERIALS } from '../builtin'
+import type { BuildingMesh, CarMesh, EntityComponents, MaterialDef, StreetsComponent, StreetSurface } from '../types'
+import { buildStreets, type LampColor } from './build'
+import { buildBuilding } from './buildings'
+import { buildCar, carColor, type CarShapes } from './car'
+import { layStreets } from './layout'
+import type { P3, Shape } from './shape'
+
+export interface GeneratedPart {
+  name: string; shape: Shape; /** A built-in material, or an own one. */ material: string | Partial<MaterialDef>
+  /** Parts with the same key have the same shape and share it on the graphics card. */
+  key?: string
+  /** Set for parts of streets whose material can be replaced. */
+  surface?: StreetSurface
+  position?: P3; castShadows: boolean
+  /** Lit lens of a traffic light. */
+  lamp?: { node: string; phase: number; color: LampColor }
+}
+type Generated = BuildingMesh | CarMesh
+
+/** What decides the shape, as opposed to settings that leave it alone. Empty for entities the engine does not generate. */
+export function generatedKey(c: EntityComponents | undefined): string {
+  if (c?.streets) { const { nodes, segments, laneWidth, bridge } = c.streets; return `streets:${JSON.stringify([nodes, segments, laneWidth, bridge])}` }
+  if (c?.mesh?.kind !== 'building' && c?.mesh?.kind !== 'car') return ''
+  const { castShadows: _c, receiveShadows: _r, drawDistance: _d, ...shape } = c.mesh
+  return JSON.stringify(shape)
+}
+export function generateParts(c: EntityComponents): GeneratedPart[] {
+  return (c.streets ? streetParts(c.streets) : c.mesh?.kind === 'building' || c.mesh?.kind === 'car' ? meshParts(c.mesh) : []).filter(p => !p.shape.empty)
+}
+function streetParts(def: StreetsComponent): GeneratedPart[] {
+  const { parts, lamps } = buildStreets(layStreets(def))
+  return [
+    ...parts.map(({ surface, shape }): GeneratedPart => ({ name: surface, surface, shape, material: `builtin:${surface}`, castShadows: true })),
+    ...lamps.map(({ shape, ...lamp }): GeneratedPart => ({ name: `lamp ${lamp.color}`, shape, material: `builtin:lamp-${lamp.color}`, castShadows: false, lamp })),
+  ]
+}
+function meshParts(mesh: Generated): GeneratedPart[] {
+  if (mesh.kind === 'building') { const { walls, glass, metal } = buildBuilding(mesh); return [{ name: 'walls', shape: walls, material: 'builtin:stucco', castShadows: true }, { name: 'glass', shape: glass, material: 'builtin:windows', castShadows: false }, { name: 'metal', shape: metal, material: 'builtin:metal', castShadows: false }] }
+  const body = mesh.body ?? 'sedan'
+  let shapes = cars.get(body)
+  if (!shapes) cars.set(body, shapes = buildCar(body))
+  const { paint, glass, chrome, details, lamps, wheel, hub, wheels } = shapes
+  const part = (name: string, shape: Shape, material: GeneratedPart['material'], castShadows = false): GeneratedPart => ({ name, shape, material, castShadows, key: `car:${body}:${name}` })
+  return [
+    part('body', paint, { ...BUILTIN_MATERIALS.carpaint, color: carColor(mesh) }, true), part('glass', glass, 'builtin:carglass'), part('chrome', chrome, 'builtin:chrome'), part('details', details, 'builtin:plain'), part('headlights', lamps, 'builtin:lamp-white'),
+    ...wheels.flatMap((position, i): GeneratedPart[] => { const n = ['fl', 'fr', 'rl', 'rr'][i]!; return [{ ...part(`wheel_${n}`, wheel, 'builtin:rubber', true), key: 'car:wheel', position }, { ...part(`wheel_${n}_hub`, hub, 'builtin:chrome'), key: 'car:hub', position }] }),
+  ]
+}
+const cars = new Map<string, CarShapes>()

@@ -5,6 +5,12 @@ export type PrimitiveShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' 
 export type MeshComponent =
   | { kind: 'primitive'; shape: PrimitiveShape; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
   | { kind: 'model'; src: string; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number; animation?: string; animationLoop?: boolean }
+  | BuildingMesh | CarMesh
+export type BuildingStyle = 'office' | 'apartment' | 'deco' | 'house' | 'warehouse'
+/** A generated building. Its origin is the middle of the ground floor and its front faces +Z. Metres; `seed` varies details; `base` is how far the walls reach into the ground. */
+export interface BuildingMesh { kind: 'building'; style: BuildingStyle; width: number; depth: number; floors: number; seed?: number; color?: string; base?: number; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
+/** The engine's own car, facing +Z with its wheels on the ground. Without a colour, `seed` chooses one. */
+export interface CarMesh { kind: 'car'; body?: 'sedan' | 'coupe' | 'wagon' | 'van'; color?: string; seed?: number; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
 export type ShaderParamValue = number | boolean | string | number[]
 /** Contents of a *.mat.json file, or an inline material. Colours are '#rrggbb' (sRGB). Texture values are project paths. */
 export interface MaterialDef {
@@ -33,7 +39,55 @@ export interface CameraComponent { fovDeg: number; near: number; far: number; ma
 export interface PhysicsComponent { body: 'static' | 'dynamic' | 'kinematic'; shape: 'auto' | 'box' | 'sphere' | 'capsule' | 'cylinder' | 'convex' | 'mesh'; mass: number; friction: number; restitution: number; linearDamping?: number; angularDamping?: number; trigger?: boolean }
 export interface AudioComponent { src: string; volume: number; loop: boolean; autoplay: boolean; spatial: boolean; maxDistance?: number }
 export interface ScriptRef { src: string; enabled?: boolean; props?: Record<string, unknown> }
-export interface EntityComponents { mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
+/** line: straight; curve: bends towards one point; bezier: two handles, one for each end. */
+export type StreetCurve = 'line' | 'curve' | 'bezier'
+/** auto: traffic lights where big streets meet, stop signs at small crossings, and the side street gives way where three meet. */
+export type StreetControl = 'auto' | 'lights' | 'stop' | 'yield' | 'none'
+/** End of streets, and where three or more meet a junction. `ground`: measured height of the ground, kept up to date by the editor. */
+export interface StreetNode { id: string; position: Vec3; control?: StreetControl; ground?: number }
+export interface StreetSegment {
+  id: string; from: string; to: string; curve: StreetCurve
+  /** One point for a curve, two for a bezier. Missing ones are chosen so that the street is straight. */
+  handles?: { x: number; z: number }[]
+  /** Lanes in the direction from -> to, and against it. Traffic drives on the right. */
+  forward: number; backward: number
+  /** Width in metres of the strip between the two directions; 0 = painted line only. */
+  median?: number
+  /** Width in metres of the pavement on both sides; 0 = none, as on a highway. */
+  sidewalk?: number
+  /** Speed limit in km/h. */
+  speed?: number
+  /** What the building generator puts beside it; missing = the generator's own style. */
+  zone?: BuildingStyle | 'mixed' | 'none'
+  /** Measured height of the ground below at equal distances from start to end, kept up to date by the editor. */
+  ground?: number[]
+}
+export interface StreetBridge {
+  /** Metres above the ground from which the street stands on pillars; below that it lies on a solid ramp. */ clearance: number
+  /** Metres between pillars. */ spacing: number
+  /** Thickness of the deck in metres. */ thickness: number
+}
+export type StreetSurface = 'asphalt' | 'sidewalk' | 'concrete' | 'marking' | 'metal'
+export interface StreetTrafficDef {
+  /** Cars on the streets while playing. */ count: number
+  /** Models (.glb) or prefabs to drive, chosen at random; empty = built-in cars. They face +Z. */ cars: string[]
+  /** Metres around the camera within which the cars stay; 0 = anywhere. */ radius: number
+}
+/** Settings the building generator was last run with. */
+export interface StreetBuildingsDef {
+  style: BuildingStyle | 'mixed'; seed: number; density: number
+  minFloors: number; maxFloors: number; minWidth: number; maxWidth: number; depth: number
+  /** Metres between the pavement and the front, and between neighbours. */ setback: number; gap: number
+}
+/** A network of streets, in the space of its entity. Streets that share a node are connected. */
+export interface StreetsComponent {
+  nodes: StreetNode[]; segments: StreetSegment[]
+  laneWidth: number; bridge: StreetBridge
+  /** Material files that replace the built-in ones. Textures repeat once per 4 metres. */
+  materials?: Partial<Record<StreetSurface, string>>
+  traffic: StreetTrafficDef; buildings: StreetBuildingsDef
+}
+export interface EntityComponents { streets?: StreetsComponent; mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
 /** Rotation is Euler degrees (Babylon YXZ yaw/pitch/roll order), local to the parent. +Z is forward. */
 export interface Transform { position: Vec3; rotation: Vec3; scale: Vec3 }
 /** `static`: never moves while playing, nor does anything above it, so the engine draws and simulates it far more cheaply. */

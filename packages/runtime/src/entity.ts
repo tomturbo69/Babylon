@@ -17,6 +17,7 @@ import type { Batcher } from './instancing'
 import { InlineMaterial, linearColor, safeSpecular, type MaterialLibrary, type StudioMaterial } from './materials'
 import type { ModelLibrary } from './models'
 import type { ShadowController } from './shadows'
+import { generatedKey, generateParts, type GeneratedPart } from './streets/parts'
 import type { CameraComponent, EntityComponents, EntityDef, LightComponent, MaterialDef, MeshComponent, Transform } from './types'
 
 export interface EntityServices {
@@ -25,7 +26,10 @@ export interface EntityServices {
 const RAD = Math.PI / 180
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
 /** What decides the geometry, as opposed to flags that can be changed on the existing meshes. */
-const geometryKey = (m: MeshComponent | undefined) => (!m ? '' : m.kind === 'primitive' ? `primitive:${m.shape}` : `model:${m.src}`)
+const geometryKey = (c: EntityComponents | undefined) => { const m = c?.mesh; return generatedKey(c) || (m?.kind === 'primitive' ? `primitive:${m.shape}` : m?.kind === 'model' ? `model:${m.src}` : '') }
+type AnyMaterial = InlineMaterial | StudioMaterial
+/** A mesh the engine generated, with what it needs to get its material. */
+export interface LivePart extends GeneratedPart { mesh: Mesh; look: AnyMaterial | null }
 
 /** The live counterpart of an EntityDef. `node` never changes during its lifetime, whatever is edited. */
 export class EntityRuntime {
@@ -38,8 +42,10 @@ export class EntityRuntime {
   animations: AnimationGroup[] = []
   /** Settles when models and materials of the last update are in place. */
   ready: Promise<void> = Promise.resolve()
+  /** The meshes of a street network, a building or a built-in car. */
+  parts: LivePart[] = []
   private model: InstantiatedEntries | null = null
-  private material: InlineMaterial | StudioMaterial | null = null
+  private material: AnyMaterial | null = null
   private meshSequence = 0
   private disposed = false
   private initialized = false
@@ -62,12 +68,12 @@ export class EntityRuntime {
     if (!prev || !same(prev.transform, next.transform)) this.applyTransform(next.transform)
     if (!same(a?.light, b.light)) this.applyLight(a?.light, b.light)
     if (!same(a?.camera, b.camera)) this.applyCamera(b.camera)
-    const rebuild = !prev || geometryKey(a?.mesh) !== geometryKey(b.mesh)
+    const rebuild = !prev || geometryKey(a) !== geometryKey(b)
     if (rebuild) this.ready = this.rebuildMesh(b)
     else {
       const meshChanged = !same(a?.mesh, b.mesh)
       if (meshChanged) this.applyAnimation(b.mesh)
-      if (meshChanged || prev.static !== next.static || !same(a?.material, b.material)) this.ready = this.applyLook(b)
+      if (meshChanged || prev.static !== next.static || !same(a?.material, b.material) || !same(a?.streets?.materials, b.streets?.materials)) this.ready = this.applyLook(b)
     }
     return this.ready
   }
@@ -91,7 +97,8 @@ export class EntityRuntime {
   private async rebuildMesh(c: EntityComponents): Promise<void> {
     const sequence = ++this.meshSequence
     const stale = () => this.disposed || sequence !== this.meshSequence
-    if (c.mesh?.kind === 'model' && c.mesh.src) {
+    if (generatedKey(c)) this.replaceParts(generateParts(c))
+    else if (c.mesh?.kind === 'model' && c.mesh.src) {
       const { src } = c.mesh
       let model: InstantiatedEntries | null = null
       try { model = await this.services.models.instantiate(src) }
@@ -118,7 +125,30 @@ export class EntityRuntime {
     this.applyAnimation(latest.mesh)
     await this.applyLook(latest)
   }
+  private replaceParts(parts: GeneratedPart[]): void {
+    const { scene, geometry } = this.services
+    this.clearMesh()
+    this.parts = parts.map(part => {
+      const mesh = new Mesh(part.name, scene)
+      mesh.parent = this.node
+      if (part.position) mesh.position.set(...part.position)
+      if (part.key) { protectGeometry(mesh); geometry.share(part.key, () => part.shape.vertexData(), mesh) }
+      else part.shape.vertexData().applyToMesh(mesh)
+      // Without traffic the first phase has green.
+      if (part.lamp) mesh.setEnabled(part.lamp.color === (part.lamp.phase === 0 ? 'green' : 'red'))
+      return { ...part, mesh, look: null }
+    })
+    // Lenses of traffic lights are only light, not something to drive into.
+    this.meshes = this.parts.filter(p => !p.lamp).map(p => p.mesh)
+  }
   private clearMesh(): void {
+    for (const p of this.parts) {
+      this.services.batcher.delete(p.mesh)
+      if (p.look) this.release(p.look)
+      p.mesh.dispose(false, false)
+    }
+    if (this.parts.length) this.meshes = []
+    this.parts = []
     for (const mesh of this.meshes) this.services.batcher.delete(mesh)
     this.meshes = []
     this.animations = []
@@ -129,6 +159,7 @@ export class EntityRuntime {
   }
   /** Material and shadow flags of everything the entity draws. */
   private applyLook(c: EntityComponents): Promise<void> {
+    if (generatedKey(c)) return this.applyPartLooks(c)
     const { materials, batcher } = this.services
     const previous = this.material
     // A model keeps the materials from its file unless the entity overrides them.
@@ -140,13 +171,24 @@ export class EntityRuntime {
     if (previous && previous !== this.material) this.release(previous)
     return batcher.settle(this.meshes)
   }
+  private applyPartLooks(c: EntityComponents): Promise<void> {
+    if (this.material) { const old = this.material; this.material = null; this.release(old) }
+    const { materials, batcher, mode } = this.services, play = mode === 'play', flags = { receiveShadows: c.mesh?.receiveShadows ?? true, drawDistance: play ? c.mesh?.drawDistance ?? 0 : 0 }
+    for (const p of this.parts) {
+      const wanted = (p.surface && c.streets?.materials?.[p.surface]) || p.material, before = p.look
+      p.look = typeof wanted === 'string' ? materials.asset(wanted) : p.look instanceof InlineMaterial ? p.look : new InlineMaterial(`${this.def.id}:${p.name}`, wanted)
+      batcher.set(p.mesh, { ...flags, material: p.look, castShadows: p.castShadows && (c.mesh?.castShadows ?? true), static: play && !!this.def.static && !p.lamp })
+      if (before && before !== p.look) this.release(before)
+    }
+    return batcher.settle(this.parts.map(p => p.mesh))
+  }
   private inlineMaterial(def: MaterialDef): InlineMaterial {
     const { material } = this
     if (!(material instanceof InlineMaterial)) return new InlineMaterial(`${this.def.id}:material`, def)
     material.update(def)
     return material
   }
-  private release(material: InlineMaterial | StudioMaterial): void {
+  private release(material: AnyMaterial): void {
     const babylon = material instanceof InlineMaterial ? material.own : material
     if (babylon) this.services.materials.releaseIfUnused(babylon)
   }

@@ -9,6 +9,7 @@ import { studioHost } from './globals'
 import { Input } from './input'
 import { loadHavok, PhysicsWorld, type CollisionInfo, type PhysicsEntity } from './physics'
 import { applyProps, Coroutines, createInstance, describeError, loadScript, ScriptLoadError, type ScriptModule } from './scripts'
+import { StreetRunner } from './streets/driving'
 import type { EntityDef, PrefabDoc, SceneDoc, Vec3 } from './types'
 import type { World } from './world'
 
@@ -38,6 +39,8 @@ export class PlaySession implements ScriptHost {
   private readonly added = new Set<string>()
   private readonly held = new Set<string>()
   private readonly doomed = new Set<string>()
+  /** Traffic of every street network in the scene, by entity. */
+  readonly streets = new Map<string, StreetRunner>()
   private nextScene: string | null = null
   private activating: Promise<void> | null = null
   private paused = false
@@ -85,6 +88,7 @@ export class PlaySession implements ScriptHost {
     this.coroutines.beginFrame()
     this.startPending()
     if (this.physics) this.physics.advance(time.delta, step => this.each('onFixedUpdate', step), () => this.dispatchPhysics())
+    for (const s of this.streets.values()) s.update(time.delta)
     // Exits of bodies that were disabled since the last step.
     this.dispatchPhysics()
     this.each('onUpdate', time.delta)
@@ -104,6 +108,8 @@ export class PlaySession implements ScriptHost {
   dispose(): void {
     if (this.disposed) return
     for (const i of [...this.instances]) this.disposeInstance(i)
+    for (const s of this.streets.values()) s.dispose()
+    this.streets.clear()
     this.disposed = true
     this.coroutines.stopAll()
     this.instances = []
@@ -117,6 +123,9 @@ export class PlaySession implements ScriptHost {
   entityAdded(id: string): void { if (!this.held.has(id)) this.added.add(id) }
   entityRemoved(id: string): void {
     this.added.delete(id)
+    this.streets.get(id)?.dispose()
+    this.streets.delete(id)
+    for (const s of this.streets.values()) s.entityRemoved(id)
     this.physics?.remove(id)
     this.dispatchPhysics()
     for (const i of [...(this.byEntity.get(id) ?? [])]) this.disposeInstance(i)
@@ -252,6 +261,7 @@ export class PlaySession implements ScriptHost {
     if (this.disposed) return
 
     this.addBodies(ids)
+    this.openStreets(ids)
     const babylon = studioHost()?.babylon ?? {}
     for (const def of defs) {
       const entity = this.entity(def.id)
@@ -275,6 +285,18 @@ export class PlaySession implements ScriptHost {
       if (audio?.src) this.audio.addEntity(def.id, entity.node, audio).catch(e => this.emit('error', `Sound on "${def.name}": ${describeError(e, audio.src)}`, audio.src, def.id))
     }
     this.startPending()
+  }
+
+  /** Cars are created in the background, but before the game begins. */
+  private openStreets(ids: string[]): void {
+    for (const id of ids) {
+      const rt = this.world.entities.get(id)
+      if (!rt?.def.components.streets || this.streets.has(id)) continue
+      const runner = new StreetRunner({ world: this.world, instantiate: path => this.instantiate(path), setEnabled: (e, on) => this.setEnabled(e, on), warn: (message, entity) => this.emit('warn', message, undefined, entity) }, rt)
+      this.streets.set(id, runner)
+      this.creating++
+      void runner.start().catch(e => this.report(undefined, 'traffic', e)).finally(() => { this.creating--; this.created = performance.now() })
+    }
   }
 
   /** Several prefabs may need physics at the same moment; the scene can only have one simulation. */

@@ -21,6 +21,7 @@ import type { LogFn, LogLevel, LogSource } from './log'
 import { MaterialLibrary } from './materials'
 import { ModelLibrary } from './models'
 import type { PlaySession } from './play'
+import type { StreetRunner } from './streets/driving'
 import { PostFxController } from './postfx'
 import { Pacer } from './pacer'
 import { ShadowController } from './shadows'
@@ -253,6 +254,9 @@ export class World {
     this.isPaused = value
     this.session?.setPaused(value)
   }
+
+  /** Running street networks: their lanes, lights and traffic. Empty until play has started. */
+  get streets(): StreetRunner[] { return [...(this.session?.streets.values() ?? [])] }
 
   /** Advances the game and renders one frame. Call from the engine's render loop. */
   tick(): void {

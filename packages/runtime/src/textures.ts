@@ -43,6 +43,15 @@ export function createProceduralTexture(def: ProceduralTextureDef, scene: Scene)
   return texture
 }
 
+export function createPixelTexture(name: string, data: Uint8Array, size: number, gamma: boolean, scene: Scene): Texture {
+  const texture = RawTexture.CreateRGBATexture(data, size, size, scene, true, false, Constants.TEXTURE_TRILINEAR_SAMPLINGMODE)
+  texture.name = name
+  texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE
+  texture.gammaSpace = gamma
+  texture.anisotropicFilteringLevel = 16
+  return texture
+}
+
 /** GPU data is shared by Babylon between textures with the same URL; each caller owns (and disposes) its own wrapper. */
 export function createImageTexture(url: string, scene: Scene, onError: (message: string) => void): Texture {
   const texture = new Texture(url, scene, false, true, Texture.TRILINEAR_SAMPLINGMODE, null, (message, exception) => onError(message || (exception as Error | undefined)?.message || 'could not be decoded'))

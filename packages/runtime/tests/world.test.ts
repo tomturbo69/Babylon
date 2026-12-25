@@ -2,7 +2,7 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine'
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssetSource } from '../src/assets'
-import { createEntity, defaultCamera, defaultLight, defaultMaterial, defaultScene, defaultSettings } from '../src/defaults'
+import { createEntity, defaultCamera, defaultLight, defaultMaterial, defaultScene, defaultSettings, defaultStreets } from '../src/defaults'
 import { compileSurfaceShaderHarness, parseShaderLog } from '../src/shaderPlugin'
 import type { CompiledShader, EntityDef, MaterialDef } from '../src/types'
 import { World } from '../src/world'
@@ -178,3 +178,48 @@ function shader(over: Partial<CompiledShader> = {}): CompiledShader {
     lines: { definitions: 3, vertex: 1, surface: 12 }, ...over,
   }
 }
+
+describe('streets in play', () => {
+  it('fills them with cars that drive on the right, and switches the lights', async () => {
+    const play = await World.create({ engine: new NullEngine(), canvas: null as never, assets: new AssetSource('http://x'), mode: 'play', settings: defaultSettings('T'), onLog: (l, m) => logs.push(`${l}: ${m}`) })
+    const node = (id: string, x: number, z: number) => ({ id, position: { x, y: 0, z }, ground: 0 }), way = (id: string, to: string) => ({ id, from: 'm', to, curve: 'line' as const, forward: 2, backward: 2, sidewalk: 2, ground: [0] })
+    const e = createEntity({ name: 'Streets', components: { streets: { ...defaultStreets(), nodes: [node('m', 0, 0), node('n', 0, 120), node('e', 120, 0), node('s', 0, -120), node('w', -120, 0)], segments: [way('a', 'n'), way('b', 'e'), way('c', 's'), way('d', 'w')], traffic: { count: 6, cars: [], radius: 0 } } } })
+    e.transform.position.x = 1000
+    await play.load({ ...defaultScene('S'), entities: [e] })
+    await play.start()
+    const [streets] = play.streets, { session } = play as unknown as { session: { filling: boolean; warmUp: unknown; update(dt: number): void } }
+    await vi.waitFor(() => expect(streets!.vehicles.length).toBe(6))
+    session.warmUp = null
+    const start = streets!.vehicles.map(v => play.getNode(v.id)!.position.clone()), lit = () => play.entities.get(e.id)!.parts.filter(p => p.lamp && p.mesh.isEnabled(false)).map(p => p.lamp!.color).sort().join(), seen = new Set([lit()])
+    for (let i = 0; i < 900; i++) { session.update(1 / 30); seen.add(lit()) }
+    expect([...seen].sort()).toEqual(['amber,red', 'green,red', 'red,red'])
+    streets!.vehicles.forEach((v, i) => { const p = play.getNode(v.id)!.position; expect(p.subtract(start[i]!).length() + Math.abs(v.car.v)).toBeGreaterThan(1); expect(Math.abs(p.x - 1000)).toBeLessThan(130) })
+    const { id } = streets!.vehicles[0]!
+    play.removeEntity(id)
+    expect(streets!.traffic.cars.length).toBe(5)
+    expect(logs).toEqual(['warn: The scene has no enabled camera; using a default view.'])
+    play.dispose()
+  }, 20000)
+})
+
+describe('generated meshes', () => {
+  it('follow the streets, share built-in materials and leave nothing behind', async () => {
+    const e = createEntity({ name: 'Streets', components: { streets: { ...defaultStreets(), nodes: [{ id: 'a', position: { x: 0, y: 0, z: 0 }, ground: 0 }, { id: 'b', position: { x: 60, y: 0, z: 0 }, ground: 0 }], segments: [{ id: 's', from: 'a', to: 'b', curve: 'line', forward: 1, backward: 1, sidewalk: 2, ground: [0] }] } } })
+    await world.applyEntity(e)
+    const rt = world.entities.get(e.id)!, before = rt.parts.map(p => p.mesh)
+    expect(rt.parts.map(p => p.name).sort()).toEqual(['asphalt', 'concrete', 'marking', 'sidewalk'])
+    e.components.streets!.traffic.count = 3
+    await world.applyEntity(e)
+    expect(rt.parts.map(p => p.mesh)).toEqual(before)
+    e.components.streets!.nodes[1]!.position.x = 90
+    await world.applyEntity(e)
+    expect(rt.parts[0]!.mesh.getBoundingInfo().boundingBox.maximumWorld.x).toBeCloseTo(90)
+    for (const kind of ['building', 'car'] as const) await world.applyEntity(createEntity({ id: kind, name: kind, components: { mesh: kind === 'building' ? { kind, style: 'deco', width: 14, depth: 12, floors: 4 } : { kind } } }))
+    expect(world.entities.get('building')!.meshes.length).toBe(3)
+    expect(world.entities.get('car')!.meshes.length).toBe(13)
+    expect(logs).toEqual([])
+    for (const id of [e.id, 'building', 'car']) world.removeEntity(id)
+    expect(world.scene.geometries).toHaveLength(0)
+    expect(world.scene.materials.filter(m => m.name.startsWith('builtin:'))).toHaveLength(0)
+  })
+})

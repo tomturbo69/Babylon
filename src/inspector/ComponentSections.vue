@@ -47,7 +47,7 @@ const remove = (name: 'mesh' | 'light' | 'camera' | 'physics' | 'audio') => setC
   <Section v-if="entity.components.mesh" title="Mesh" icon="fa-solid fa-cube text-sky-400" removable @remove="remove('mesh')">
     <SelectField label="Source" :options="[{ value: 'primitive', label: 'Primitive' }, { value: 'model', label: 'Model file' }]" :model-value="entity.components.mesh.kind" @update:model-value="setMeshKind" />
     <SelectField v-if="entity.components.mesh.kind === 'primitive'" label="Shape" :options="shapes" :model-value="entity.components.mesh.shape" @update:model-value="v => mesh('shape', m => { if (m.kind === 'primitive') m.shape = v })" />
-    <template v-else>
+    <template v-else-if="entity.components.mesh.kind === 'model'">
       <AssetField label="Model" :types="['model']" :model-value="entity.components.mesh.src" @update:model-value="v => mesh('src', m => { if (m.kind === 'model') m.src = v })" @reject="reject" />
       <TextField label="Animation" placeholder="Name of a clip to play" :model-value="entity.components.mesh.animation ?? ''" @update:model-value="v => mesh('animation', m => { if (m.kind === 'model') { if (v) m.animation = v; else delete m.animation } })" />
       <CheckField label="Loop Animation" :model-value="entity.components.mesh.animationLoop ?? true" @update:model-value="v => mesh('animationLoop', m => { if (m.kind === 'model') m.animationLoop = v })" />

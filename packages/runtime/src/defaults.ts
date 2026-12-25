@@ -1,4 +1,4 @@
-import type { CameraComponent, EntityComponents, EntityDef, EnvironmentDef, LightComponent, LightKind, MaterialDef, PhysicsComponent, PostFx, ProjectSettings, SceneDoc, Transform } from './types'
+import type { CameraComponent, EntityComponents, EntityDef, EnvironmentDef, LightComponent, LightKind, MaterialDef, PhysicsComponent, PostFx, ProjectSettings, SceneDoc, StreetsComponent, Transform } from './types'
 
 export const newId = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 16)
 
@@ -37,6 +37,11 @@ export const defaultPostFx = (): PostFx => ({
 
 export const defaultCamera = (): CameraComponent => ({ fovDeg: 60, near: 0.1, far: 500, main: true, postFx: defaultPostFx() })
 export const defaultPhysics = (): PhysicsComponent => ({ body: 'dynamic', shape: 'auto', mass: 1, friction: 0.5, restitution: 0.1, linearDamping: 0, angularDamping: 0.05 })
+export const defaultStreets = (): StreetsComponent => ({
+  nodes: [], segments: [], laneWidth: 3.5, bridge: { clearance: 2.5, spacing: 24, thickness: 1 },
+  traffic: { count: 12, cars: [], radius: 250 },
+  buildings: { style: 'mixed', seed: 1, density: 0.9, minFloors: 2, maxFloors: 8, minWidth: 12, maxWidth: 24, depth: 14, setback: 2, gap: 2 },
+})
 export const defaultEnvironment = (): EnvironmentDef => ({
   clearColor: '#171b24', ambientIntensity: 0.45, ambientColor: '#ffffff', iblIntensity: 1, iblTexture: '', skybox: false,
   fog: { enabled: false, color: '#171b24', density: 0.01 },
@@ -71,11 +76,21 @@ export function completeEnvironment(e: Partial<EnvironmentDef> | null | undefine
   return { ...merge(base, e), fog: merge(base.fog, e?.fog) }
 }
 export const completeMaterial = (m: Partial<MaterialDef> | null | undefined): MaterialDef => merge({ ...defaultMaterial(), clearCoat: 0, clearCoatRoughness: 0 }, m)
+/** Also drops segments whose ends do not exist and joins that lead back to where they start. */
+export function completeStreets(value: Partial<StreetsComponent>): StreetsComponent {
+  const base = defaultStreets(), s = merge(base, value)
+  const nodes = (Array.isArray(s.nodes) ? s.nodes : []).filter(n => n?.id && n.position), known = new Set(nodes.map(n => n.id))
+  return {
+    ...s, nodes, bridge: merge(base.bridge, s.bridge), traffic: merge(base.traffic, s.traffic), buildings: merge(base.buildings, s.buildings),
+    segments: (Array.isArray(s.segments) ? s.segments : []).filter(g => g?.id && g.from !== g.to && known.has(g.from) && known.has(g.to)),
+  }
+}
 export function completeEntity(e: Partial<EntityDef> & { id: string }): EntityDef {
   const t = e.transform, base = defaultTransform(), c: EntityComponents = { ...e.components }
   if (c.light) c.light = merge<LightComponent>(defaultLight(c.light.kind), c.light)
   if (c.camera) c.camera = { ...merge(defaultCamera(), c.camera), postFx: merge(defaultPostFx(), c.camera.postFx) }
   if (c.physics) c.physics = merge(defaultPhysics(), c.physics)
+  if (c.streets) c.streets = completeStreets(c.streets)
   return {
     ...e, id: e.id, name: e.name ?? 'Entity', parent: e.parent ?? null, enabled: e.enabled ?? true, components: c,
     transform: { position: merge(base.position, t?.position), rotation: merge(base.rotation, t?.rotation), scale: merge(base.scale, t?.scale) },

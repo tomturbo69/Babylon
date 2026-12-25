@@ -41,16 +41,15 @@ const GUARDS = Object.fromEntries(WRITES.map(name => [name, {
 /** Entities share vertex data; a script that edits the vertices of this mesh gets a copy first. */
 export function protectGeometry(mesh: Mesh): void { Object.defineProperties(mesh, GUARDS) }
 
-/** One GPU geometry per primitive shape, shared by every entity. Babylon frees it with its last mesh. */
+/** One GPU geometry per shape, shared by every entity. Babylon frees it with its last mesh. */
 export class GeometryLibrary {
-  private readonly cache = new Map<PrimitiveShape, Geometry>()
+  private readonly cache = new Map<string, Geometry>()
   constructor(private readonly scene: Scene) {}
-  apply(shape: PrimitiveShape, mesh: Mesh): void {
-    let geometry = this.cache.get(shape)
-    if (!geometry || geometry.isDisposed()) {
-      geometry = new Geometry(`primitive:${shape}`, this.scene, (BUILDERS[shape] ?? BUILDERS.box)(), false)
-      this.cache.set(shape, geometry)
-    }
+  apply(shape: PrimitiveShape, mesh: Mesh): void { this.share(`primitive:${shape}`, BUILDERS[shape] ?? BUILDERS.box, mesh) }
+  /** Gives the mesh the geometry with this key, which is only built if no mesh has it. */
+  share(key: string, build: () => VertexData, mesh: Mesh): void {
+    let geometry = this.cache.get(key)
+    if (!geometry || geometry.isDisposed()) this.cache.set(key, geometry = new Geometry(key, this.scene, build(), false))
     geometry.applyToMesh(mesh)
   }
 }

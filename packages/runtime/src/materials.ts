@@ -6,10 +6,11 @@ import { ShadowDepthWrapper } from '@babylonjs/core/Materials/shadowDepthWrapper
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import type { Scene } from '@babylonjs/core/scene'
 import type { AssetSource } from './assets'
+import { builtinMaterial, builtinPixels } from './builtin'
 import { completeMaterial } from './defaults'
 import type { LogFn } from './log'
 import { parseShaderLog, SurfaceShaderPlugin, validateSurfaceShader, writesAlpha } from './shaderPlugin'
-import { createImageTexture, createProceduralTexture, createSolidTexture, type ProceduralTextureDef } from './textures'
+import { createImageTexture, createPixelTexture, createProceduralTexture, createSolidTexture, type ProceduralTextureDef } from './textures'
 import type { CompiledShader, MaterialDef } from './types'
 
 const MAX_LIGHTS = 8
@@ -214,6 +215,11 @@ export class StudioMaterial {
 
   private async createTexture(path: string, stale: () => boolean, onFailed: () => void): Promise<Texture | null> {
     const { scene, assets, log } = this.library
+    if (path.startsWith('builtin:')) {
+      const pixels = builtinPixels(path)
+      if (!pixels) log('error', `There is no built-in texture ${path}`)
+      return pixels && createPixelTexture(path, pixels.data, pixels.size, pixels.gamma, scene)
+    }
     if (path.startsWith('pattern:')) return createProceduralTexture({ pattern: path.slice(8), primary: '#38bdf8', secondary: '#0f172a' }, scene)
     if (path.endsWith('.tex.json')) {
       try { const def = await assets.json<ProceduralTextureDef>(path); return stale() ? null : createProceduralTexture(def, scene) }
@@ -298,7 +304,7 @@ export class MaterialLibrary {
     return false
   }
 
-  /** The material of a *.mat.json file. */
+  /** The material of a *.mat.json file, or one that comes with the engine (`builtin:<name>`). */
   asset(path: string): StudioMaterial {
     let material = this.shared.get(path)
     if (!material) {
@@ -322,6 +328,8 @@ export class MaterialLibrary {
     return inline.own
   }
   private loadShared(path: string, material: StudioMaterial): void {
+    const known = builtinMaterial(path)
+    if (known) { void material.apply(known); return }
     material.settled = false
     material.ready = this.assets.json<MaterialDef>(path).then(
       def => { if (this.shared.get(path) === material) return material.apply(def) },
