@@ -1,0 +1,13 @@
+{
+  "color": "#3c7a4a",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.6,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Container.pbr.glsl",
+  "shaderParams": {
+    "line": 2,
+    "lettering": "Assets/Textures/Containers.jpg"
+  }
+}

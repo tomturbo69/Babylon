@@ -132,6 +132,11 @@ const container = () => {
   for (let k = 0; k < 8; k++) s.box([-5.97, 0, -1.03 + k * 0.294], [0.07, 2.3, 0.16], '#ffffff')
   for (const z of [-0.6, 0.6]) s.box([5.96, 0, z], [0.05, 2.32, 1.14], '#ededed')
   for (const z of [-0.9, -0.35, 0.35, 0.9]) s.bar([6.0, -1.2, z], [6.0, 1.2, z], 0.045, '#8d8d8d').box([6.02, -0.1, z + 0.1], [0.04, 0.05, 0.26], '#8d8d8d')
+  // For the lettering: once along each long side as someone in front of it reads, and the height everywhere.
+  for (let i = 0; i < s.positions.length; i += 3) {
+    const x = -s.positions[i] / 12, nz = s.normals[i + 2]
+    s.uvs.push(Math.abs(nz) > 0.7 ? 0.5 - Math.sign(nz) * x : -1, s.positions[i + 1] / 2.6 + 0.5)
+  }
   return s
 }
 
