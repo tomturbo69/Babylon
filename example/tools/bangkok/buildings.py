@@ -46,6 +46,7 @@ def fill(taken, make):
                 else: x += 3
             z += d + rng.uniform(4.5, 8)
     print(len(out), 'houses in empty yards'); return out
+HINDU = '1213674904'
 def landmarks(m, d, b):
     """What everybody knows these by, and no map tells."""
     c = b.shape.centroid; gold, stone, dark = linear('#d8a62e'), linear('#ded4c0'), linear('#20262b'); M, L = (256 * METAL, 0), (256 * PLAIN, 0)
@@ -81,6 +82,31 @@ def landmarks(m, d, b):
         x0, z0, x1, z1 = b.shape.bounds; w = max(x1 - x0, z1 - z0) / 2; r = list(b.shape.minimum_rotated_rectangle.exterior.coords); yaw = math.atan2(r[1][0] - r[0][0], r[1][1] - r[0][1])
         for y in (8, 16, 22, b.top - 0.4): m.box((c.x, y, c.y), (w * 1.75, 0.7, w * 1.75), linear('#e8e0d0'), yaw, L)
         m.lathe((c.x, b.top, c.y), [(w * 0.9, 0.3), (w * 0.75, 2.2), (0.12, 6.4), (0.1, 8.4)], linear('#8d4a38'), 8, L)
+    if b.id == HINDU:  # the Hindu temple of Silom: a stepped tower full of colour over its gate
+        r = list(b.shape.minimum_rotated_rectangle.exterior.coords); e = max(zip(r, r[1:]), key=lambda q: math.dist(*q)); yaw = -math.atan2(e[1][1] - e[0][1], e[1][0] - e[0][0]); ux, uz = math.cos(yaw), -math.sin(yaw); rng = random.Random(5)
+        gay = [linear(q) for q in ('#5b93a8', '#c97186', '#6a9a78', '#d3a859', '#b9665a', '#8a75a3', '#e3d5b6', '#7eb0a9')]; cream = linear('#ead9b4'); at = lambda a, o, y: (c.x + ux * a - uz * o, y, c.y + uz * a + ux * o)
+        w, t, y = 9.6, 6.6, b.top
+        m.box(at(0, 0, 0), (w + 0.8, y + 0.4, t + 0.8), cream, yaw, L); y += 0.4
+        for k in range(6):
+            h = 2.35 - k * 0.17; m.box(at(0, 0, y), (w - 0.7, h, t - 0.7), gay[(k * 3 + 1) % 8], yaw, L)
+            # Cornice, and in front of the wall small columns, niches and turrets.
+            m.box(at(0, 0, y + h - 0.32), (w + 0.1, 0.2, t + 0.1), cream, yaw, L, bottom=True); m.box(at(0, 0, y + h - 0.12), (w - 0.25, 0.14, t - 0.25), gay[(k * 5 + 4) % 8], yaw, L)
+            for along_, deep, turned in ((w, t, False), (t, w, True)):
+                n = max(3, int(along_ / 0.85))
+                for s in (-1, 1):
+                    for i in range(n):
+                        a = (i + 0.5) / n * along_ - along_ / 2; p = at(s * (deep / 2 - 0.16), a, y) if turned else at(a, s * (deep / 2 - 0.16), y); col = rng.choice(gay); q = h - 0.34
+                        if i % 2: d.lathe(p, [(0.13, 0), (0.09, 0.12), (0.09, q - 0.12), (0.16, q)], cream, 6, L)
+                        else: d.lathe(p, [(0.26, 0), (0.3, q * 0.18), (0.17, q * 0.42), (0.24, q * 0.62), (0.1, q * 0.74), (0.14, q * 0.86), (0.02, q)], col, 7, L)
+            for sa in (-1, 1):
+                for so in (-1, 1): m.lathe(at(sa * (w / 2 - 0.45), so * (t / 2 - 0.45), y + h), [(0.42, 0), (0.46, 0.3), (0.34, 0.62), (0.05, 1.0)], gay[(k + 2) % 8], 8, L)
+            y += h; w -= 1.05; t -= 0.78
+        # A barrel vault with a row of golden pots.
+        n = 10; R = t / 2
+        for i in range(n):
+            a0, a1 = i / n * math.pi, (i + 1) / n * math.pi; f = lambda a, x: at(x, math.cos(a) * R, y + math.sin(a) * R * 1.25); g = (a0 + a1) / 2; no = np.array((-uz * math.cos(g), math.sin(g), ux * math.cos(g))); m.quad(f(a0, -w / 2), f(a0, w / 2), f(a1, w / 2), f(a1, -w / 2), gay[0] if i % 2 else gay[3], (L,) * 4, no)
+            for s in (-1, 1): m.add([at(s * w / 2, 0, y), f(a0, s * w / 2), f(a1, s * w / 2)], (ux * s, 0, uz * s), gay[4], L)
+        for i in range(5): m.lathe(at((i - 2) * w / 5.4, 0, y + R * 1.25 - 0.05), [(0.2, 0), (0.27, 0.22), (0.1, 0.45), (0.17, 0.62), (0.02, 1.25)], gold, 9, M)
 _blocks = Path(tempfile.gettempdir()) / 'neon-bay-blocks.pickle'
 def survey():
     """Style, height, colour and final outline of every house."""
@@ -95,6 +121,7 @@ def survey():
         # Stations are made by works.py.
         if h.kind == 'train_station' or s.intersection(rails).area > 0.3 * s.area: continue
         inside = [PARTS[k] for k in parts.query(s) if PARTS[k].shape.representative_point().within(s) or PARTS[k].shape.intersection(s).area > 0.5 * PARTS[k].shape.area]
+        if h.id == HINDU: inside = []  # Its tower is made below.
         near = [LOW[k] for k in lines.query(s.buffer(14))]
         cut = [r.line.buffer(r.width / 2 + (2.2 if r.kind > 1 else 0.7 if r.kind else 0.15)) for r in near]
         if cut and h.kind not in ('temple', 'church', 'cathedral'):
@@ -139,6 +166,7 @@ def survey():
         elif n == 'UOB' and abs(b.shape.centroid.x + 136) < 6 and abs(b.shape.centroid.y + 448) < 6: b.style, b.color = OFFICE, '#b4b9bb'
         elif 'Assumption Cathedral' in n: b.style, b.color = CIVIC, '#b9674e'
         elif 'Unique' in n: b.style, b.color = RAW, '#a8a296'
+        elif k == 'temple' and b.id.startswith('12136749'): b.style, b.color = CIVIC, '#e6d3ae'
         elif k in ('temple',): b.style, b.color = TEMPLE, '#f0ece0'
         elif k in ('church', 'cathedral'): b.style, b.color = CIVIC, '#c9806a'
         elif k in ('parking', 'garages'): b.style, b.color = GARAGE, '#b9b4aa'

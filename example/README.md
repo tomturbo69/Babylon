@@ -9,7 +9,7 @@ Rico starts on Silom Road with a tuk-tuk. Twelve missions for Ploy and Uncle Lek
 - **Taxis and tuk-tuks:** E at the wheel starts a shift. Every passenger pays more the faster you are.
 - Orange markers start side jobs, and white dots on the map show lost mixtapes nearby.
 
-Landmarks are recreated from their outlines and heights: the pixel tower, the tower with the golden dome, the robot building, the unfinished "ghost tower", the cathedral and the towers across the river. Shops, brands and the story are invented.
+Landmarks are recreated from their outlines and heights: the pixel tower, the tower with the golden dome, the robot building, the unfinished "ghost tower", the cathedral, the colourful gate tower of the Hindu temple on Silom Road and the towers across the river. Shops, brands and the story are invented.
 
 The first version of the game, set in Miami in 1980, is still there as `Assets/Scenes/City.scene.json`. Both share all scripts; `Assets/Scripts/lib/town.ts` tells them apart.
 

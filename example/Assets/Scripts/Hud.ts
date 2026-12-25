@@ -225,7 +225,7 @@ export default class Hud extends Behaviour {
       this.el.combo!.style.opacity = this.combo > 1 ? '1' : '0'
     }
     const car = player.car
-    this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * 2.237)}</b> mph<small>${car.spec.mode === 'heli' || car.spec.mode === 'plane' ? `${Math.max(0, Math.round(car.node.position.y * 3.281))} ft, ` : ''}${car.title}</small>` : '')
+    this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * (town().bangkok ? 3.6 : 2.237))}</b> ${town().bangkok ? 'km/h' : 'mph'}<small>${car.spec.mode === 'heli' || car.spec.mode === 'plane' ? `${Math.max(0, Math.round(car.node.position.y * 3.281))} ft, ` : ''}${car.title}</small>` : '')
     this.el.cross!.style.display = !scoped && ((!car && player.weapon !== 'fists') || (car && (gun.driveBy || car.spec.armed || car.spec.mode === 'tank'))) ? '' : 'none'
     this.drawMap()
     this.nameStreet()
