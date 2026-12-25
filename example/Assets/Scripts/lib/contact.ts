@@ -66,7 +66,7 @@ export class ContactShadows {
       if ((c.spec.mode !== 'car' && c.spec.mode !== 'tank') || c.grounded < 2 || p.y < -1 || !near(p)) continue
       this.add(c.node.computeWorldMatrix().m, p, c.spec.size[0] * 1.42, c.spec.size[2] * 1.16, 0.88)
     }
-    for (const n of G.npcs) if (!n.idle && !n.down && n.grounded && near(n.node.position)) this.add(null, n.node.position, 0.72, 0.66, 0.4)
+    for (const n of G.npcs) if (!n.idle && !n.helpless && n.grounded && near(n.node.position)) this.add(null, n.node.position, 0.72, 0.66, 0.4)
     const { player } = G
     if (player && !player.car && player.grounded) this.add(null, player.node.position, 0.72, 0.66, 0.4)
     this.mesh.isVisible = this.count > 0

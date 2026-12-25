@@ -28,6 +28,7 @@ export default class CameraRig extends Behaviour {
   private idle = 9
   private tremor = 0
   private zoom = 0
+  private close = 0
 
   onStart() {
     this.node.rotationQuaternion = null
@@ -70,14 +71,15 @@ export default class CameraRig extends Behaviour {
     }
     const f = this.forward
     this.zoom = damp(this.zoom, aiming ? 1 : 0, 12, dt)
-    this.shoulder = damp(this.shoulder, car ? 0 : aiming ? 0.62 : 0.35, 10, dt)
+    this.close = damp(this.close, player.brawling ? 1 : 0, 3, dt)
+    this.shoulder = damp(this.shoulder, car ? 0 : aiming ? 0.62 : 0.35 + 0.35 * this.close, 10, dt)
     const p = player.position
     focus.set(p.x, p.y + (car ? car.spec.size[1] + 0.55 : player.state === 'dead' ? 0.6 : 1.62), p.z)
     const rx = Math.cos(this.yaw) * this.shoulder, rz = -Math.sin(this.yaw) * this.shoulder
     const ignore = car ? car.body : player.body
     if (this.shoulder > 0.05 && !cast(this.scene, focus, a.set(focus.x + rx * 1.4, focus.y, focus.z + rz * 1.4), ignore)) { focus.x += rx; focus.z += rz }
 
-    const far = !G.started ? 9 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : this.walkDistance
+    const far = !G.started ? 9 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : this.walkDistance - 1.1 * this.close
     wanted.copyFrom(focus); f.scaleAndAddToRef(-far, wanted)
     const wall = cast(this.scene, focus, wanted, ignore)
     const free = wall && G.targets.get(wall.id ?? '') === undefined ? Math.max(0.5, wall.distance - 0.3) : far

@@ -74,6 +74,41 @@ export const Sound = {
     burst(c, { volume: volume * 0.35, length: 0.5, from: 4200, to: 2600, type: 'bandpass', q: 5, delay: 0.03 })
   },
   thud(volume: number): void { const c = ready(); if (c) { burst(c, { volume: volume * 0.6, length: 0.12, from: 700, to: 90 }); tone(c, volume * 0.5, 130, 50, 0.12) } },
+  /** Fist or shoe on a body: the slap, the thump below it and, when it was a heavy one, something that cracks. */
+  smack(volume: number, power: number, kick: boolean): void {
+    const c = ready()
+    if (!c) return
+    burst(c, { volume: volume * 0.75, length: 0.05 + power * 0.03, from: kick ? 2400 : 4200, to: 500 })
+    burst(c, { volume: volume * 0.8, length: 0.13 + power * 0.1, from: 620, to: 70 })
+    tone(c, volume * (0.6 + power * 0.4), kick ? 118 : 150, 38, 0.14 + power * 0.1)
+    if (power > 0.55) for (let k = 0; k < 3; k++) burst(c, { volume: volume * 0.4, length: 0.022, from: 3000 + Math.random() * 2500, to: 1500, type: 'bandpass', q: 5, delay: 0.012 + k * 0.014 })
+    if (power > 0.9) burst(c, { volume: volume * 0.35, length: 0.6, from: 240, to: 40, delay: 0.03 })
+  },
+  /** A limb cutting the air. */
+  swing(volume: number, power: number): void { const c = ready(); if (c) burst(c, { volume: volume * (0.12 + power * 0.16), length: 0.13 + power * 0.1, from: 500 + 500 * power, to: 2600, type: 'bandpass', q: 1.6 }) },
+  /** Forearms take the blow. */
+  guard(volume: number): void { const c = ready(); if (c) { burst(c, { volume: volume * 0.55, length: 0.07, from: 1300, to: 180 }); tone(c, volume * 0.35, 190, 90, 0.07) } },
+  /** The breath a blow or an effort drives out. `pitch` is the voice in hertz. */
+  grunt(volume: number, pitch: number, long = 0.2): void {
+    const c = ready()
+    if (!c || volume < 0.01) return
+    const t = c.currentTime, voice = c.createOscillator(), low = c.createBiquadFilter(), high = c.createBiquadFilter(), gain = c.createGain(), second = c.createGain()
+    voice.type = 'sawtooth'
+    voice.frequency.setValueAtTime(pitch * 1.15, t); voice.frequency.exponentialRampToValueAtTime(pitch * 0.72, t + long)
+    low.type = high.type = 'bandpass'; low.frequency.value = 480 + pitch; high.frequency.value = 1100 + pitch * 1.5; low.Q.value = 5; high.Q.value = 7
+    second.gain.value = 0.5
+    gain.gain.setValueAtTime(0.0005, t); gain.gain.exponentialRampToValueAtTime(volume, t + 0.02); gain.gain.exponentialRampToValueAtTime(0.0005, t + long)
+    voice.connect(low).connect(gain); voice.connect(high).connect(second).connect(gain); gain.connect(master)
+    voice.start(t); voice.stop(t + long)
+    burst(c, { volume: volume * 0.3, length: long, from: 1500, to: 500, type: 'bandpass', q: 1.2 })
+  },
+  /** Onlookers. */
+  crowd(volume: number): void {
+    const c = ready()
+    if (!c) return
+    for (let k = 0; k < 7; k++) { const f = 170 + Math.random() * 230; this.grunt(volume * 0.22, f, 0.5 + Math.random() * 0.5) }
+    burst(c, { volume: volume * 0.3, length: 1.3, from: 900, to: 1300, type: 'bandpass', q: 0.8 })
+  },
   ricochet(volume: number): void { const c = ready(); if (c) burst(c, { volume: volume * 0.3, length: 0.14, from: 5200, to: 1800, type: 'bandpass', q: 6 }) },
   step(volume: number): void { const c = ready(); if (c) burst(c, { volume: volume * 0.2, length: 0.07, from: 700, to: 200 }) },
   click(): void { const c = ready(); if (c) burst(c, { volume: 0.16, length: 0.05, from: 3600, to: 1800, type: 'bandpass', q: 3 }) },

@@ -1,16 +1,22 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
+import { along, attract, impact, type Blow, type Outcome } from './lib/fists'
 import { HumanRig } from './lib/human'
 import { AIRFIELD, CURB, PLACES } from './lib/layout'
+import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
-import { angleDelta, cast, clamp, damp, personBody, rand } from './lib/util'
+import { angleDelta, cast, clamp, damp, flatDistance, personBody, rand } from './lib/util'
 import { WEAPONS, WEAPON_KEYS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
+import { Wounds } from './lib/wounds'
+import type Npc from './Npc'
 import type Vehicle from './Vehicle'
 
 const SAVE = 'neon-bay-money'
 const move = new Vector3(), velocity = new Vector3(), a = new Vector3(), b = new Vector3(), muzzle = new Vector3(), aimAt = new Vector3(), chest = new Vector3()
+
+const RANK: Record<Outcome, number> = { missed: 0, blocked: 1, parried: 1, hit: 2, floored: 3, out: 4 }
 
 /** The hero: walking, shooting, getting in and out of cars, health and money. */
 export default class Player extends Behaviour implements Target {
@@ -43,10 +49,32 @@ export default class Player extends Behaviour implements Target {
   private steps = 0
   private jump = false
   private stopRadio: (() => void) | null = null
+  // --- Fist fights ---
+  /** Counts the blows thrown, so that opponents notice each one once. */
+  strike = 0
+  /** Blows landed in a row. */
+  combo = 0
+  /** Whoever the hero is dealing with. */
+  foe: Npc | null = null
+  private wounds!: Wounds
+  private comboLeft = 0
+  /** Seconds since the last blow given or taken. */
+  private heat = 99
+  private history = ''
+  private queued: 'P' | 'K' | '' = ''
+  private pause = 0
+  private held = 0
+  private landed = true
+  private blockTime = 0
+  private blocking = false
+  private stagger = 0
+  private dodge = 0
+  private readonly lunge = new Vector3()
   private station = Math.floor(Math.random() * STATIONS.length)
 
   onStart() {
     this.rig = new HumanRig(this.entity)
+    this.wounds = new Wounds(this.entity.meshes)
     void this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 }).then(guns => this.rig.equip(guns))
     this.rig.hold(this.weapon)
     if (this.body) personBody(this.body, this.scene, true)
@@ -65,6 +93,8 @@ export default class Player extends Behaviour implements Target {
   /** Direction the hero faces, in radians. */
   get facing(): number { return this.rig.yaw }
   get aiming(): boolean { return this.raised > 0 }
+  /** Squaring up to somebody with bare hands. */
+  get brawling(): boolean { return this.weapon === 'fists' && !this.car && this.heat < 7 && !!this.foe }
   get speed(): number { return this.car ? Math.abs(this.car.speed) : Math.hypot(velocity.x, velocity.z) }
   pay(amount: number) {
     this.money = Math.max(0, this.money + Math.round(amount))
@@ -106,14 +136,25 @@ export default class Player extends Behaviour implements Target {
     if (this.state !== 'alive') { if (landed) body.setLinearVelocity(velocity.set(0, velocity.y, 0)); return }
 
     const { input } = this, yaw = G.camera?.yaw ?? 0
+    if (this.dodge > 0 || this.stagger > 0 || this.rig.striking) {
+      // Blows carry the hero to the opponent; blows taken push the hero back.
+      if (this.dodge > 0) { velocity.x = this.lunge.x * 6.4; velocity.z = this.lunge.z * 6.4 }
+      else if (this.stagger > 0) { velocity.x = damp(velocity.x, 0, 5, dt); velocity.z = damp(velocity.z, 0, 5, dt) }
+      else if (landed) { const go = this.landed ? 0 : 1; velocity.x = damp(velocity.x, this.lunge.x * go, 26, dt); velocity.z = damp(velocity.z, this.lunge.z * go, 26, dt) }
+      body.setLinearVelocity(velocity)
+      this.jump = false
+      G.game?.pushOut(p, 0.35)
+      return
+    }
     let x = 0, z = 0
     if (G.started) { x = input.axis('horizontal'); z = input.axis('vertical') }
     const length = Math.hypot(x, z), aiming = this.aiming
-    const pace = length < 0.1 ? 0 : aiming ? 3 : input.isDown('ShiftLeft') || input.padDown(10) ? this.sprintSpeed : this.jogSpeed
+    const sprint = input.isDown('ShiftLeft') || input.padDown(10), square = this.brawling && !sprint
+    const pace = length < 0.1 ? 0 : this.blocking ? 1.6 : aiming || square ? 3 : sprint ? this.sprintSpeed : this.jogSpeed
     move.set(0, 0, 0)
     if (length > 0.1) {
       move.set((x * Math.cos(yaw) + z * Math.sin(yaw)) / length, 0, (z * Math.cos(yaw) - x * Math.sin(yaw)) / length)
-      if (!aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(move.x, move.z)) * (1 - Math.exp(-14 * dt))
+      if (!aiming && !square) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(move.x, move.z)) * (1 - Math.exp(-14 * dt))
     }
     const rate = landed ? 14 : 2.5
     velocity.x = damp(velocity.x, move.x * pace, rate, dt)
@@ -136,16 +177,20 @@ export default class Player extends Behaviour implements Target {
 
     if (this.state === 'alive' && G.started && !G.hud?.shopOpen) {
       if (input.pressed('KeyF') || input.pressed('KeyE') || input.padPressed(3)) { if (!G.game?.interact(input.pressed('KeyE'))) { if (this.car) this.leaveCar(); else this.enterCar() } }
+      this.updateFight(dt)
       this.updateWeapon(dt)
       if (this.car) this.drive()
-      else if (input.pressed('Space') || input.padPressed(0)) this.jump = true
+      else if (input.pressed('Space') || input.padPressed(0)) { if (!this.sidestep()) this.jump = true }
     } else if (this.car) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true }
 
     if (this.car) { this.sit(dt, this.car); return }
     if (this.state === 'dead') { this.rig.updateLimp(dt); return }
+    const square = this.brawling && !(input.isDown('ShiftLeft') || input.padDown(10)), foe = this.foe
+    if (foe && (square || (this.rig.striking && !this.landed)) && !this.aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(foe.node.position.x - this.node.position.x, foe.node.position.z - this.node.position.z)) * (1 - Math.exp(-16 * dt))
     if (this.aiming && G.camera) this.rig.yaw += angleDelta(this.rig.yaw, G.camera.yaw) * (1 - Math.exp(-22 * dt))
     const speed = Math.hypot(velocity.x, velocity.z)
-    this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0 })
+    this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0,
+      fight: square || this.blocking || this.stagger > 0, block: this.blocking, back: (square || this.stagger > 0) && velocity.x * Math.sin(this.rig.yaw) + velocity.z * Math.cos(this.rig.yaw) < -0.3 })
     if (this.grounded && speed > 1 && (this.steps += speed * dt) > 2.1) { this.steps = 0; Sound.step(0.5 + speed / 16) }
   }
 
@@ -250,13 +295,14 @@ export default class Player extends Behaviour implements Target {
       rounds.loaded += n
       rounds.spare -= n
     }
+    // Bare hands have a chapter of their own, and nobody shoots in the middle of a kick.
     const armed = this.weapon !== 'fists'
-    if (armed && input.pressed('KeyR') && rounds.loaded < gun.magazine) this.reload()
-    if (armed && (input.mouseDown('right') || input.padDown(4)) && !this.car) this.raised = Math.max(this.raised, 0.12)
+    if (!armed || (this.rig.striking && !this.car)) return
+    if (input.pressed('KeyR') && rounds.loaded < gun.magazine) this.reload()
+    if ((input.mouseDown('right') || input.padDown(4)) && !this.car) this.raised = Math.max(this.raised, 0.12)
     const fire = gun.auto ? input.mouseDown() || input.padDown(5) : input.mousePressed() || input.padPressed(5)
     if (!fire || this.cooldown > 0 || this.reloading > 0) return
     if (this.car && !gun.driveBy) return
-    if (!armed) { this.punch(); return }
     if (rounds.loaded <= 0) { if (rounds.spare > 0) this.reload(); else { Sound.click(); this.cooldown = 0.25 } return }
     rounds.loaded--
     if (gun.thrown) this.toss(); else this.shoot()
@@ -281,20 +327,152 @@ export default class Player extends Behaviour implements Target {
     G.effects?.toss(kind, from, speed, 'player')
     if (near) G.hud?.toast('Charge placed. G sets it off.')
   }
-  private punch() {
-    this.cooldown = WEAPONS.fists.delay
-    this.rig.punch()
-    chest.copyFrom(this.node.position); chest.y += 1.2
-    const yaw = this.rig.yaw
-    let hit = false
+  // --- Fist fights ------------------------------------------------------------------------------------------------------
+  /** The one who matters most: near, and in the direction the hero walks or looks. */
+  private seek(range: number): Npc | null {
+    const p = this.node.position, yaw = move.lengthSquared() > 0.01 ? Math.atan2(move.x, move.z) : G.camera?.yaw ?? this.rig.yaw
+    let best: Npc | null = null, least = Infinity
     for (const n of G.npcs) {
-      const dx = n.node.position.x - chest.x, dz = n.node.position.z - chest.z, d = Math.hypot(dx, dz)
-      if (n.down || !n.entity.enabled || d > 1.7 || Math.abs(angleDelta(yaw, Math.atan2(dx, dz))) > 0.9) continue
-      n.damage(WEAPONS.fists.damage, 'player', new Vector3(dx / d * 90, 20, dz / d * 90))
-      hit = true
-      break
+      if (n.idle || n.down || !n.entity.enabled) continue
+      const q = n.node.position, d = Math.hypot(q.x - p.x, q.z - p.z)
+      if (d > range || Math.abs(q.y - p.y) > 1.3) continue
+      const cost = d + Math.abs(angleDelta(yaw, Math.atan2(q.x - p.x, q.z - p.z))) * 1.1 - (n === this.foe ? 0.5 : 0) + (n.onFloor ? 1.2 : 0) - (n.angry > 0 || n.hostile ? 1.5 : 0)
+      if (cost < least) { least = cost; best = n }
     }
-    if (hit) Sound.thud(0.8)
+    return best
+  }
+  private updateFight(dt: number) {
+    const { input, rig } = this
+    this.wounds.fist = this.weapon === 'fists' && !this.car ? rig.fists : 0
+    this.heat += dt; this.pause += dt
+    this.stagger -= dt; this.dodge -= dt
+    if ((this.comboLeft -= dt) < 0) this.combo = 0
+    if (this.hurt > 60 && this.wounds.any) this.wounds.heal()
+    if (this.car) { this.foe = null; this.blocking = false; return }
+    const bare = this.weapon === 'fists', p = this.node.position
+    if (!rig.striking) {
+      const near = this.seek(this.heat < 7 ? 6 : 3)
+      this.foe = near && (this.heat < 7 || near.angry > 0 || near.hostile) ? near : null
+      if (this.foe && (this.foe.angry > 0 || (this.foe.hostile && this.foe.unarmed)) && this.heat > 6) this.heat = 6
+    }
+    const block = bare && !rig.striking && this.dodge <= 0 && (input.isDown('KeyQ') || input.padDown(4))
+    this.blockTime = block ? this.blockTime + dt : 0
+    this.blocking = block
+
+    this.held = bare && (input.mouseDown() || input.padDown(5)) ? this.held + dt : 0
+    if (bare && (input.mousePressed() || input.padPressed(5))) this.queued = 'P'
+    if (input.pressed('KeyV') || (bare && (input.mousePressed('right') || input.padPressed(2)))) this.queued = 'K'
+    const blow = rig.striking, t = rig.progress
+    if (blow && !this.landed && t >= blow.hit) this.land()
+    if (this.stagger > 0 || this.dodge > 0 || (blow && t < blow.free)) return
+    // Holding the button swings from far behind.
+    if (!this.queued && this.held > 0.34 && this.held < 9) { this.held = 9; this.begin('haymaker', 'P'); return }
+    const key = this.queued
+    if (!key || (!blow && this.cooldown > 0.35)) return
+    this.queued = ''
+    if (this.pause > 0.75) this.history = ''
+    const speed = Math.hypot(velocity.x, velocity.z), foe = this.seek(3.4), fallen = foe?.onFloor && Math.hypot(foe.node.position.x - p.x, foe.node.position.z - p.z) < 2.4
+    this.history = (this.history + key).slice(-9)
+    const id: MoveId = fallen ? 'stomp' : speed > 6 && this.grounded ? (key === 'K' ? 'flying' : 'haymaker') : chain(this.history)
+    this.begin(id, key)
+    // A kick ends what the punches began.
+    if (id === 'roundhouse' || id === 'uppercut' || fallen) this.history = ''
+  }
+  private begin(id: MoveId, key: 'P' | 'K') {
+    const { rig } = this, p = this.node.position
+    const foe = this.seek(id === 'flying' ? 6 : 3.4)
+    this.blocking = false
+    rig.strike(id)
+    const blow = rig.striking!, before = blow.hit * blow.seconds
+    this.strike++
+    this.landed = false
+    this.pause = 0
+    this.raised = 0
+    this.cooldown = blow.seconds * blow.free
+    if (foe) { this.foe = foe; this.heat = Math.min(this.heat, 5) }
+    if (foe) {
+      along(p, foe.node.position, this.lunge)
+      const gap = flatDistance(p, foe.node.position) - (blow.kick ? 1.2 : 1)
+      this.lunge.scaleInPlace(clamp(gap / before, 0, id === 'flying' ? 11 : 7))
+    } else {
+      if (move.lengthSquared() > 0.01) this.rig.yaw = Math.atan2(move.x, move.z)
+      else if (key === 'P' || this.weapon !== 'fists') this.rig.yaw = G.camera?.yaw ?? this.rig.yaw
+      this.lunge.set(Math.sin(rig.yaw), 0, Math.cos(rig.yaw)).scaleInPlace(id === 'flying' ? 8 : 1.2)
+    }
+    if (id === 'flying' && this.body) { this.body.setLinearVelocity(velocity.set(this.lunge.x, 3.1, this.lunge.z)); this.grounded = false }
+    Sound.swing(0.8, blow.power)
+    if (blow.power > 0.5) Sound.grunt(0.22, 118, 0.17)
+  }
+  /** The moment fist or foot arrives. */
+  private land() {
+    const { rig } = this, blow = rig.striking!, p = this.node.position
+    this.landed = true
+    const reached = [...G.npcs].filter(n => !n.idle && !n.down && n.entity.enabled && Math.abs(n.node.position.y - p.y) < 1.3)
+      .map(n => ({ n, d: flatDistance(p, n.node.position), turn: Math.abs(angleDelta(rig.yaw, Math.atan2(n.node.position.x - p.x, n.node.position.z - p.z))) }))
+      // Someone on the ground is longer than wide.
+      .filter(x => x.d < blow.reach + (x.n.onFloor ? 0.9 : 0.1) && x.turn < (blow.wide ? 1.15 : 0.8) && (!x.n.onFloor || blow.id === 'stomp' || blow.id === 'low')).sort((x, y) => x.d - y.d)
+    let best: Outcome = 'missed'
+    const scale = 1 + Math.min(this.combo, 10) * 0.03
+    for (const { n } of blow.wide ? reached.slice(0, 3) : reached.slice(0, 1)) {
+      const outcome = n.struck({ move: blow, from: p, scale })
+      if (RANK[outcome] > RANK[best]) best = outcome
+      if (outcome !== 'blocked') this.combo++
+    }
+    if (best === 'missed') { this.hitThing(blow.reach, blow.power, !!blow.kick); return }
+    this.heat = 0
+    this.comboLeft = 2.6
+    G.hud?.hitMarker(RANK[best] >= RANK.floored)
+    G.camera?.shake(0.22 + 0.5 * blow.power)
+    if (best === 'out') G.effects?.hold(blow.power > 0.7 ? 620 : 380, 0.22)
+    else if (best !== 'blocked') G.effects?.hold(35 + 75 * blow.power, 0.05)
+    if (!blow.kick && best !== 'blocked' && blow.power > 0.4) { rig.joint(blow.spin < 0 ? 'fistL' : 'fistR', chest); G.effects?.puff('blood', chest, 2, 0.03, 0.4) }
+  }
+  /** Walls, cars and street furniture. */
+  private hitThing(reach: number, power: number, kick: boolean) {
+    const p = this.node.position, h = kick ? 0.8 : 1.35, yaw = this.rig.yaw
+    const hit = cast(this.scene, a.set(p.x, p.y + h, p.z), b.set(p.x + Math.sin(yaw) * reach, p.y + h, p.z + Math.cos(yaw) * reach), this.body)
+    if (!hit) return
+    const target = G.targets.get(hit.id ?? ''), at = hit.point.clone()
+    if (target?.bleeds) return
+    G.effects?.puff('dust', at, 4)
+    Sound.thud(0.5 + power * 0.4)
+    G.camera?.shake(0.15 + 0.2 * power)
+    if (target) { target.damage(kick ? 9 : 4, 'player', new Vector3(Math.sin(yaw), 0.1, Math.cos(yaw)).scale(400 * power)); Sound.crash(0.25 * power) }
+  }
+  /** A quick step out of the line, during which nothing lands. */
+  private sidestep(): boolean {
+    if (!this.brawling || !this.grounded || this.dodge > -0.25 || move.lengthSquared() < 0.01) return false
+    this.rig.drop()
+    this.lunge.copyFrom(move)
+    this.dodge = 0.26
+    this.queued = ''
+    Sound.swing(0.6, 0.4)
+    return true
+  }
+  /** An opponent's blow arrives. */
+  struck(blow: Blow): Outcome {
+    if (this.state !== 'alive' || this.car || this.dodge > 0) return 'missed'
+    const { move: m, from, scale } = blow, p = this.node.position, { rig } = this
+    const faces = Math.abs(angleDelta(rig.yaw, Math.atan2(from.x - p.x, from.z - p.z))) < 1.3
+    this.heat = 0
+    attract(p, this.time.elapsed)
+    if (this.blocking && faces) {
+      Sound.guard(0.9)
+      if (this.blockTime < 0.24) { G.camera?.shake(0.3); G.effects?.hold(170, 0.18); G.effects?.puff('dust', rig.joint('fistL', chest), 4); return 'parried' }
+      rig.flinch((p.x - from.x) * 0.5, (p.z - from.z) * 0.5, m.power * 0.4, 0, 0.2)
+      G.camera?.shake(0.12 + 0.2 * m.power)
+      this.damage(m.damage * scale * 0.15, 'npc')
+      return 'blocked'
+    }
+    impact(rig, this.wounds, p, blow)
+    Sound.grunt(0.3 + 0.2 * m.power, 122, 0.16 + 0.16 * m.power)
+    G.camera?.shake(0.35 + 0.5 * m.power)
+    this.combo = 0
+    this.damage(m.damage * scale, 'npc')
+    if (this.state !== 'alive') return 'out'
+    // Light blows do not stop a swing that has begun.
+    if (m.power > 0.4 || !rig.striking) { rig.drop(); this.landed = true; this.queued = ''; this.stagger = 0.1 + 0.32 * m.power; along(from, p, this.lunge); this.body?.getLinearVelocityToRef(velocity); this.body?.setLinearVelocity(velocity.set(this.lunge.x * (0.6 + 3.4 * m.power), velocity.y, this.lunge.z * (0.6 + 3.4 * m.power))) }
+    return 'hit'
   }
   get scoped(): number { return this.aiming && !this.car && this.input.mouseDown('right') ? WEAPONS[this.weapon].scope ?? 0 : 0 }
   private shoot() {
@@ -358,6 +536,7 @@ export default class Player extends Behaviour implements Target {
     G.wanted?.clear()
     this.state = 'alive'
     this.health = 100
+    this.wounds.heal()
     this.armor = 0
     this.warp(place.x, place.z)
   }

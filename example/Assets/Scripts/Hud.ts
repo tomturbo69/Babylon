@@ -30,6 +30,8 @@ const CSS = `
 .nb-hit{inset:0;margin:auto;width:26px;height:26px;opacity:0;background:linear-gradient(45deg,transparent 47%,#fff 47% 53%,transparent 53%),linear-gradient(-45deg,transparent 47%,#fff 47% 53%,transparent 53%)}
 .nb-scope{inset:0;display:none;background:radial-gradient(circle at center,transparent 0 37vh,#050505 37.6vh)}.nb-scope:before,.nb-scope:after{content:"";position:absolute;background:rgba(0,0,0,.8)}.nb-scope:before{left:50%;top:0;bottom:0;width:1.5px}.nb-scope:after{top:50%;left:0;right:0;height:1.5px}
 .nb-hurt{inset:0;opacity:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(190,0,20,.75))}
+.nb-foe{left:50%;top:34px;width:300px;margin-left:-150px;text-align:center;opacity:0;transition:opacity .25s;font-size:14px;letter-spacing:.04em}.nb-foe i{display:block;height:7px;margin-top:5px;border-radius:2px;background:rgba(0,0,0,.55);overflow:hidden}.nb-foe u{display:block;height:100%;transform-origin:left;background:#d3192e;transition:transform .12s}
+.nb-combo{right:17%;top:42%;text-align:center;font:italic 900 58px/1 "Segoe UI",system-ui;color:#fff;opacity:0;transition:opacity .2s;text-shadow:0 0 18px #ff2a45,0 3px 8px #000}.nb-combo small{display:block;font-size:17px;letter-spacing:.12em;color:#ff8f9c}
 .nb-big{inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;font:italic 900 clamp(44px,8vw,108px)/1 "Segoe UI",system-ui;letter-spacing:.02em}
 .nb-big small{display:block;font:600 22px/1.4 "Segoe UI",system-ui;margin-top:14px;letter-spacing:0}
 .nb-title{inset:0;display:grid;align-content:center;padding-left:8vw;background:linear-gradient(90deg,rgba(18,6,38,.78),rgba(18,6,38,.12) 62%,transparent);transition:opacity .6s}
@@ -44,7 +46,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause']]
 /** Colours of the blocks on the map. */
 const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
 /** The big map shows this part of the world. */
@@ -82,6 +84,7 @@ export default class Hud extends Behaviour {
       <div class="nb-map"><canvas width="464" height="336" data-k="map"></canvas><div class="nb-bars"><i><u data-k="health"></u></i><i><u data-k="armor"></u></i></div></div>
       <div class="nb-speed" data-k="speed"></div><div class="nb-goal" data-k="goal"></div><div class="nb-say" data-k="say" role="status"></div>
       <div class="nb-toast" data-k="toasts"></div><div class="nb-cross" data-k="cross"></div><div class="nb-hit" data-k="hit"></div>
+      <div class="nb-foe" data-k="foe"><span data-k="foeName"></span><i><u data-k="foeHealth"></u></i></div><div class="nb-combo" data-k="combo"></div>
       <div class="nb-big" data-k="big"></div>
       <div class="nb-shop" data-k="shop"></div>
       <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
@@ -163,6 +166,7 @@ export default class Hud extends Behaviour {
     }
   }
   private opened = false
+  private combo = 0
 
   // --- Every frame ------------------------------------------------------------------------------------------------------
   private text(key: string, value: string) { if (this.shown[key] !== value) { this.shown[key] = value; this.el[key]!.textContent = value } }
@@ -194,6 +198,14 @@ export default class Hud extends Behaviour {
     else this.html('gun', gun.thrown ? `${gun.name} <b>${(rounds?.loaded ?? 0) + (rounds?.spare ?? 0)}</b>` : gun.magazine ? `${gun.name} <b>${player.reloading > 0 ? '--' : rounds?.loaded}</b> / ${rounds?.spare}` : gun.name)
     this.width('health', player.health / 100)
     this.width('armor', player.armor / 100)
+    const foe = player.brawling ? player.foe : null
+    this.el.foe!.style.opacity = foe ? '1' : '0'
+    if (foe) { this.text('foeName', foe.role === 'cop' ? 'Police officer' : foe.hard ? 'Brawler' : 'Passer-by'); this.width('foeHealth', foe.health / foe.full) }
+    if (player.combo !== this.combo) {
+      if (player.combo > this.combo && player.combo > 1) { this.html('combo', `${player.combo}<small>${player.combo > 11 ? 'UNSTOPPABLE' : player.combo > 7 ? 'BRUTAL' : 'HITS'}</small>`); this.el.combo!.animate([{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], 160) }
+      this.combo = player.combo
+      this.el.combo!.style.opacity = this.combo > 1 ? '1' : '0'
+    }
     const car = player.car
     this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * 2.237)}</b> mph<small>${car.spec.mode === 'heli' || car.spec.mode === 'plane' ? `${Math.max(0, Math.round(car.node.position.y * 3.281))} ft, ` : ''}${car.title}</small>` : '')
     this.el.cross!.style.display = !scoped && ((!car && player.weapon !== 'fists') || (car && (gun.driveBy || car.spec.armed || car.spec.mode === 'tank'))) ? '' : 'none'

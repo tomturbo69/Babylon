@@ -24,6 +24,24 @@ export const EXTRAS: readonly Extra[] = [
   rampage({ x: blockCenter(1) - 35, z: blockCenter(4) }, 'smg', 240),
   rampage({ x: blockCenter(5), z: blockCenter(5) - 35 }, 'rifle', 180),
   {
+    title: 'Bare Knuckles', about: 'Three rounds down at the docks, fists and feet only', at: { x: 278, z: -82 }, reward: 2500,
+    async run(job) {
+      const player = G.player!, ring = { x: 278, z: -82 }
+      player.equip('fists')
+      job.each(() => {
+        if (player.weapon !== 'fists') job.fail('No weapons. That was the rule.')
+        else if (flatDistance(player.position, ring as never) > 32) job.fail('You ran away.')
+      })
+      job.chat(['Bookie', 'Left button punches, right button kicks, Q covers up. No guns. Three rounds.'])
+      for (const [round, count, health] of [[1, 1, 90], [2, 2, 100], [3, 3, 120]] as const) {
+        const list = job.crew(count, { x: ring.x, z: ring.z - 5 }, 2, ['fists'], true)
+        for (const n of list) { n.health = n.full = health }
+        await job.kill(list, `Round ${round} of 3`)
+        if (round < 3) { player.health = Math.min(100, player.health + 35); await job.pause(2.5) }
+      }
+    },
+  },
+  {
     title: 'Bay Loop', about: 'Once round the city against the clock', at: { x: roadLine(4) + 4, z: roadLine(1) + 22 }, reward: 1200, needs: 'car',
     async run(job) {
       const car = G.player!.car!

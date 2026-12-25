@@ -3,6 +3,7 @@ import { lampLit } from './lamplight'
 import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import type { Entity } from '@studio/runtime'
 import { CLIPS, JOINTS, PARENTS, type Clip } from './clips'
+import { BLOCK, GUARD, MOVES, figure, pose as strike, type Move, type MoveId } from './moves'
 import { clamp, damp } from './util'
 import { WEAPONS, type WeaponId } from './weapons'
 
@@ -18,6 +19,12 @@ export interface Pose {
   back?: boolean
   /** At the wheel. */
   sit?: boolean
+  /** Fists up, left foot ahead. */
+  fight?: boolean
+  /** Hides behind the forearms. */
+  block?: boolean
+  /** On the way back to one's feet: 0 = on hands and knees, 1 = standing. */
+  rise?: number
   /** What to do while standing. */
   idle?: 'talk' | 'phone'
 }
@@ -65,6 +72,7 @@ function fromAxes(out: Q, o: number, x: Vector3, y: Vector3, z: Vector3): void {
   out[o] = a; out[o + 1] = b; out[o + 2] = c; out[o + 3] = w
 }
 const tmp = new Float32Array(16)
+const feet = [new Vector3(), new Vector3()] as const, soles = new Float32Array(8)
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), v6 = new Vector3(), axis = new Vector3()
 const target = new Vector3(), hand = new Vector3(), dir = new Vector3(), aimDir = new Vector3()
 
@@ -100,6 +108,21 @@ export class HumanRig {
   private limp = 0
   private shown = true
   private readonly muzzleAt = new Vector3()
+  // --- Fist fights ---
+  private stance = 0
+  private block = 0
+  private move: Move | null = null
+  private moveTime = 0
+  private readonly figure = figure()
+  /** Offset of the hips from where the recorded motion has them. */
+  private readonly shift = new Vector3()
+  /** How far blows have bent the body: forward, sideways, turned; and the head on top of that. Springs bring it back. */
+  private readonly bent = new Float32Array(6)
+  private readonly bending = new Float32Array(6)
+  private readonly before = new Float32Array(N * 4)
+  private readonly shiftBefore = new Vector3()
+  private heightBefore = 0
+  private fade = 0
 
   constructor(private readonly entity: Entity, female = false) {
     const nodes = entity.node.getChildTransformNodes(false)
@@ -165,6 +188,30 @@ export class HumanRig {
     return mesh
   }
   punch(): void { this.swing = 1 }
+  /** Starts a blow; `update` carries it out. */
+  strike(id: MoveId): void { this.move = MOVES[id]; this.moveTime = 0; this.stance = Math.max(this.stance, 0.5) }
+  /** How far the hands are clenched. */
+  get fists(): number { return this.stance > 0.02 ? Math.min(1, this.stance * 1.2) : 0 }
+  /** The blow under way and how much of it is over. */
+  get striking(): Move | null { return this.move }
+  get progress(): number { return this.move ? this.moveTime / this.move.seconds : 1 }
+  drop(): void { if (this.move) { this.move = null; this.blend(0.18) } }
+  /** Someone landed a blow that pushes along (x, z) in the world. `spin` turns the head, `head` is how much of it the head takes. */
+  flinch(x: number, z: number, power: number, spin: number, head: number): void {
+    const c = Math.cos(this.yaw), s = Math.sin(this.yaw), ahead = x * s + z * c, left = -(x * c - z * s), b = this.bending, k = 3 + power * 7
+    b[0]! += ahead * k * (1.25 - head * 0.6); b[1]! -= left * k * 0.8; b[2]! -= spin * k * 0.5
+    b[3]! += ahead * k * 1.5 * head; b[4]! -= left * k * head; b[5]! -= spin * k * 1.5 * head
+  }
+  /** Goes over smoothly from the current pose to whatever comes next. */
+  blend(seconds: number): void { this.before.set(this.local); this.shiftBefore.copyFrom(this.shift); this.heightBefore = this.height; this.fade = this.fadeTime = seconds }
+  private fadeTime = 1
+  /** Where a joint is in the world. */
+  joint(name: 'head' | 'chest' | 'fistL' | 'fistR' | 'footL' | 'footR', out: Vector3): Vector3 {
+    this.place(name === 'head' ? HEAD : name === 'chest' ? 4 : name === 'fistL' ? ARM_L + 2 : name === 'fistR' ? ARM_R + 2 : name === 'footL' ? THIGH_L + 2 : THIGH_R + 2, out)
+    if (name === 'head') out.y += 0.09
+    this.toWorld(out, true)
+    return out
+  }
   recoil(): void { this.kick = 1 }
   /** Where shots leave the weapon. */
   muzzle(out: Vector3): Vector3 { return out.copyFrom(this.muzzleAt) }
@@ -214,17 +261,17 @@ export class HumanRig {
   private place(joint: number, out: Vector3): Vector3 {
     out.set(0, 0, 0)
     for (let j = joint; j > 0; j = PARENTS[j]!) { const r = this.rest[j]!; addTurned(out, this.model, PARENTS[j]! * 4, r.x * CM, r.y * CM, r.z * CM) }
-    out.y += this.height * this.leg
+    out.addInPlaceFromFloats(this.shift.x, this.height * this.leg + this.shift.y, this.shift.z)
     return out
   }
-  /** Bends an arm so that the wrist gets to `target`, with the hand pointing along `dir`. The elbow gives way towards `pole`. */
-  private reach(arm: number, poleX: number, weight: number): void {
+  /** Bends an arm or a leg so that its end gets to `target`. The elbow or knee gives way towards the pole. */
+  private reach(arm: number, poleX: number, weight: number, poleY = -1, poleZ = -0.15): void {
     if (weight < 0.01) return
     const { local, model } = this, shoulder = this.place(arm, v1), L1 = this.rest[arm + 1]!.length() * CM, L2 = this.rest[arm + 2]!.length() * CM
     const to = target.subtractToRef(shoulder, v2), d = clamp(to.length(), 0.12, L1 + L2 - 0.004)
     to.normalize()
     const c = clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1), s = Math.sqrt(1 - c * c)
-    const pole = v3.set(poleX, -1, -0.15), along = Vector3.Dot(pole, to)
+    const pole = v3.set(poleX, poleY, poleZ), along = Vector3.Dot(pole, to)
     pole.set(pole.x - to.x * along, pole.y - to.y * along, pole.z - to.z * along).normalize()
     const upper = v4.set(to.x * c + pole.x * s, to.y * c + pole.y * s, to.z * c + pole.z * s)
     const fore = v5.set((to.x * d - upper.x * L1) / L2, (to.y * d - upper.y * L1) / L2, (to.z * d - upper.z * L1) / L2).normalize()
@@ -258,7 +305,17 @@ export class HumanRig {
     this.swing = Math.max(0, this.swing - dt * 3)
     this.kick = damp(this.kick, 0, 16, dt)
     this.speed = damp(this.speed, pose.speed, 12, dt)
+    if (this.move && (this.moveTime += dt) >= this.move.seconds) this.move = null
+    this.stance = damp(this.stance, pose.fight || this.move ? 1 : 0, this.move ? 22 : 9, dt)
+    this.block = damp(this.block, pose.block ? 1 : 0, 20, dt)
+    this.shift.setAll(0)
+    // Stiff enough to snap back within half a second, soft enough to overshoot a little.
+    for (let k = 0, left = Math.min(dt, 0.05); k < 2; k++) for (let i = 0; i < 6; i++) {
+      this.bending[i]! += (-190 * this.bent[i]! - 17 * this.bending[i]!) * left / 2
+      this.bent[i] = clamp(this.bent[i]! + this.bending[i]! * left / 2, -0.95, 0.95)
+    }
     this.clock += dt
+    this.fade = Math.max(0, this.fade - dt)
     const { speed } = this
     this.local.fill(0)
     this.height = 0
@@ -278,7 +335,77 @@ export class HumanRig {
     if (this.air > 0.02) {
       this.bend(THIGH_L, 0.75 * this.air); this.bend(THIGH_L + 1, -1.0 * this.air); this.bend(THIGH_R + 1, -0.6 * this.air)
     }
+    if (!this.sit) this.brace(clamp(speed / 0.9, 0, 1), pose.rise)
     this.finish(pose.pitch)
+  }
+
+  /** Turns a joint about an axis of the body, the root included. */
+  private lean(joint: number, x: number, y: number, z: number, angle: number): void {
+    if (Math.abs(angle) < 0.001) return
+    if (joint) { this.twist(joint, x, y, z, angle); return }
+    const s = Math.sin(angle / 2)
+    tmp[0] = x * s; tmp[1] = y * s; tmp[2] = z * s; tmp[3] = Math.cos(angle / 2)
+    mul(tmp, 4, tmp, 0, this.local, 0)
+    this.local.set(tmp.subarray(4, 8), 0)
+  }
+  /** Stance, blows, blows taken and getting up: moves the hips and the chest while the feet stay where they stand. */
+  private brace(moving: number, rise = 1): void {
+    const { stance, bent, figure: f, local, model, shift } = this, down = 1 - rise
+    let shaken = 0
+    for (let i = 0; i < 6; i++) shaken += Math.abs(bent[i]!)
+    if (stance < 0.01 && shaken < 0.01 && down < 0.01) return
+    if (this.move) strike(this.move, this.moveTime / this.move.seconds, f)
+    else {
+      f.yaw = f.hip = f.lean = f.side = 0
+      for (let i = 0; i < 3; i++) { f.r[i] = GUARD.r[i]!; f.l[i] = GUARD.l[i]!; f.shift[i] = 0; f.f[i] = GUARD.footR[i]!; f.g[i] = GUARD.footL[i]! }
+      f.f[3] = f.g[3] = 0
+    }
+    // Where the recorded motion has the feet, and how they are turned.
+    for (const j of [0, 1, 2, THIGH_L, THIGH_L + 1, THIGH_L + 2, THIGH_R, THIGH_R + 1, THIGH_R + 2]) this.chain(j)
+    this.place(THIGH_L + 2, feet[0]); this.place(THIGH_R + 2, feet[1])
+    soles.set(model.subarray((THIGH_L + 2) * 4, (THIGH_L + 3) * 4), 0); soles.set(model.subarray((THIGH_R + 2) * 4, (THIGH_R + 3) * 4), 4)
+
+    // Boxers never stand still.
+    const bounce = this.move ? 0 : Math.sin(this.clock * 7.5) * 0.014 * stance * (1 - moving)
+    shift.set(f.shift[0]! * stance, (-0.055 + f.shift[1]! - 0.05 * this.block) * stance + bounce - 0.42 * down, f.shift[2]! * stance - 0.05 * down)
+    shift.x -= bent[1]! * 0.1; shift.z += bent[0]! * 0.14
+    const turn = (GUARD.hip * (1 - 0.5 * moving) + f.hip) * stance
+    this.lean(0, 0, 1, 0, turn)
+    this.lean(0, 1, 0, 0, f.lean * 0.4 * stance + bent[0]! * 0.25 + 0.3 * down)
+    this.lean(0, 0, 0, 1, f.side * 0.6 * stance)
+    this.chain(0); this.chain(1); this.chain(2)
+    const legs = Math.max(stance, Math.min(1, shaken * 3), Math.min(1, down * 4)), c = Math.cos(turn), s = Math.sin(turn)
+    for (let k = 0; k < 2; k++) {
+      const leg = k ? THIGH_R : THIGH_L, at = feet[k]!, own = k ? GUARD.footR : GUARD.footL, to = k ? f.f : f.g, lift = to[3]! * stance, still = stance * (1 - moving)
+      target.set(at.x + own[0]! * still, at.y, at.z + own[2]! * still)
+      if (k) target.y += 0.035 * still
+      target.set(target.x * (1 - lift) + to[0]! * lift, target.y * (1 - lift) + to[1]! * lift, target.z * (1 - lift) + to[2]! * lift)
+      this.reach(leg, s + (k ? -0.12 : 0.12), legs, 0.25, c)
+      // The sole stays flat; the toes of a kicking foot point.
+      const flat = legs * (1 - lift), foot = leg + 2, calf = (leg + 1) * 4, j = foot * 4
+      tmp[0] = -model[calf]!; tmp[1] = -model[calf + 1]!; tmp[2] = -model[calf + 2]!; tmp[3] = model[calf + 3]!
+      mul(tmp, 4, tmp, 0, soles, k * 4)
+      const sign = tmp[4]! * local[j]! + tmp[5]! * local[j + 1]! + tmp[6]! * local[j + 2]! + tmp[7]! * local[j + 3]! < 0 ? -flat : flat
+      let l = 0
+      for (let i = 0; i < 4; i++) { local[j + i] = local[j + i]! * (1 - flat) + tmp[4 + i]! * sign; l += local[j + i]! ** 2 }
+      l = Math.sqrt(l) || 1
+      for (let i = 0; i < 4; i++) local[j + i] = local[j + i]! / l
+    }
+    this.lean(3, 0, 1, 0, (GUARD.yaw + f.yaw) * stance + bent[2]!)
+    this.chain(3)
+    this.lean(4, 1, 0, 0, (0.13 + f.lean * 0.6 + 0.16 * this.block) * stance + bent[0]! * 0.75 + 0.55 * down)
+    this.chain(4)
+    this.lean(4, 0, 0, 1, f.side * 0.4 * stance + bent[1]!)
+    this.chain(4); this.chain(5)
+    // Eyes on the opponent, whatever the shoulders do.
+    this.lean(HEAD, 0, 1, 0, -(turn + (GUARD.yaw + f.yaw) * stance) * 0.85 + bent[5]!)
+    this.lean(HEAD, 1, 0, 0, -(f.lean * 0.7 + 0.05) * stance + bent[3]! + 0.12 * this.block)
+    this.lean(HEAD, 0, 0, 1, bent[4]! - f.side * 0.7 * stance)
+  }
+  private readonly fist = (arm: number, own: readonly number[], pole: number) => {
+    const { stance, block, move } = this, k = move ? 0 : block, behind = arm === ARM_R ? BLOCK.r : BLOCK.l
+    this.place(NECK, target).addInPlaceFromFloats(own[0]! * (1 - k) + behind[0] * k, own[1]! * (1 - k) + behind[1] * k, own[2]! * (1 - k) + behind[2] * k)
+    this.reach(arm, pole, stance)
   }
 
   /** Arms and head, then everything into the nodes. */
@@ -297,6 +424,8 @@ export class HumanRig {
     if (this.sit) {
       this.place(ARM_R, target).addInPlaceFromFloats(0.05, -0.16, 0.43); this.reach(ARM_R, -0.5, 1)
       this.place(ARM_L, target).addInPlaceFromFloats(-0.05, -0.16, 0.43); this.reach(ARM_L, 0.5, 1)
+    } else if (this.stance > 0.02 && (this.weapon === 'fists' || this.aim < 0.05)) {
+      this.fist(ARM_R, this.figure.r, -0.55); this.fist(ARM_L, this.figure.l, 0.55)
     } else if (this.weapon === 'fists') {
       const guard = Math.max(aim * 0.9, punch)
       this.place(ARM_R, target).addInPlaceFromFloats(0.12 * (1 - punch) + 0.16 * punch, 0.02 + 0.06 * punch, 0.24 + 0.32 * punch); this.reach(ARM_R, -0.4, guard)
@@ -318,6 +447,17 @@ export class HumanRig {
       this.reach(ARM_R, -0.5, aim)
       target.set(x + 0.055, y - 0.045, z - 0.03)
       this.reach(ARM_L, 0.5, aim)
+    }
+    if (this.fade > 0) {
+      const { local, before } = this, k = this.fade / this.fadeTime, w = k * k * (3 - 2 * k)
+      for (let j = 0; j < N * 4; j += 4) {
+        const sign = local[j]! * before[j]! + local[j + 1]! * before[j + 1]! + local[j + 2]! * before[j + 2]! + local[j + 3]! * before[j + 3]! < 0 ? -w : w
+        for (let i = j; i < j + 4; i++) local[i] = local[i]! * (1 - w) + before[i]! * sign
+      }
+      this.normalize()
+      Vector3.LerpToRef(this.shift, this.shiftBefore, w, this.shift)
+      this.height += (this.heightBefore - this.height) * w
+      for (let j = 0; j < N; j++) this.chain(j)
     }
     this.write()
 
@@ -347,13 +487,25 @@ export class HumanRig {
     tmp[0] = tmp[2] = 0; tmp[1] = Math.sin(-this.yaw / 2); tmp[3] = Math.cos(-this.yaw / 2)
     mul(tmp, 4, tmp, 0, local, 0)
     joints[0]!.rotationQuaternion!.set(tmp[4]!, tmp[5]!, tmp[6]!, tmp[7]!)
-    joints[0]!.position.set(0, this.height * this.leg, 0)
+    const { shift } = this, c = Math.cos(this.yaw), s = Math.sin(this.yaw)
+    joints[0]!.position.set(shift.x * c - shift.z * s, this.height * this.leg + shift.y, shift.x * s + shift.z * c)
     for (let j = 1; j < N; j++) joints[j]!.rotationQuaternion!.set(local[j * 4]!, local[j * 4 + 1]!, local[j * 4 + 2]!, local[j * 4 + 3]!)
   }
   /** Loose limbs for someone who has been knocked out. */
   updateLimp(dt: number): void {
     if (!this.shown) return
     const before = this.limp
+    this.move = null
+    this.stance = 0
+    this.bent.fill(0); this.bending.fill(0)
+    // The body that falls is a round capsule, wider than a person is deep: without this they would lie on air.
+    const q = this.entity.node.rotationQuaternion
+    if (q) {
+      const flat = 1 - Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)), sink = -0.19 * flat * flat, { x, y, z, w } = q
+      // Straight down in the world, seen from the fallen body and then from the figure in it.
+      const dx = 2 * (x * y + w * z) * sink, dy = (1 - 2 * (x * x + z * z)) * sink, dz = 2 * (y * z - w * x) * sink, c = Math.cos(this.yaw), s = Math.sin(this.yaw)
+      Vector3.LerpToRef(this.shift, v1.set(dz * s - dx * c, dy, dx * s + dz * c), 1 - Math.exp(-9 * dt), this.shift)
+    }
     this.limp = damp(before, 1, 5, dt)
     const step = this.limp - before
     this.bend(THIGH_L, 0.55 * step); this.bend(THIGH_L + 1, -1.0 * step); this.bend(THIGH_R + 1, -0.4 * step)

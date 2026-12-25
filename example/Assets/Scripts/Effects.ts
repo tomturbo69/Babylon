@@ -4,6 +4,7 @@ import { Behaviour } from '@studio/runtime'
 import { ContactShadows } from './lib/contact'
 import { LampLight } from './lib/lamplight'
 import { Sound } from './lib/sound'
+import { Stains } from './lib/stains'
 import { G, type Attacker } from './lib/state'
 import { cast, rand } from './lib/util'
 import type Vehicle from './Vehicle'
@@ -35,6 +36,7 @@ export default class Effects extends Behaviour {
   private headlight!: SpotLight
   private lamp!: LampLight
   private contact!: ContactShadows
+  stains!: Stains
 
   onStart() {
     const { scene } = this
@@ -94,6 +96,8 @@ export default class Effects extends Behaviour {
     this.headlight.intensity = 0
     this.lamp = new LampLight(scene)
     this.contact = new ContactShadows(scene)
+    this.stains = new Stains(scene)
+    this.onCleanup(() => this.stains.dispose())
     G.effects = this
   }
   onDestroy() { if (G.effects === this) G.effects = null }
@@ -141,6 +145,7 @@ export default class Effects extends Behaviour {
       const head = target.bleeds && end.y - target.node.position.y > 1.5
       target.damage(damage * (head ? 2.5 : 1), by, direction.scale(target.bleeds ? 45 : damage * 6))
       this.puff(target.bleeds ? 'blood' : 'spark', end, target.bleeds ? 9 : 5)
+      if (target.bleeds && this.time.elapsed - this.lastSplash > 0.06) { this.lastSplash = this.time.elapsed; this.stains.spurt(end, direction, Math.min(0.9, 0.2 + damage / 90)) }
       if (by === 'player') G.hud?.hitMarker(head)
       if (!target.bleeds) Sound.ricochet(this.loud(end, 60))
     } else {
@@ -242,6 +247,15 @@ export default class Effects extends Behaviour {
     }
     if (by === 'player') G.wanted?.crime(16)
   }
+  private lastSplash = 0
+  private slowed = 0
+  private slowUntil = 0
+  /** Holds the world for a moment, so that a heavy blow can be felt. Counted in real milliseconds. */
+  hold(milliseconds: number, pace: number) {
+    if (this.time.scale !== 1 && this.time.scale !== this.slowed) return
+    this.slowed = this.time.scale = pace
+    this.slowUntil = performance.now() + milliseconds
+  }
   private loud(at: Vector3, range: number): number { return G.camera ? Sound.falloff(Vector3.Distance(G.camera.node.position, at), range) : 0 }
 
   onUpdate(dt: number) {
@@ -267,7 +281,9 @@ export default class Effects extends Behaviour {
     }
   }
   onLateUpdate() {
+    if (this.slowed && performance.now() > this.slowUntil) { if (this.time.scale === this.slowed) this.time.scale = 1; this.slowed = 0 }
     this.contact.update(G.camera?.node.position)
+    this.stains.update(this.time.delta)
     for (const s of Object.values(this.systems)) s.system.manualEmitCount = s.queue.length
     const car = G.player?.car, night = G.day?.night ?? 0
     this.headlight.intensity = car && !car.wrecked ? night * 900 : 0
