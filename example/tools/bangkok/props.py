@@ -13,6 +13,11 @@ def umbrella(m, x, z, y, r, c, second=None):
         m.add([A, B, T], (0.35 * math.cos(o), 0.93, 0.35 * math.sin(o)), q, U(PLAIN)); m.add([A, B, T], (-0.35 * math.cos(o), -0.93, -0.35 * math.sin(o)), q, U(PLAIN))
 def wheel(m, x, y, z, r, w=0.05): 
     pts = [(x, y + r * math.sin(a), z + r * math.cos(a)) for a in [k / 12 * 2 * math.pi for k in range(13)]]; m.tube(pts, w / 2, C('#1a1a1a'), 5, U(PLAIN)); m.tube([(x, y - r, z), (x, y + r, z)], 0.012, steel, 3, U(METAL)); m.tube([(x, y, z - r), (x, y, z + r)], 0.012, steel, 3, U(METAL))
+def hub(m, x, y, z, r):
+    """The disc inside a small wheel."""
+    ring = [(math.cos(k / 10 * 2 * math.pi) * r, math.sin(k / 10 * 2 * math.pi) * r) for k in range(11)]
+    for (a, b), (c, d) in zip(ring, ring[1:]):
+        for s in (-1, 1): m.add([(x, y, z), (x + a, y + b, z), (x + c, y + d, z)], (0, 0, s), C('#8f9498'), U(METAL))
 def stool(m, x, z, c):
     m.lathe((x, 0, z), [(0.17, 0), (0.13, 0.43), (0.15, 0.45), (0.0, 0.455)], c, 8, U(PLAIN))
 def table(m, x, z, yaw=0.0):
@@ -23,7 +28,7 @@ def table(m, x, z, yaw=0.0):
 def cart(m, w=1.7, d=0.75, body='#c4c9cb'):
     m.box((0, 0.42, 0), (w, 0.46, d), C(body), 0, U(METAL), bottom=True); m.box((0, 0.88, 0), (w + 0.12, 0.035, d + 0.14), steel, 0, U(METAL), bottom=True)
     for x in (-w / 2 + 0.25, w / 2 - 0.25):
-        for z in (-d / 2 - 0.02, d / 2 + 0.02): wheel(m, x, 0.26, z, 0.26)
+        for z in (-d / 2 - 0.02, d / 2 + 0.02): m.tube([(x + 0.19 * math.cos(k / 10 * 2 * math.pi), 0.21 + 0.19 * math.sin(k / 10 * 2 * math.pi), z) for k in range(11)], 0.022, C('#1a1a1a'), 5, U(PLAIN)); hub(m, x, 0.21, z, 0.175)
     # The wheels run along X.
     m.tube([(w / 2, 0.85, -0.3), (w / 2 + 0.35, 0.95, -0.3), (w / 2 + 0.35, 0.95, 0.3), (w / 2, 0.85, 0.3)], 0.018, steel, 5, U(METAL))
 def noodle():

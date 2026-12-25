@@ -51,11 +51,17 @@ void surface(inout Surface s) {
     if (kind == 10) { float stud = near * (1.0 - smoothstep(0.10, 0.16, length(fract(t * 5.0) - 0.5) * 0.5)); c = vec3(0.62, 0.43, 0.10) * (0.7 + 0.4 * scan.r) * (1.0 + 0.25 * stud); }
     c *= (1.0 - 0.5 * joint * near) * mix(0.62, 1.08, stains * 0.5 + broad * 0.5) * (1.0 - 0.35 * smoothstep(0.72, 0.9, fine));
     bump = (d.xy * 2.0 - 1.0) * 0.8; rough = 0.82; puddle = soak * 0.45 * smoothstep(0.4, 0.8, stains);
+  } else if (kind == 5 && valueNoise(g * 0.017 + 21.0) > 0.42) {
+    // Most yards are old asphalt: grey, mended, with oil where cars stand.
+    vec2 a = g / 3.4, b = vec2(g.y, -g.x) / 8.3; float blend = smoothstep(0.35, 0.65, valueNoise(g * 0.19 + 5.0));
+    vec3 d = texture(asphaltDetail, a).rgb; c = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, b).rgb, blend) * vec3(1.42, 1.36, 1.24) * mix(0.72, 1.2, broad);
+    c = mix(c, c * 0.55, smoothstep(0.66, 0.84, valueNoise(g * 0.7 + 40.0)) * 0.6) * (1.0 - 0.14 * fine);
+    bump = (d.xy * 2.0 - 1.0) * (1.0 - blend); rough = 0.88; puddle = soak * 0.6 * smoothstep(0.35, 0.75, stains);
   } else if (kind == 4 || kind == 5) {
     // Poured concrete with joints, patches and oil.
-    vec3 scan = texture(pavingColor, g / 5.3).rgb, d = texture(pavingDetail, g / 5.3).rgb; vec2 t = g / vec2(4.0, 3.0), f = abs(fract(t) - 0.5), w = fwidth(t);
+    vec3 scan = texture(pavingColor, g / 5.3).rgb, d = texture(pavingDetail, g / 5.3).rgb; vec2 t = g / vec2(2.4, 1.8), f = abs(fract(t) - 0.5), w = fwidth(t);
     float joint = max(smoothstep(0.494 - w.x, 0.498, f.x), smoothstep(0.493 - w.y, 0.498, f.y)) * clamp(1.2 - max(w.x, w.y) * 6.0, 0.0, 1.0);
-    c = scan * (kind == 4 ? vec3(0.74, 0.72, 0.68) : vec3(0.86, 0.84, 0.79)) * (0.75 + 0.35 * hash21(floor(t))) * mix(0.55, 1.1, stains * 0.55 + broad * 0.45) * (1.0 - 0.45 * joint);
+    c = scan * (kind == 4 ? vec3(0.74, 0.72, 0.68) : vec3(0.86, 0.84, 0.79)) * (0.88 + 0.16 * hash21(floor(t))) * mix(0.55, 1.1, stains * 0.55 + broad * 0.45) * (1.0 - 0.3 * joint);
     c = mix(c, c * vec3(0.45, 0.50, 0.40), smoothstep(0.62, 0.85, valueNoise(g * 0.9 + 40.0)) * 0.5);
     bump = d.xy * 2.0 - 1.0; rough = 0.86; puddle = soak * 0.6 * smoothstep(0.35, 0.75, stains);
   } else if (kind == 6) {

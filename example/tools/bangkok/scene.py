@@ -18,7 +18,7 @@ def material(name, shader, **p):
 GROUND = material('Block_BkkGround', 'Ground', asphaltColor=scan('Asphalt_c'), asphaltDetail=scan('Asphalt_n'), pavingColor=scan('Sidewalk_c'), pavingDetail=scan('Sidewalk_n'), grassColor=scan('Grass_c'), lampMap=scan('BangkokLight'))
 FACADE = material('Building_BkkFacade', 'Facade', plasterColor=scan('Plaster_c'), plasterDetail=scan('Plaster_n'), lampMap=scan('BangkokLight'))
 SIGNS, NAMES = material('Billboard_BkkSigns', 'Signboard', atlas=scan('BangkokSigns')), material('Billboard_BkkNames', 'Signboard', atlas=scan('BangkokNames'))
-WATER = material('Sea.Bangkok', 'Sea', shallow='#66593f', deep='#4a4534', river=1)
+WATER = material('Sea.Bangkok', 'Sea', shallow='#5f5b41', deep='#434737', river=1)
 
 entities, ids = [], defaultdict(int); v = lambda t: {'x': round(float(t[0]), 3), 'y': round(float(t[1]), 3), 'z': round(float(t[2]), 3)}
 def entity(name, parent=None, at=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), tags=None, static=False, **c):
@@ -105,8 +105,25 @@ for p in polys(yard):
         x, z = rng.uniform(x0, x1), rng.uniform(z0, z1)
         if shapely.contains_xy(p, x, z) and not shapely.contains_xy(high, x, z) and not shapely.contains_xy(stations, x, z) and free(x, z, 2.5, house=2.6): tree(x, z, rng.uniform(0.6, 1.15), 'Tree' if rng.random() < 0.7 else rng.choice(['Palm', 'PalmTall']))
 
+# Cars in the yards, several beside each other, square to the next street, and rows of motorbikes.
+def parked(name, file, x, z, yaw, far): count[name] += 1; entity(name, props, (x, level(x, z), z), (0, yaw, 0), (1, 1, 1), None, True, mesh=model(B + file, far), material=FACADE, physics={**FIXED, 'shape': 'box'})
+CARS = ['ParkedAltis', 'ParkedAltis', 'ParkedAltisBlack', 'ParkedSuv', 'ParkedPickup', 'ParkedPickupGrey']; lines_ = STRtree([r.line for r in LOW if r.kind >= 1]); near_ = [r.line for r in LOW if r.kind >= 1]
+for p in polys(yard):
+    if p.area < 250: continue
+    x0, z0, x1, z1 = p.bounds; shapely.prepare(p)
+    for _ in range(min(60, int((x1 - x0) * (z1 - z0) / 420))):
+        x, z = rng.uniform(x0, x1), rng.uniform(z0, z1)
+        if not shapely.contains_xy(p, x, z): continue
+        l = near_[lines_.nearest(Point(x, z))]; k = l.project(Point(x, z)); a, b = l.interpolate(max(0, k - 1)), l.interpolate(k + 1); yaw = math.atan2(b.x - a.x, b.y - a.y); bikes = rng.random() < 0.35; yaw += rng.choice((0, math.pi)) if rng.random() < 0.7 else math.pi / 2; dx, dz = math.cos(yaw), -math.sin(yaw)
+        for i in range(1 if bikes else rng.randint(2, 6)):
+            px, pz = x + dx * 2.65 * i, z + dz * 2.65 * i
+            if not shapely.contains_xy(p, px, pz) or any(shapely.contains_xy(g, px, pz) for g in (high, stations, wet, streets, walk)) or shapely.dwithin(streets, Point(px, pz), 2.6) or not shapely.dwithin(solid, Point(px, pz), 24): break
+            if not free(px, pz, 2.1 if bikes else 1.3, house=2.6): break
+            if bikes: parked('Bikes', f'BikeRow{rng.randint(1, 3)}', px, pz, math.degrees(yaw), 95)
+            elif rng.random() < 0.8: parked('Parked car', rng.choice(CARS), px, pz, math.degrees(yaw) + rng.uniform(-3, 3), 190)
+
 # Street life. Offsets from the kerb: carts stand at the kerb, facing the houses.
-STUFF = [('Food cart', 'NoodleCart', 1.3, 15), ('Fruit cart', 'FruitCart', 1.2, 11), ('Grill', 'GrillCart', 1.2, 9), ('Tables', 'Dining', 1.7, 12), ('Plant pots', 'PlantPots', 1.4, 16), ('Bin', None, 0.5, 9), ('Shirts', 'ShirtRack', 1.4, 5), ('Cone', 'Cone', 0.3, 8)]
+STUFF = [('Food cart', 'NoodleCart', 1.3, 15), ('Fruit cart', 'FruitCart', 1.2, 11), ('Grill', 'GrillCart', 1.2, 9), ('Tables', 'Dining', 1.7, 12), ('Plant pots', 'PlantPots', 1.4, 16), ('Bin', None, 0.5, 9), ('Shirts', 'ShirtRack', 1.4, 5), ('Cone', 'Cone', 0.3, 8), ('Bikes', 'BikeRow', 2.3, 9)]
 weights = [s[3] for s in STUFF]
 for r in LOW:
     if r.kind < 1: continue
@@ -121,6 +138,7 @@ for r in LOW:
                 c = r.line.interpolate(r.line.project(p)); yaw = math.degrees(math.atan2(p.x - c.x, p.y - c.y)); name, file, size, _ = rng.choices(STUFF, weights)[0]
                 if not free(p.x, p.y, size, house=0.7): continue
                 if file is None: prop('Bin', 'Bin', p.x, p.y, yaw, far=110); continue
+                if name == 'Bikes': parked(name, f'BikeRow{rng.randint(1, 3)}', p.x, p.y, yaw + rng.choice((0, 180)), 95); continue
                 prop(name, B + file, p.x, p.y, yaw + rng.uniform(-6, 6), far=150 if size > 0.5 else 80, mat=FACADE)
 # Stands of the motorcycle taxis where a lane meets a street.
 ends = defaultdict(set); wins = []
@@ -182,7 +200,7 @@ SPOTS = [  # What the game has there, name on the map, letter and colour, and wh
     ('garage', 'Respray garage', 'R', '#c792ff', (60, -640)), ('club', 'Moonlight Club, Patpong', 'C', '#ff8fd0', (372, 470)), ('docks', 'Charoen Krung godowns', '', '#ffffff', (-1420, -780))]
 game = {'start': {'name': 'Silom Road', 'x': START[0], 'z': START[2], 'icon': '', 'color': '#ffffff'}}
 for key, name, icon, color, at in SPOTS: x, z = stand(*at, 2.2); game[key] = {'name': name, 'x': x, 'z': z, 'icon': icon, 'color': color}
-game['airport'] = {'name': 'Thonburi airfield', 'x': -480 + SHIFT + 85, 'z': 0, 'icon': 'A', 'color': '#9fd8ff'}; game['base'] = {'name': 'Fort Thonburi', 'x': -480 + SHIFT + 60, 'z': 235, 'icon': 'M', 'color': '#b6c27a'}
+game['airport'] = {'name': 'Thonburi airfield', 'x': -480 + SHIFT + 72, 'z': 0, 'icon': 'A', 'color': '#9fd8ff'}; game['base'] = {'name': 'Fort Thonburi', 'x': -480 + SHIFT + 60, 'z': 235, 'icon': 'M', 'color': '#b6c27a'}
 PIER = (-1616, -131)
 # The airfield, the fort and what stands there come from the first town.
 by = {}

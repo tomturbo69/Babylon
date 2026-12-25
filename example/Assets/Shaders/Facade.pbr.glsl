@@ -213,6 +213,7 @@ void fitting(inout Surface s, int style, float u, float v, float seed, float nig
     s.roughness = 0.88;
     s.emissive = s.albedo * night * 0.10;
   } else if (style == 21) { s.metallic = 0.85; s.roughness = 0.34 + 0.25 * valueNoise(p.xz * 3.0 + p.y); s.albedo = tint * 0.95;
+  } else if (style == 25) { s.metallic = 0.12; s.roughness = 0.2; s.albedo = tint;
   } else if (style == 22) { s.emissive = tint * (0.25 + 2.6 * night); s.albedo = tint * 0.5; s.roughness = 0.4;
   } else if (style == 23) {
     // Iron bars. Far away only some of the points stay, as many as there is iron.

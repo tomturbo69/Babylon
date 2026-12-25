@@ -611,9 +611,9 @@ export default class Player extends Behaviour implements Target {
     this.armor = 0
     this.warp(place.x, place.z)
   }
-  /** Moves the hero, for example after an arrest or a swim. */
   /** The click that starts or resumes the game is no shot. */
   hold() { this.cooldown = Math.max(this.cooldown, 0.4) }
+  /** Moves the hero, for example after an arrest or a swim. */
   warp(x: number, z: number, yaw = Math.PI) {
     if (this.car) this.leaveCar()
     this.node.position.set(x, CURB + 0.05, z)

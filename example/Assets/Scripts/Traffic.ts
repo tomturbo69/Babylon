@@ -23,6 +23,8 @@ export interface Route {
   /** Where in `way` the stop line is, and where the next street begins. */
   stop: number; begin: number
   blocked: number; back: number
+  /** Grows while the car is off its way or cannot move. */
+  lost?: number
 }
 /** Places for bikes beside a stand: metres to its right and ahead. */
 const BAYS = [[2, 0.4], [2.9, 0.4], [3.8, 0.4], [-2.1, 0.4], [-3, 0.4], [-3.9, 0.4], [4.7, 0.4], [-4.8, 0.4]] as const
@@ -313,7 +315,7 @@ export default class Traffic extends Behaviour {
     for (const [list, place] of [[this.fleet, this.placeCar], [this.standing, this.park]] as const) for (const c of list) {
       if (c.keep || c === player.car) continue
       const d = flatDistance(c.node.position, player.position), used = list === this.standing || c.driver === 'traffic'
-      if (d > 215 || (used && list === this.fleet && !this.routes.has(c)) || c.node.position.y < -3 || (d > 90 && (c.wrecked || !used) && this.hidden(c.node.position.x, c.node.position.z))) place.call(this, c)
+      if (d > 215 || (used && list === this.fleet && !this.routes.has(c)) || c.node.position.y < -3 || (d > 45 && (this.routes.get(c)?.lost ?? 0) > 12 && this.hidden(c.node.position.x, c.node.position.z)) || (d > 90 && (c.wrecked || !used) && this.hidden(c.node.position.x, c.node.position.z))) place.call(this, c)
     }
     for (const n of this.crowd) if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
     for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20))) n.remove()
@@ -324,7 +326,7 @@ export default class Traffic extends Behaviour {
     const p = car.node.position, { net } = town()
     let beyond = this.along(r, p)
     while (beyond > -0.4 && r.k < r.way.length - 1) { r.k++; beyond = this.along(r, p) }
-    if (r.next && r.k > r.begin) { const { next, nextTrack } = r, q = this.plan(car, next, nextTrack); q.k = Math.min(q.stop, r.k - r.begin); Object.assign(r, q, { back: r.back, blocked: r.blocked }); while (this.along(r, p) > -0.4 && r.k < r.way.length - 1) r.k++; beyond = this.along(r, p) }
+    if (r.next && r.k > r.begin) { const { next, nextTrack } = r, q = this.plan(car, next, nextTrack); q.k = Math.min(q.stop, r.k - r.begin); Object.assign(r, q, { back: r.back, blocked: r.blocked, lost: r.lost }); while (this.along(r, p) > -0.4 && r.k < r.way.length - 1) r.k++; beyond = this.along(r, p) }
     // The street ends at the edge of the map. Someone else comes from there later.
     if (!r.next && r.k >= r.way.length - 1 && beyond > -3) { this.routes.delete(car); car.throttle = 0; car.handbrake = true; return }
 
@@ -341,6 +343,7 @@ export default class Traffic extends Behaviour {
     // Back to the line first, then on.
     const from = r.way[r.k - 1]!, on = r.way[r.k]!, l = Math.hypot(on.x - from.x, on.z - from.z) || 1, ahead = 3.6 + car.spec.size[2] * 0.32 + Math.abs(car.speed) * 0.42
     const off = ((p.x - from.x) * (on.z - from.z) - (p.z - from.z) * (on.x - from.x)) / l
+    r.lost = Math.max(0, (r.lost ?? 0) + (Math.abs(off) > 4 || car.node.up.y < 0.7 ? dt : -dt * 0.4))
     const to = look(ahead), far = look(ahead + 9)
     const s = Math.max(0, 1 - ahead / Math.max(ahead, -beyond || 0.01)), pull = -beyond > ahead ? off : off * s
     to.x -= (on.z - from.z) / l * pull; to.z += (on.x - from.x) / l * pull
@@ -366,7 +369,7 @@ export default class Traffic extends Behaviour {
     r.blocked = Math.abs(car.speed) < 0.5 && (target > 1 || gap < 3) ? r.blocked + dt : 0
     // Under fire, out of the door.
     if (fear && r.blocked > 1.3 && car.riders.length) { this.ejectDriver(car); car.driver = 'none'; car.throttle = 0; car.handbrake = true; return }
-    if (r.blocked > 9 && r.back <= 0) { r.back = 1.4; r.blocked = 0 }
+    if (r.blocked > 9 && r.back <= 0) { r.back = 1.4; r.blocked = 0; r.lost += 10 }
     if (r.back > 0) { r.back -= dt; car.handbrake = false; car.throttle = -0.6; car.steer = clamp(-bend * 2, -1, 1); return }
     car.steer = clamp(bend * 2.1, -1, 1)
     car.handbrake = target < 0.3 && car.speed < 1
