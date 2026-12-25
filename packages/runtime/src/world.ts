@@ -2,6 +2,7 @@ import '@babylonjs/core/Culling/ray'
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget'
 import '@babylonjs/core/Materials/standardMaterial'
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine'
+import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture'
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera'
 import { SceneInstrumentation } from '@babylonjs/core/Instrumentation/sceneInstrumentation'
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
@@ -180,6 +181,9 @@ export class World {
   }
 
   setEnvironment(environment: EnvironmentDef): Promise<void> { return this.stage.environment.apply(copy(environment ?? {})) }
+
+  /** Loads an environment texture before it is needed. `setEnvironment` with the same `iblTexture` then takes effect without a pause. */
+  prepareEnvironment(iblTexture: string): Promise<BaseTexture | null> { return this.stage.environment.prepare(iblTexture) }
 
   getNode(id: string): TransformNode | undefined { return this.entities.get(id)?.node }
   /** The entity a Babylon node belongs to, e.g. a mesh deep inside a model. */

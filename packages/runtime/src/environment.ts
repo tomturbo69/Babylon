@@ -58,11 +58,18 @@ async function createStudioTexture(scene: Scene): Promise<BaseTexture> {
   return texture
 }
 
+/** Shaders cannot tell the two apart, so one can take the place of the other without any material being examined. */
+function alike(a: BaseTexture | null, b: BaseTexture): boolean {
+  return a instanceof HDRCubeTexture && b instanceof HDRCubeTexture && a.getReflectionTextureMatrix().isIdentity() === b.getReflectionTextureMatrix().isIdentity()
+}
+
 /** Clear colour, ambient light, image-based lighting, skybox and fog. */
 export class EnvironmentController {
   private readonly ambient: HemisphericLight
   private texture: BaseTexture | null = null
   private textureKey: string | null = null
+  /** Loaded in advance and kept until the scene goes. */
+  private readonly kept = new Map<string, Promise<BaseTexture>>()
   private sky: { mesh: Mesh; material: PBRMaterial; texture: BaseTexture } | null = null
   private def: EnvironmentDef | null = null
   private sequence = 0
@@ -73,7 +80,10 @@ export class EnvironmentController {
     // Filtered textures only ever existed on the GPU.
     this.restored = scene.getEngine().onContextRestoredObservable.add(() => {
       if (!this.def) return
+      const paths = [...this.kept.keys()]
+      this.dropKept()
       this.textureKey = null
+      for (const path of paths) void this.prepare(path)
       void this.apply(this.def)
     })
     this.ambient.specular = safeSpecular(Color3.Black())
@@ -96,18 +106,36 @@ export class EnvironmentController {
     scene.fogDensity = def.fog.density
     const sequence = ++this.sequence
     if (this.supported && def.iblTexture !== this.textureKey) {
-      const next = await this.load(def.iblTexture)
-      if (sequence !== this.sequence) { next.dispose(); return }
+      const kept = this.kept.get(def.iblTexture), next = await (kept ?? this.load(def.iblTexture))
+      if (sequence !== this.sequence) { if (!kept) next.dispose(); return }
       this.removeSky()
-      this.texture?.dispose()
+      const { texture: before, textureKey: key } = this
       this.texture = next
       this.textureKey = def.iblTexture
-      scene.environmentTexture = next
+      const guard = scene as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = guard._blockMaterialDirtyMechanism
+      guard._blockMaterialDirtyMechanism = blocked || alike(before, next)
+      try { scene.environmentTexture = next } finally { guard._blockMaterialDirtyMechanism = blocked }
+      if (before !== next && !this.kept.has(key ?? '')) before?.dispose()
     }
     this.updateSky(def.skybox)
   }
+  /** Loads an environment texture in advance and keeps it, so that switching to it later does not interrupt the game. */
+  prepare(path: string): Promise<BaseTexture | null> {
+    if (!this.supported) return Promise.resolve(null)
+    let texture = this.kept.get(path)
+    if (!texture) this.kept.set(path, texture = this.texture && this.textureKey === path ? Promise.resolve(this.texture) : this.load(path))
+    return texture
+  }
+  /** The texture in use is left alone: whoever replaces it disposes it. */
+  private dropKept(): void {
+    const current = this.texture
+    for (const texture of this.kept.values()) void texture.then(t => { if (t !== current) t.dispose() })
+    this.kept.clear()
+  }
   async invalidate(path: string): Promise<void> {
-    if (!this.def || this.textureKey !== path) return
+    const kept = this.kept.get(path)
+    this.kept.delete(path)
+    if (!this.def || this.textureKey !== path) { void kept?.then(t => t.dispose()); return }
     this.textureKey = null
     await this.apply(this.def)
   }
@@ -163,6 +191,7 @@ export class EnvironmentController {
     this.removeSky()
     this.ambient.dispose()
     if (this.scene.environmentTexture === this.texture) this.scene.environmentTexture = null
+    this.dropKept()
     this.texture?.dispose()
     this.texture = null
   }
