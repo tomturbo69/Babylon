@@ -36,6 +36,7 @@ Gamepads work as well.
 - `Assets/Scripts/lib/extras.ts`: the side jobs, built from the same parts as the missions.
 - `Assets/Scripts/lib/vehicles.ts` and `weapons.ts`: the numbers behind every vehicle and weapon.
 - `Assets/Scripts/lib/moves.ts`: punches and kicks as key poses, and what follows what. `human.ts` moves the body, `fists.ts`, `wounds.ts` and `stains.ts` do the impact and the blood.
+- `Assets/Scripts/lib/leap.ts`: jumps and falls as key poses along the arc, and how far the knees give way on landing.
 - `Assets/Scripts/lib/layout.ts`: the street grid and the places on the map. The world generator and the game both read it.
 - `tools`: everything that made the assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
   - `vehicles/*.py`, `nature/trees.py` run in Blender; `nature/leaves.py`, `signs.py`, `ads.py`, `banner.py`, `containers.py`, `skies.py` paint textures; `people/` converts the characters.

@@ -65,6 +65,7 @@ export default class Npc extends Behaviour implements Target {
   private strafe = 0
   private aiming = false
   grounded = true
+  private vertical = 0
   // --- Fist fights ---
   /** Seconds this one still wants to fight the hero with bare hands. */
   angry = 0
@@ -152,6 +153,7 @@ export default class Npc extends Behaviour implements Target {
     const p = this.node.position
     body.getLinearVelocityToRef(velocity)
     this.grounded = Math.abs(velocity.y) < 2.5
+    this.vertical = velocity.y
     // Someone who was hit staggers on until the feet catch up.
     const grip = this.stun > 0 ? 4.5 : 9
     velocity.x = damp(velocity.x, this.wish.x, grip, dt)
@@ -192,7 +194,7 @@ export default class Npc extends Behaviour implements Target {
     } else if (this.staring > 0) this.stare(dt)
     else if (this.role === 'citizen') this.wander(dt)
     const speed = Math.hypot(velocityOf(this).x, velocityOf(this).z)
-    this.rig.update(dt, { speed: Math.min(speed, this.stun > 0 ? 2.4 : Math.hypot(this.wish.x, this.wish.z) + 0.5), grounded: this.grounded, aiming: this.aiming, pitch: this.aiming && player ? Math.atan2(player.position.y - this.node.position.y, flatDistance(player.position, this.node.position)) : 0,
+    this.rig.update(dt, { speed: Math.min(speed, this.stun > 0 ? 2.4 : Math.hypot(this.wish.x, this.wish.z) + 0.5), grounded: this.grounded, rising: this.vertical, aiming: this.aiming, pitch: this.aiming && player ? Math.atan2(player.position.y - this.node.position.y, flatDistance(player.position, this.node.position)) : 0,
       back: backwards, fight: this.weapon === 'fists' && unarmed && (this.hostile || this.angry > 0), block: this.guard > 0, idle: this.staring > 0 ? 'talk' : undefined })
   }
 

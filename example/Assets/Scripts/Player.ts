@@ -25,7 +25,7 @@ export default class Player extends Behaviour implements Target {
   /** @range 2 15 0.1 */
   sprintSpeed = 8
   /** @range 1 12 0.1 */
-  jumpSpeed = 5
+  jumpSpeed = 4.6
 
   health = 100
   armor = 0
@@ -47,7 +47,12 @@ export default class Player extends Behaviour implements Target {
   private hurt = 0
   private fall = 0
   private steps = 0
-  private jump = false
+  /** Seconds for which the wish to jump is remembered, and until the legs push off. */
+  private jump = 0
+  private crouch = 0
+  private vertical = 0
+  /** Seconds a hard landing still slows the hero down. */
+  private heavy = 0
   private stopRadio: (() => void) | null = null
   // --- Fist fights ---
   /** Counts the blows thrown, so that opponents notice each one once. */
@@ -128,12 +133,16 @@ export default class Player extends Behaviour implements Target {
     }
     body.getLinearVelocityToRef(velocity)
     const wasFalling = velocity.y
-    const ground = cast(this.scene, a.set(p.x, p.y + 0.6, p.z), b.set(p.x, p.y - 0.18, p.z), body)
+    // Whoever walks follows kerbs and slopes down; whoever falls has landed when the soles touch.
+    const near = this.grounded || Math.abs(velocity.y) < 0.5 ? 0.18 : 0.06
+    const ground = cast(this.scene, a.set(p.x, p.y + 0.6, p.z), b.set(p.x, p.y - near, p.z), body)
     const landed = !!ground && velocity.y < 2
     if (landed && !this.grounded && this.fall < -13) this.damage((-this.fall - 12) * 9, 'world')
+    if (landed && !this.grounded && this.fall < -2.2) this.touchDown(-this.fall)
     this.grounded = landed
+    this.vertical = velocity.y
     this.fall = landed ? 0 : wasFalling
-    if (this.state !== 'alive') { if (landed) body.setLinearVelocity(velocity.set(0, velocity.y, 0)); return }
+    if (this.state !== 'alive') { this.crouch = 0; if (landed) body.setLinearVelocity(velocity.set(0, velocity.y, 0)); return }
 
     const { input } = this, yaw = G.camera?.yaw ?? 0
     if (this.dodge > 0 || this.stagger > 0 || this.rig.striking) {
@@ -142,7 +151,7 @@ export default class Player extends Behaviour implements Target {
       else if (this.stagger > 0) { velocity.x = damp(velocity.x, 0, 5, dt); velocity.z = damp(velocity.z, 0, 5, dt) }
       else if (landed) { const go = this.landed ? 0 : 1; velocity.x = damp(velocity.x, this.lunge.x * go, 26, dt); velocity.z = damp(velocity.z, this.lunge.z * go, 26, dt) }
       body.setLinearVelocity(velocity)
-      this.jump = false
+      this.jump = this.crouch = 0
       G.game?.pushOut(p, 0.35)
       return
     }
@@ -150,7 +159,8 @@ export default class Player extends Behaviour implements Target {
     if (G.started) { x = input.axis('horizontal'); z = input.axis('vertical') }
     const length = Math.hypot(x, z), aiming = this.aiming
     const sprint = input.isDown('ShiftLeft') || input.padDown(10), square = this.brawling && !sprint
-    const pace = length < 0.1 ? 0 : this.blocking ? 1.6 : aiming || square ? 3 : sprint ? this.sprintSpeed : this.jogSpeed
+    this.heavy -= dt
+    const pace = length < 0.1 ? 0 : this.heavy > 0 ? 1.4 : this.blocking ? 1.6 : aiming || square ? 3 : sprint ? this.sprintSpeed : this.jogSpeed
     move.set(0, 0, 0)
     if (length > 0.1) {
       move.set((x * Math.cos(yaw) + z * Math.sin(yaw)) / length, 0, (z * Math.cos(yaw) - x * Math.sin(yaw)) / length)
@@ -159,10 +169,23 @@ export default class Player extends Behaviour implements Target {
     const rate = landed ? 14 : 2.5
     velocity.x = damp(velocity.x, move.x * pace, rate, dt)
     velocity.z = damp(velocity.z, move.z * pace, rate, dt)
-    if (this.jump && landed) { velocity.y = this.jumpSpeed; this.grounded = false }
-    this.jump = false
+    // The knees bend first: briefly at a run, longer from standing.
+    this.jump -= dt
+    if (this.jump > 0 && landed && this.crouch <= 0) { this.crouch = pace > 3.5 ? 0.05 : 0.13; this.jump = 0 }
+    else if (this.crouch > 0 && (this.crouch -= dt) <= 0 && landed) { velocity.y = this.vertical = this.jumpSpeed; this.grounded = false; Sound.step(0.9) }
     body.setLinearVelocity(velocity)
     G.game?.pushOut(p, 0.35)
+  }
+
+  /** Feet meet the ground at so many metres per second. */
+  private touchDown(speed: number) {
+    const hard = clamp((speed - 3) / 8, 0, 1)
+    Sound.step(1.1 + hard)
+    if (speed < 6.5) return
+    Sound.thud(0.25 + 0.5 * hard)
+    G.camera?.shake(0.12 + 0.4 * hard)
+    G.effects?.puff('dust', chest.copyFrom(this.node.position), 4 + Math.round(8 * hard), 0.25)
+    this.heavy = 0.15 + 0.45 * hard
   }
 
   onUpdate(dt: number) {
@@ -180,7 +203,7 @@ export default class Player extends Behaviour implements Target {
       this.updateFight(dt)
       this.updateWeapon(dt)
       if (this.car) this.drive()
-      else if (input.pressed('Space') || input.padPressed(0)) { if (!this.sidestep()) this.jump = true }
+      else if (input.pressed('Space') || input.padPressed(0)) { if (!this.sidestep()) this.jump = 0.15 }
     } else if (this.car) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true }
 
     if (this.car) { this.sit(dt, this.car); return }
@@ -189,7 +212,7 @@ export default class Player extends Behaviour implements Target {
     if (foe && (square || (this.rig.striking && !this.landed)) && !this.aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(foe.node.position.x - this.node.position.x, foe.node.position.z - this.node.position.z)) * (1 - Math.exp(-16 * dt))
     if (this.aiming && G.camera) this.rig.yaw += angleDelta(this.rig.yaw, G.camera.yaw) * (1 - Math.exp(-22 * dt))
     const speed = Math.hypot(velocity.x, velocity.z)
-    this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0,
+    this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0, rising: this.vertical, crouch: this.crouch > 0,
       fight: square || this.blocking || this.stagger > 0, block: this.blocking, back: (square || this.stagger > 0) && velocity.x * Math.sin(this.rig.yaw) + velocity.z * Math.cos(this.rig.yaw) < -0.3 })
     if (this.grounded && speed > 1 && (this.steps += speed * dt) > 2.1) { this.steps = 0; Sound.step(0.5 + speed / 16) }
   }

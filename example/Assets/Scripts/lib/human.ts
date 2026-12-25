@@ -3,6 +3,7 @@ import { lampLit } from './lamplight'
 import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import type { Entity } from '@studio/runtime'
 import { CLIPS, JOINTS, PARENTS, type Clip } from './clips'
+import { absorb, airborne, flight } from './leap'
 import { BLOCK, GUARD, MOVES, figure, pose as strike, type Move, type MoveId } from './moves'
 import { clamp, damp } from './util'
 import { WEAPONS, type WeaponId } from './weapons'
@@ -17,6 +18,10 @@ export interface Pose {
   pitch: number
   /** Walks backwards. */
   back?: boolean
+  /** Metres per second upwards. */
+  rising?: number
+  /** Bends the knees for a jump. */
+  crouch?: boolean
   /** At the wheel. */
   sit?: boolean
   /** Fists up, left foot ahead. */
@@ -71,6 +76,7 @@ function fromAxes(out: Q, o: number, x: Vector3, y: Vector3, z: Vector3): void {
   else { const s = Math.sqrt(1 + z.z - x.x - y.y) * 2; w = (x.y - y.x) / s; a = (z.x + x.z) / s; b = (z.y + y.z) / s; c = s / 4 }
   out[o] = a; out[o + 1] = b; out[o + 2] = c; out[o + 3] = w
 }
+const LEGS = [0, 1, 2, THIGH_L, THIGH_L + 1, THIGH_L + 2, THIGH_R, THIGH_R + 1, THIGH_R + 2] as const
 const tmp = new Float32Array(16)
 const feet = [new Vector3(), new Vector3()] as const, soles = new Float32Array(8)
 const v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), v6 = new Vector3(), axis = new Vector3()
@@ -205,6 +211,22 @@ export class HumanRig {
   /** Goes over smoothly from the current pose to whatever comes next. */
   blend(seconds: number): void { this.before.set(this.local); this.shiftBefore.copyFrom(this.shift); this.heightBefore = this.height; this.fade = this.fadeTime = seconds }
   private fadeTime = 1
+  // --- Leaps ---
+  private readonly flight = flight()
+  /** Seconds in the air, and since landing. */
+  private airTime = 0
+  private landTime = 9
+  private landing = 0
+  private crouch = 0
+  /** 0 = up from standing, 1 = at a run. */
+  private rush = 0
+  /** Speed upwards at take-off. */
+  private spring = 5
+  private falling = 0
+  /** The left leg goes first. */
+  private leftLeads = true
+  /** How a foot is turned that stands flat. */
+  private flat: Float32Array | null = null
   /** Where a joint is in the world. */
   joint(name: 'head' | 'chest' | 'fistL' | 'fistR' | 'footL' | 'footR', out: Vector3): Vector3 {
     this.place(name === 'head' ? HEAD : name === 'chest' ? 4 : name === 'fistL' ? ARM_L + 2 : name === 'fistR' ? ARM_R + 2 : name === 'footL' ? THIGH_L + 2 : THIGH_R + 2, out)
@@ -300,7 +322,19 @@ export class HumanRig {
     if (!this.shown) return
     this.limp = damp(this.limp, 0, 10, dt)
     this.aim = damp(this.aim, pose.aiming ? 1 : 0, 14, dt)
-    this.air = damp(this.air, pose.grounded ? 0 : 1, 10, dt)
+    const rising = pose.rising ?? 0
+    if (!pose.grounded) {
+      if (!this.airTime) { this.rush = clamp((this.speed - 1.2) / 2.6, 0, 1); this.spring = Math.max(3.6, rising); this.leftLeads = this.ahead(); this.landTime = 9 }
+      this.airTime += dt
+      this.falling = rising
+    } else {
+      // A kerb is no jump.
+      if (this.airTime > 0.14) { this.landTime = 0; this.landing = clamp(-this.falling / 8.5, 0.2, 1) }
+      this.airTime = 0
+    }
+    this.landTime += dt
+    this.crouch = damp(this.crouch, pose.crouch ? 1 : 0, 26, dt)
+    this.air = damp(this.air, pose.grounded ? 0 : 1, pose.grounded ? 26 : 17, dt)
     this.sit = pose.sit ? 1 : 0
     this.swing = Math.max(0, this.swing - dt * 3)
     this.kick = damp(this.kick, 0, 16, dt)
@@ -324,7 +358,7 @@ export class HumanRig {
       // Strides get longer with speed first, then faster.
       const moving = clamp(speed / 0.9, 0, 1), running = clamp((speed - 1.9) / 1.1, 0, 1), fast = clamp((speed - 3.4) / 1.6, 0, 1)
       const metres = (this.walk.metres * (1 - running) + (this.run.metres * (1 - fast) + this.sprint.metres * fast) * running) * this.leg / 0.8
-      this.phase = (this.phase + (pose.back ? -1 : 1) * dt * Math.min(Math.max(speed, 0.5) / metres, 2.1) + 1) % 1
+      this.phase = (this.phase + (pose.back ? -1 : 1) * dt * (1 - 0.92 * this.air) * Math.min(Math.max(speed, 0.5) / metres, 2.1) + 1) % 1
       const idle = pose.idle ? track(pose.idle === 'talk' ? CLIPS.m_talk : CLIPS.m_phone) : this.stand
       this.mix(idle, this.clock * idle.rate, 1 - moving)
       this.mix(this.walk, this.phase * this.walk.frames, moving * (1 - running))
@@ -332,11 +366,101 @@ export class HumanRig {
       this.mix(this.sprint, this.phase * this.sprint.frames, moving * running * fast)
     }
     this.normalize()
-    if (this.air > 0.02) {
-      this.bend(THIGH_L, 0.75 * this.air); this.bend(THIGH_L + 1, -1.0 * this.air); this.bend(THIGH_R + 1, -0.6 * this.air)
-    }
     if (!this.sit) this.brace(clamp(speed / 0.9, 0, 1), pose.rise)
+    if (!this.sit) this.leap()
     this.finish(pose.pitch)
+  }
+
+  private legs(): void { for (const j of LEGS) this.chain(j) }
+  /** Whether the left foot is the one in front. */
+  private ahead(): boolean { return this.place(THIGH_L + 2, v1).z >= this.place(THIGH_R + 2, v2).z }
+  /** Keeps the feet where the pose so far has them, before the hips move. */
+  private plant(): void {
+    const { model } = this
+    this.legs()
+    this.place(THIGH_L + 2, feet[0]); this.place(THIGH_R + 2, feet[1])
+    soles.set(model.subarray((THIGH_L + 2) * 4, (THIGH_L + 3) * 4), 0); soles.set(model.subarray((THIGH_R + 2) * 4, (THIGH_R + 3) * 4), 4)
+  }
+  /** Turns foot `k` as `from` has it, by so much of the way. */
+  private sole(k: number, from: Float32Array, weight: number): void {
+    const { local, model } = this, leg = k ? THIGH_R : THIGH_L, calf = (leg + 1) * 4, j = (leg + 2) * 4
+    tmp[0] = -model[calf]!; tmp[1] = -model[calf + 1]!; tmp[2] = -model[calf + 2]!; tmp[3] = model[calf + 3]!
+    mul(tmp, 4, tmp, 0, from, k * 4)
+    const sign = tmp[4]! * local[j]! + tmp[5]! * local[j + 1]! + tmp[6]! * local[j + 2]! + tmp[7]! * local[j + 3]! < 0 ? -weight : weight
+    let l = 0
+    for (let i = 0; i < 4; i++) { local[j + i] = local[j + i]! * (1 - weight) + tmp[4 + i]! * sign; l += local[j + i]! ** 2 }
+    l = Math.sqrt(l) || 1
+    for (let i = 0; i < 4; i++) local[j + i] = local[j + i]! / l
+  }
+  /** Bends the knees before and after a jump and carries legs and chest through the air. */
+  private leap(): void {
+    if (!this.flat) {
+      // Measured once, from standing still.
+      const now = this.local.slice(), { height } = this
+      this.local.fill(0); this.mix(this.stand, 0, 1); this.normalize(); this.plant()
+      this.flat = soles.slice()
+      this.local.set(now); this.height = height
+    }
+    // Legs that swing in a run cannot give way as far as two that stand.
+    const land = absorb(this.landTime, this.landing) * (1 - 0.45 * this.rush), bow = Math.max(this.crouch * (0.62 - 0.34 * clamp(this.speed / 4, 0, 1)), land), low = bow * (1 - this.air)
+    if (low > 0.01) {
+      this.plant()
+      this.shift.y -= 0.42 * low * this.leg / 0.8; this.shift.z -= 0.07 * low
+      this.lean(0, 1, 0, 0, 0.32 * low)
+      this.legs()
+      const weight = Math.min(1, low * 6)
+      for (let k = 0; k < 2; k++) {
+        const leg = k ? THIGH_R : THIGH_L
+        target.copyFrom(feet[k]!)
+        this.reach(leg, k ? -0.16 : 0.16, weight, 0.25, 1)
+        this.sole(k, soles, weight)
+      }
+      this.chain(3)
+      this.lean(4, 1, 0, 0, 0.55 * low)
+      this.chain(4); this.chain(5)
+      this.lean(HEAD, 1, 0, 0, -0.55 * low)
+    }
+    const air = this.move ? 0 : this.air
+    if (air < 0.01) return
+    const { flight: f, leftLeads } = this, down = -this.falling / this.spring
+    airborne(down > 1 ? 1 + Math.min(1, (down - 1) / 1.2) : Math.max(-1, down), this.rush, f)
+    // Nobody hangs still during a long fall.
+    const wild = clamp(down - 1.25, 0, 1)
+    this.lean(0, 1, 0, 0, f.lean * 0.45 * air)
+    this.legs()
+    for (let k = 0; k < 2; k++) {
+      const first = (k === 0) === leftLeads, to = first ? f.lead : f.trail, leg = k ? THIGH_R : THIGH_L, side = k ? -1 : 1, pedal = Math.sin(this.clock * 8 + k * Math.PI) * wild
+      this.place(leg, target).addInPlaceFromFloats(to[0]! * side * this.leg, to[1]! * this.leg + 0.05 * pedal, (to[2]! + 0.16 * pedal) * this.leg)
+      this.reach(leg, side * 0.1, air, 0.25, 1)
+      this.sole(k, this.flat, air)
+      this.lean(leg + 2, 1, 0, 0, (first ? f.toeLead : f.toeTrail) * air)
+    }
+    this.chain(3)
+    this.lean(4, 1, 0, 0, f.lean * 0.7 * air)
+    this.chain(4); this.chain(5)
+    // Looks where it is going to land.
+    this.lean(HEAD, 1, 0, 0, (-f.lean * 0.6 + 0.22 * clamp(down, 0, 1)) * air)
+  }
+  /** Arms drive a jump and keep the balance. Whoever carries something keeps hold of it. */
+  private swingArms(): void {
+    const { flight: f, leftLeads } = this, air = this.move ? 0 : this.air * (1 - this.stance)
+    const wind = this.crouch * (1 - air) * (1 - 0.6 * clamp(this.speed / 4, 0, 1)), land = absorb(this.landTime, this.landing) * (1 - 0.5 * this.rush) * (1 - air)
+    const free = (1 - this.aim) * (1 - this.stance), weight = Math.max(air, wind, Math.min(1, land * 1.6)) * free
+    if (weight < 0.01) return
+    const wild = clamp(-this.falling / this.spring - 1.25, 0, 1) * air, both = this.weapon !== 'fists' && !!WEAPONS[this.weapon].twoHanded
+    if (both) {
+      // A long gun is held level in front of the body.
+      this.place(NECK, target).addInPlaceFromFloats(-0.2, -0.3 + 0.04 * air, 0.3); this.reach(ARM_R, -0.5, weight, -1, -0.45)
+      this.place(NECK, target).addInPlaceFromFloats(-0.12, -0.28 + 0.04 * air, 0.46); this.reach(ARM_L, 0.4, weight)
+      return
+    }
+    for (let k = 0; k < 2; k++) {
+      const side = k ? -1 : 1, to = (k === 0) === leftLeads ? f.armLead : f.armTrail, w = air / (air + wind + land + 1e-4), g = wind / (wind + land + 1e-4), turn = this.clock * 9 + k * 2.2
+      // Back before the jump, forward and down when landing.
+      const x = 0.27 * g + 0.33 * (1 - g), y = -0.5 * g - 0.44 * (1 - g), z = -0.3 * g + 0.27 * (1 - g)
+      this.place(NECK, target).addInPlaceFromFloats(side * (to[0]! * w + x * (1 - w)), to[1]! * w + y * (1 - w) + 0.12 * wild * Math.sin(turn), to[2]! * w + z * (1 - w) + 0.12 * wild * Math.cos(turn))
+      this.reach(k ? ARM_R : ARM_L, side * 0.75, weight * (k && this.weapon !== 'fists' ? 0.6 : 1), -1, -0.45)
+    }
   }
 
   /** Turns a joint about an axis of the body, the root included. */
@@ -350,7 +474,7 @@ export class HumanRig {
   }
   /** Stance, blows, blows taken and getting up: moves the hips and the chest while the feet stay where they stand. */
   private brace(moving: number, rise = 1): void {
-    const { stance, bent, figure: f, local, model, shift } = this, down = 1 - rise
+    const { stance, bent, figure: f, shift } = this, down = 1 - rise
     let shaken = 0
     for (let i = 0; i < 6; i++) shaken += Math.abs(bent[i]!)
     if (stance < 0.01 && shaken < 0.01 && down < 0.01) return
@@ -361,9 +485,7 @@ export class HumanRig {
       f.f[3] = f.g[3] = 0
     }
     // Where the recorded motion has the feet, and how they are turned.
-    for (const j of [0, 1, 2, THIGH_L, THIGH_L + 1, THIGH_L + 2, THIGH_R, THIGH_R + 1, THIGH_R + 2]) this.chain(j)
-    this.place(THIGH_L + 2, feet[0]); this.place(THIGH_R + 2, feet[1])
-    soles.set(model.subarray((THIGH_L + 2) * 4, (THIGH_L + 3) * 4), 0); soles.set(model.subarray((THIGH_R + 2) * 4, (THIGH_R + 3) * 4), 4)
+    this.plant()
 
     // Boxers never stand still.
     const bounce = this.move ? 0 : Math.sin(this.clock * 7.5) * 0.014 * stance * (1 - moving)
@@ -382,14 +504,7 @@ export class HumanRig {
       target.set(target.x * (1 - lift) + to[0]! * lift, target.y * (1 - lift) + to[1]! * lift, target.z * (1 - lift) + to[2]! * lift)
       this.reach(leg, s + (k ? -0.12 : 0.12), legs, 0.25, c)
       // The sole stays flat; the toes of a kicking foot point.
-      const flat = legs * (1 - lift), foot = leg + 2, calf = (leg + 1) * 4, j = foot * 4
-      tmp[0] = -model[calf]!; tmp[1] = -model[calf + 1]!; tmp[2] = -model[calf + 2]!; tmp[3] = model[calf + 3]!
-      mul(tmp, 4, tmp, 0, soles, k * 4)
-      const sign = tmp[4]! * local[j]! + tmp[5]! * local[j + 1]! + tmp[6]! * local[j + 2]! + tmp[7]! * local[j + 3]! < 0 ? -flat : flat
-      let l = 0
-      for (let i = 0; i < 4; i++) { local[j + i] = local[j + i]! * (1 - flat) + tmp[4 + i]! * sign; l += local[j + i]! ** 2 }
-      l = Math.sqrt(l) || 1
-      for (let i = 0; i < 4; i++) local[j + i] = local[j + i]! / l
+      this.sole(k, soles, legs * (1 - lift))
     }
     this.lean(3, 0, 1, 0, (GUARD.yaw + f.yaw) * stance + bent[2]!)
     this.chain(3)
@@ -448,6 +563,7 @@ export class HumanRig {
       target.set(x + 0.055, y - 0.045, z - 0.03)
       this.reach(ARM_L, 0.5, aim)
     }
+    if (!this.sit) this.swingArms()
     if (this.fade > 0) {
       const { local, before } = this, k = this.fade / this.fadeTime, w = k * k * (3 - 2 * k)
       for (let j = 0; j < N * 4; j += 4) {
