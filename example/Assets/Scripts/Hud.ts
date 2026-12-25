@@ -12,6 +12,7 @@ const CSS = `
 .nb{position:absolute;inset:0;pointer-events:none;overflow:hidden;color:#fff;font:600 15px/1.3 "Segoe UI",system-ui,sans-serif;text-shadow:0 1px 3px rgba(0,0,0,.8);user-select:none}
 .nb>*{position:absolute}
 .nb-top{top:26px;right:30px;text-align:right}
+.nb-fps{font-size:17px;color:#ffe28a;font-variant-numeric:tabular-nums}
 .nb-clock{font-size:19px;letter-spacing:.06em;opacity:.9}
 .nb-money{font-size:31px;font-weight:800;color:#8dffb0;letter-spacing:.01em;font-variant-numeric:tabular-nums}
 .nb-stars{font-size:25px;letter-spacing:.12em;color:rgba(255,255,255,.22)}
@@ -71,6 +72,7 @@ export default class Hud extends Behaviour {
   private bigTime = 0
   private sayTime = 0
   private paused = false
+  private fpsTime = 0
 
   onStart() {
     const host = this.scene.getEngine().getRenderingCanvas()?.parentElement
@@ -81,7 +83,7 @@ export default class Hud extends Behaviour {
     this.root.className = 'nb'
     this.root.innerHTML = `
       <div class="nb-scope" data-k="scope"></div><div class="nb-hurt" data-k="hurt"></div>
-      <div class="nb-top"><div class="nb-clock" data-k="clock"></div><div class="nb-money" data-k="money"></div><div class="nb-stars" data-k="stars"></div><div class="nb-gun" data-k="gun"></div></div>
+      <div class="nb-top"><div class="nb-fps" data-k="fps"></div><div class="nb-clock" data-k="clock"></div><div class="nb-money" data-k="money"></div><div class="nb-stars" data-k="stars"></div><div class="nb-gun" data-k="gun"></div></div>
       <div class="nb-map"><canvas width="464" height="336" data-k="map"></canvas><div class="nb-bars"><i><u data-k="health"></u></i><i><u data-k="armor"></u></i></div></div>
       <div class="nb-speed" data-k="speed"></div><div class="nb-goal" data-k="goal"></div><div class="nb-say" data-k="say" role="status"></div>
       <div class="nb-toast" data-k="toasts"></div><div class="nb-cross" data-k="cross"></div><div class="nb-hit" data-k="hit"></div>
@@ -182,6 +184,8 @@ export default class Hud extends Behaviour {
   private width(key: string, share: number) { this.el[key]!.style.transform = `scaleX(${clamp(share, 0, 1).toFixed(3)})` }
 
   onUpdate(dt: number) {
+    // Twice a second, so that the number can be read.
+    if (this.root && (this.fpsTime -= dt) <= 0) { this.fpsTime = 0.5; this.text('fps', `${Math.round(this.scene.getEngine().getFps())} FPS`) }
     const player = G.player
     if (!this.root || !player) return
     if (this.input.pressed('KeyP')) { Quality.change(this.world); this.showGraphics(true) }
