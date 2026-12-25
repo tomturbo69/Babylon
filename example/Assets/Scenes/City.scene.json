@@ -85514,14 +85514,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -85607,14 +85600,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -85700,14 +85686,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -85793,14 +85772,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -85843,14 +85815,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -85893,14 +85858,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",
@@ -85943,14 +85901,7 @@
           "castShadows": true,
           "receiveShadows": true
         },
-        "material": {
-          "color": "#6f7257",
-          "emissive": "#000000",
-          "metallic": 0,
-          "roughness": 0.9,
-          "clearCoat": 0,
-          "alpha": 1
-        },
+        "material": "Assets/Materials/Building_Army.mat.json",
         "physics": {
           "body": "static",
           "shape": "box",

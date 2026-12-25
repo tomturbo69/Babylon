@@ -216,7 +216,7 @@ void surface(inout Surface s) {
     ribs = vec2(0.75 * cos(phase) * near, -0.4 * lap);
     rusty = smoothstep(0.60, 0.70, patches * 0.82 + 0.20 * smoothstep(0.5, 0.0, fract(level) * 2.05) + 0.22 * smoothstep(1.3, 0.0, y) + 0.10 * (other - 0.5));
     vec2 g = vec2(q.x * cellSize.x, y);
-    if (cell.y < 0.5 && hash21(vec2(cell.x, floor(side * 0.09) + 5.0)) > 0.45 && abs(g.x) < 2.35 && g.y < 4.75) {
+    if (bay > 5.0 && cell.y < 0.5 && hash21(vec2(cell.x, floor(side * 0.09) + 5.0)) > 0.45 && abs(g.x) < 2.35 && g.y < 4.75) {
       gate = 1.0;
       opening = pane = 0.0;
       float slat = fract(g.y / 0.115), rim = max(abs(g.x) - 2.15, g.y - 4.55);
