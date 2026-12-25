@@ -161,7 +161,12 @@ export default class Wanted extends Behaviour {
       if (lost || home) p.officers.splice(p.officers.indexOf(o), 1)
       else o.car = this.stars === 0 || far > 55 ? car : null
     }
-    if (car.driver !== 'cop') { if (p.crew > 0 && car.driver === 'none' && this.stars > 0) car.driver = 'cop'; else return }
+    // Officers who were shot in their seats.
+    if (car.losses) { p.crew = Math.max(0, p.crew - car.losses); car.losses = 0 }
+    if (car.runaway > 0) return
+    const lost = !!car.chauffeur?.dead
+    if (lost && p.crew === 0 && car.driver === 'cop') car.driver = 'none'
+    if (car.driver !== 'cop' && !(lost && p.crew > 0)) { if (p.crew > 0 && car.driver === 'none' && this.stars > 0) car.driver = 'cop'; else return }
     if (this.stars === 0) { car.throttle = car.speed > 1 ? -0.4 : 0; car.steer = 0; car.handbrake = car.speed < 1; return }
 
     if ((p.look -= dt) < 0) {
@@ -172,14 +177,14 @@ export default class Wanted extends Behaviour {
       if (p.sees) this.spotted()
     }
     const slow = player.speed < 4
-    if (far < (player.car ? 13 : 22) && slow && p.crew > 0) {
+    if (((far < (player.car ? 13 : 22) && slow) || lost) && p.crew > 0) {
       car.throttle = car.speed > 0.8 ? -1 : 0
       car.handbrake = car.speed < 6
       if (Math.abs(car.speed) < 2.5) {
         for (const side of [-1, 1]) {
           if (p.crew <= 0) break
           const o = G.traffic?.recruit('cop', car.local(side * 1.7, 0.15, p.crew > 2 ? -1 : 0.6), car.kind === 'Swatvan' || this.stars >= 4 ? 'rifle' : this.stars >= 3 ? 'smg' : 'pistol', car.kind === 'Swatvan' ? 'swat' : 'cop')
-          if (o) { p.officers.push(o); p.crew-- }
+          if (o) { p.officers.push(o); p.crew--; const r = car.riders.find(q => !q.dead && !q.driver) ?? car.riders.find(q => !q.dead); if (r) car.leave(r) }
         }
         if (p.crew === 0 && car.kind !== 'Tank') car.driver = 'none'
       }

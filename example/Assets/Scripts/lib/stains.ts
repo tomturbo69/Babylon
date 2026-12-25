@@ -44,9 +44,11 @@ export class Stains {
   constructor(private readonly scene: Scene) {
     for (let shape = 0; shape < SHAPES; shape++) {
       const material = new PBRMaterial(`Blood ${shape}`, scene)
-      material.albedoColor = new Color3(0.1, 0.0035, 0.003)
+      material.albedoColor = new Color3(0.06, 0.0013, 0.001)
       material.metallic = 0
-      material.roughness = 0.16
+      material.roughness = 0.24
+      // Less of the blue sky in it, or it turns purple.
+      material.metallicF0Factor = 0.45
       material.opacityTexture = paint(scene, shape)
       material.alpha = 0.999
       material.disableDepthWrite = true
@@ -103,6 +105,8 @@ export class Stains {
       this.drip(a.set(at.x + Math.sin(turn) * far, at.y, at.z + Math.cos(turn) * far), rand(0.1, 0.24 + power * 0.42), turn, 0.25 + far * 0.12, far > 0.7 ? 2 : 1)
     }
   }
+  /** Drops fall as slowly as everything else. */
+  set pace(scale: number) { this.drops.updateSpeed = scale / 60 }
   /** One splash on the ground below. */
   drip(from: Vector3, size: number, heading = rand(0, 6.28), wait = 0.3, shape = 1): void {
     const ground = cast(this.scene, a.copyFrom(from), b.set(from.x, from.y - 3, from.z))

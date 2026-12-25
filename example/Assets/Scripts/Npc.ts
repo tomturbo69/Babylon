@@ -1,13 +1,14 @@
-import { Quaternion, Vector3 } from '@babylonjs/core'
+import { Vector3 } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity } from '@studio/runtime'
 import { TURNS, along, attract, impact, loudness, type Blow, type Outcome } from './lib/fists'
-import { HumanRig } from './lib/human'
+import { HumanRig, type BodyHit } from './lib/human'
 import { BLOCKS, CURB, WALK, blockCenter } from './lib/layout'
 import type { MoveId } from './lib/moves'
 import { FEMALE, type Part } from './lib/people'
+import { Ragdoll } from './lib/ragdoll'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
-import { angleDelta, cast, clamp, damp, flatDistance, inCity, personBody, pick, rand, turn } from './lib/util'
+import { angleDelta, cast, clamp, damp, flatDistance, ghost, inCity, personBody, pick, rand } from './lib/util'
 import { WEAPONS, type WeaponId } from './lib/weapons'
 import { Wounds } from './lib/wounds'
 import type Vehicle from './Vehicle'
@@ -19,7 +20,7 @@ const STRINGS: Record<'plain' | 'hard', readonly (readonly MoveId[])[]> = {
   plain: [['jab'], ['cross'], ['jab', 'cross'], ['hook'], ['low'], ['front'], ['haymaker']],
   hard: [['jab', 'cross'], ['jab', 'jab', 'cross'], ['cross', 'hook'], ['jab', 'cross', 'hook', 'uppercut'], ['low', 'cross'], ['front'], ['jab', 'low', 'roundhouse'], ['haymaker']],
 }
-const lying = new Quaternion(), pelvis = new Vector3()
+const pelvis = new Vector3()
 const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const
 
 /** Everyone who is not the hero: strollers, police officers and gang members. Traffic, Wanted and Missions place them. */
@@ -79,8 +80,17 @@ export default class Npc extends Behaviour implements Target {
   /** Seconds left on the floor, then the way back up from 0 to 1. */
   private floored = 0
   private rising = 1
-  private readonly lay = new Quaternion()
-  private readonly spot = new Vector3()
+  private doll!: Ragdoll
+  // --- Shot ---
+  /** Seconds a dying man still stands. */
+  private dying = 0
+  /** Bad leg: 1 = left, -1 = right. */
+  private lame = 0
+  /** Loses blood with every step. */
+  private bleeding = 0
+  private dripWait = 0
+  /** Where the last bullet went in. */
+  private readonly sore = { joint: 2, at: new Vector3() }
   private string: MoveId[] = []
   private landed = true
   private rest = 0
@@ -94,6 +104,7 @@ export default class Npc extends Behaviour implements Target {
   onStart() {
     this.rig = new HumanRig(this.entity, FEMALE.has(this.look))
     this.wounds = new Wounds(this.entity.meshes)
+    this.doll = new Ragdoll(this.rig, this.scene)
     this.voice = FEMALE.has(this.look) ? rand(200, 250) : rand(88, 135)
     G.npcs.add(this)
     G.targets.set(this.entity.id, this)
@@ -105,6 +116,9 @@ export default class Npc extends Behaviour implements Target {
   spawn(role: Role, x: number, y: number, z: number, weapon: WeaponId = 'fists') {
     this.role = role
     this.health = this.full = role === 'gang' ? 110 : role === 'cop' ? 100 : 60
+    this.dying = this.lame = this.bleeding = 0
+    this.doll.stop()
+    this.rig.calmDown()
     this.angry = this.stun = this.guard = this.floored = this.staring = this.rest = 0
     this.rising = 1
     this.string.length = 0
@@ -140,7 +154,8 @@ export default class Npc extends Behaviour implements Target {
     const c = CORNERS[this.corner]!, w = WALK + rand(-0.9, 1.1)
     this.goal.set(blockCenter(this.block[0]) + c[0] * w, 0, blockCenter(this.block[1]) + c[1] * w)
   }
-  statue() { return this.rig.statue() }
+  statue(ride = false, slump = 0) { return this.rig.statue(ride, slump) }
+  meets(from: Vector3, way: Vector3, range: number): BodyHit | null { return this.entity.enabled ? this.rig.hit(from, way, range, 0.02) : null }
   turnTo(yaw: number) { this.rig.yaw = yaw }
   async arm() { this.rig.equip(await this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 })) }
   remove() { this.idle = true; this.rig.visible = false; this.onDown = null; this.car = null; this.entity.enabled = false }
@@ -167,13 +182,21 @@ export default class Npc extends Behaviour implements Target {
     if (dt <= 0) return
     if (this.down) {
       this.downTime += dt
-      if (this.downTime < 3) this.rig.updateLimp(dt)
+      this.wounds.soak(dt)
+      if (this.dying > 0) this.die(dt)
+      else {
+        this.doll.update(dt, this.node)
+        // The nerves take a moment longer.
+        if (this.twitches > 0 && this.downTime > 0.9 && Math.random() < dt * 1.6) { this.twitches--; this.doll.twitch(rand(1.2, 3)) }
+      }
       return
     }
     const player = G.player
     this.wish.set(0, 0, 0)
     this.aiming = false
+    this.wounds.soak(dt)
     if (this.floored > 0 || this.rising < 1) { this.getUp(dt); return }
+    if (this.bleeding > 0) this.drip(dt)
     this.wounds.fist = this.unarmed ? this.rig.fists : 0
     this.guard -= dt
     this.angry -= dt
@@ -195,7 +218,7 @@ export default class Npc extends Behaviour implements Target {
     else if (this.role === 'citizen') this.wander(dt)
     const speed = Math.hypot(velocityOf(this).x, velocityOf(this).z)
     this.rig.update(dt, { speed: Math.min(speed, this.stun > 0 ? 2.4 : Math.hypot(this.wish.x, this.wish.z) + 0.5), grounded: this.grounded, rising: this.vertical, aiming: this.aiming, pitch: this.aiming && player ? Math.atan2(player.position.y - this.node.position.y, flatDistance(player.position, this.node.position)) : 0,
-      back: backwards, fight: this.weapon === 'fists' && unarmed && (this.hostile || this.angry > 0), block: this.guard > 0, idle: this.staring > 0 ? 'talk' : undefined })
+      back: backwards, limp: this.lame, sink: this.stun > 0 && this.bleeding > 0 ? 0.35 : 0, fight: this.weapon === 'fists' && unarmed && (this.hostile || this.angry > 0), block: this.guard > 0, idle: this.staring > 0 ? 'talk' : undefined })
   }
 
   private wander(dt: number) {
@@ -214,6 +237,8 @@ export default class Npc extends Behaviour implements Target {
   }
   /** Heads for a point and slides around walls that are in the way. */
   private walkTo(to: { x: number; z: number }, speed: number, dt: number) {
+    if (this.lame) speed = Math.min(speed, 1.9)
+    else if (this.bleeding > 0) speed *= 0.8
     const p = this.node.position
     let yaw = Math.atan2(to.x - p.x, to.z - p.z)
     if ((this.glance -= dt) < 0) {
@@ -318,44 +343,118 @@ export default class Npc extends Behaviour implements Target {
     body.setLinearVelocity(velocity.set(a.x * speed, velocity.y, a.z * speed))
   }
   /** Off the feet, but not for good. */
-  private fell(push: Vector3) {
-    const { body } = this
-    if (!body) return
+  private fell(push: Vector3, at?: Vector3) {
+    if (!this.body) return
     this.floored = rand(1.5, 2.5)
-    this.topple(push)
+    this.topple(push, at)
   }
-  private topple(push: Vector3) {
+  /** All strength gone at once. `push` is given in newton seconds. */
+  private topple(push: Vector3, at?: Vector3) {
     const body = this.body!
-    personBody(body, this.scene, false)
-    body.setLinearDamping(0.3)
-    body.setAngularDamping(1.2)
-    body.applyImpulse(push, this.node.position.add(new Vector3(0, 1.4, 0)))
+    if (this.doll.active) { this.doll.throw(push.scale(1 / 95)); return }
+    body.getLinearVelocityToRef(velocity)
+    ghost(body)
+    if (this.down) this.rig.loseGun(velocity.scale(0.6))
+    this.doll.start(velocity, at ? 0.5 : 0)
+    if (at) this.doll.push(at, push.scale(1 / 24), 0.3)
+    // Whatever throws a standing man takes the upper body along first.
+    else this.doll.throw(push.scale(1 / 80), 1.25, 0.55)
+  }
+  private twitches = 0
+  /** Still on the feet, but not for long: stumbles on, holds the wound, and the knees give way. */
+  private die(dt: number) {
+    const total = this.dyingFor, t = 1 - (this.dying -= dt) / total, { body, rig } = this
+    if (body) {
+      body.getLinearVelocityToRef(velocity)
+      const pace = 1.3 * (1 - t)
+      velocity.x = damp(velocity.x, this.threat.x * pace, 6, dt); velocity.z = damp(velocity.z, this.threat.z * pace, 6, dt)
+      body.setLinearVelocity(velocity)
+    }
+    const speed = Math.hypot(velocity.x, velocity.z)
+    rig.update(dt, { speed, grounded: true, aiming: false, pitch: 0, sink: t * t * 1.05, limp: this.lame, back: velocity.x * Math.sin(rig.yaw) + velocity.z * Math.cos(rig.yaw) < 0 })
+    if (this.dying > 0 || !body) return
+    this.topple(this.threat.scale(26))
+  }
+  private dyingFor = 1
+  /** A bullet arrives. The body gives way where it was hit, and what happens next depends on where that is. */
+  shot(hit: BodyHit, way: Vector3, damage: number, by: Attacker) {
+    const { rig, body } = this, { zone } = hit, loud = loudness(this.node.position), voice = FEMALE.has(this.look)
+    this.wounds.pierce(HumanRig.nameOf(hit.joint), hit.at, zone === 'head' ? 0.034 : zone === 'chest' || zone === 'belly' ? rand(0.055, 0.085) : rand(0.035, 0.05))
+    this.sore.joint = hit.joint; this.sore.at.copyFrom(hit.at)
+    const jolt = way.scale(clamp(damage * 0.045, 0.7, 4.2)), lies = this.doll.active
+    if (lies) this.doll.push(hit.point, jolt, 0.2)
+    if (this.down) {
+      // One more while he sinks down ends it.
+      if (this.dying > 0) { this.dying = 0; this.topple(way.scale(40), hit.point) }
+      return
+    }
+    // Bullets go through people; they do not throw them. What moves is the body itself.
+    const turn = (zone === 'chest' || zone === 'belly') ? clamp(this.sideOf(hit.point) * 5, -1, 1) : zone === 'armL' ? 0.8 : zone === 'armR' ? -0.8 : 0
+    if (!lies) rig.flinch(way.x, way.z, zone === 'head' ? 0.9 : zone.startsWith('leg') ? 0.2 : 0.4 + damage / 160, turn, zone === 'head' ? 1 : 0.35)
+    const lethal = this.health - damage <= 0, heavy = damage > 95
+    if (lethal && !lies && zone !== 'head' && !heavy && body && Math.random() < 0.72) {
+      // Dead in every respect but this one.
+      this.damageOnly(damage, by, 0.45 + Math.random() * 0.75)
+      this.threat.set(way.x, 0, way.z).normalize()
+      rig.clutch(hit.joint, hit.at, 9, true)
+      Sound.grunt(loud * 0.5, voice ? 210 : 105, 0.5)
+      return
+    }
+    this.damage(damage, by, lethal ? way.scale(zone === 'head' ? 12 : 20 + damage * 0.5) : undefined)
+    if (this.down) { if (this.doll.active) this.doll.push(hit.point, jolt, zone === 'head' ? 0.16 : 0.26); if (zone !== 'head') Sound.grunt(loud * 0.35, voice ? 200 : 100, 0.3); return }
+    if (lies) return
+    // Lives, hurt.
+    Sound.scream(loud * 0.55, this.voice)
+    this.string.length = 0
+    this.bleeding = Math.max(this.bleeding, 14)
+    this.stun = zone.startsWith('leg') ? 0.5 : 0.32
+    this.cooldown = Math.max(this.cooldown, zone === 'armR' ? 1.8 : 0.7)
+    this.burst = 0
+    if (zone !== 'head') rig.clutch(hit.joint, hit.at, this.role === 'citizen' ? 12 : 2.6, this.unarmed && zone !== 'armL' && zone !== 'armR')
+    if (zone === 'legL' || zone === 'legR') {
+      this.lame = zone === 'legL' ? 1 : -1
+      // The leg is gone from under him.
+      if (Math.random() < 0.55) { this.fell(way.scale(16), hit.point); this.doll.push(hit.point, jolt, 0.2) }
+    }
+  }
+  /** Positive to the left of this person. */
+  private sideOf(p: Vector3): number { const q = this.node.position, y = this.rig.yaw; return -((p.x - q.x) * Math.cos(y) - (p.z - q.z) * Math.sin(y)) }
+  private damageOnly(amount: number, by: Attacker, seconds: number) {
+    // Everything that follows from a death happens now; only the fall waits.
+    this.dyingFor = seconds
+    this.postpone = true
+    this.damage(amount, by)
+    this.postpone = false
+    this.dying = seconds
+  }
+  private postpone = false
+  private drip(dt: number) {
+    this.bleeding -= dt
+    if ((this.dripWait -= dt) > 0) return
+    this.dripWait = rand(0.18, 0.55)
+    G.effects?.stains.drip(this.rig.spot(this.sore.joint, this.sore.at, pelvis), rand(0.03, 0.09))
   }
   private getUp(dt: number) {
-    const { node, rig, body } = this, p = node.position, q = node.rotationQuaternion
+    const { rig, body } = this, p = this.node.position
     if (this.floored > 0) {
       this.floored -= dt
-      rig.updateLimp(dt)
-      if (this.floored > 0 || !q || !body) return
-      // On to hands and knees, roughly where the hips are.
-      this.lay.copyFrom(q)
-      turn(q, 0, 0.85, 0, pelvis).addInPlace(p)
-      const ground = cast(this.scene, a.set(pelvis.x, pelvis.y + 0.5, pelvis.z), b.set(pelvis.x, pelvis.y - 2.5, pelvis.z), body)
-      this.spot.set(pelvis.x, ground ? ground.point.y : Math.max(0, p.y - 0.3), pelvis.z)
-      this.threat.copyFrom(p)
+      this.doll.update(dt, this.node)
+      if (this.floored > 0 || !body) return
+      // On to hands and knees, where the hips are, and facing where the head was.
+      this.doll.stop()
+      const yaw = this.doll.heading()
+      rig.rebase(yaw)
+      rig.blend(0.75)
       this.rising = 0
-      rig.blend(0.5)
       personBody(body, this.scene, true)
       body.setAngularVelocity(Vector3.ZeroReadOnly)
+      p.y = this.doll.floor + 0.04
       if (Math.random() < 0.7) Sound.grunt(0.3 * loudness(p), this.voice * 0.85, 0.45)
       return
     }
-    this.rising = Math.min(1, this.rising + dt / (this.hard ? 0.85 : 1.15))
-    const t = this.rising, up = clamp(t / 0.55, 0, 1), s = up * up * (3 - 2 * up)
-    Quaternion.SlerpToRef(this.lay, lying.set(0, 0, 0, 1), s, q!)
-    Vector3.LerpToRef(this.threat, this.spot, s, p)
-    p.y += 0.03
-    rig.update(dt, { speed: 0, grounded: true, aiming: false, pitch: 0, fight: true, rise: clamp((t - 0.3) / 0.7, 0, 1) ** 1.5 })
+    this.rising = Math.min(1, this.rising + dt / (this.hard ? 0.95 : 1.3))
+    const t = this.rising
+    rig.update(dt, { speed: 0, grounded: true, aiming: false, pitch: 0, fight: this.bleeding <= 0, rise: clamp((t - 0.35) / 0.65, 0, 1) ** 1.4 })
     if (t >= 1) { this.rest = rand(0.2, 0.7); this.body?.setLinearVelocity(Vector3.ZeroReadOnly) }
   }
 
@@ -398,24 +497,26 @@ export default class Npc extends Behaviour implements Target {
     const wide = 0.022 + clamp(player.speed, 0, 14) * 0.006
     aim.x += rand(-wide, wide); aim.y += rand(-wide, wide) * 0.7; aim.z += rand(-wide, wide)
     G.effects?.flash(muzzle)
-    for (let i = 0; i < gun.pellets; i += 3) G.effects?.bullet(a, muzzle, aim.normalize().clone(), 90, gun.damage * 0.34, 'npc', this.body)
+    for (let i = 0; i < gun.pellets; i += 3) G.effects?.bullet(a, muzzle, aim.normalize().clone(), 90, gun.damage * 0.42, 'npc', { body: this.body, person: this })
     if (G.camera) Sound.shot(gun.id, 0.45 * Sound.falloff(Vector3.Distance(G.camera.node.position, p), 110))
   }
 
   onCollisionEnter(other: Entity, info: CollisionInfo) {
-    if (this.down) return
+    if (this.down || this.floored > 0) return
     const car = G.targets.get(other.id) as Vehicle | undefined
     if (!car || car.bleeds || typeof car.speed !== 'number') return
     const hard = Math.abs(car.speed)
     if (hard < 4) return
     const v = car.body?.getLinearVelocity() ?? Vector3.Zero()
     Sound.thud(G.camera ? Sound.falloff(Vector3.Distance(G.camera.node.position, info.point), 60) : 0)
-    G.effects?.puff('blood', info.point, 12)
-    this.damage(hard * 9, car.driver === 'player' ? 'player' : 'world', v.scale(26).addInPlaceFromFloats(0, 140 + hard * 9, 0))
+    G.effects?.puff('mist', info.point, 10, 0.05, 1, v.scale(0.4))
+    // Bumper and bonnet take the legs away; the rest follows over the car.
+    this.damage(hard * 9, car.driver === 'player' ? 'player' : 'world', v.scale(62).addInPlaceFromFloats(0, 90 + hard * 14, 0))
+    if (this.doll.active) this.doll.throw(v.scale(0.42).addInPlaceFromFloats(0, 0.6, 0), -0.55, 1)
   }
   damage(amount: number, by: Attacker, push?: Vector3, fists = false) {
     const { body } = this
-    if (this.down) { if (push) body?.applyImpulse(push, this.node.position.add(new Vector3(0, 0.4, 0))); return }
+    if (this.down) { if (push && this.doll.active && push.lengthSquared() > 1e4) this.doll.throw(push.scale(1 / 95)); return }
     this.health -= amount
     if (by === 'player') {
       if (!fists) { this.angry = 0; this.scare(G.player!.position) }
@@ -428,8 +529,11 @@ export default class Npc extends Behaviour implements Target {
     this.down = true
     this.downTime = this.floored = 0
     this.rising = 1
-    if (body) { if (flat) body.applyImpulse((push ?? Vector3.Zero()).scale(0.4), this.node.position); else this.topple(push ?? new Vector3(rand(-40, 40), 0, rand(-40, 40))) }
-    this.startCoroutine(this.bleed())
+    this.dying = 0
+    this.lame = 0
+    this.twitches = fists ? 0 : Math.floor(rand(0, 4))
+    if (this.postpone) { /* He falls when his strength is gone. */ } else if (body) { if (flat && this.doll.active) this.doll.throw((push ?? Vector3.Zero()).scale(0.004)); else this.topple(push ?? new Vector3(rand(-40, 40), 0, rand(-40, 40))) }
+    this.startCoroutine(this.bleed(fists))
     if (by === 'player') G.wanted?.crime(this.role === 'cop' ? 40 : this.role === 'citizen' ? fists ? 7 : 16 : fists ? 0.5 : 3)
     if (by === 'player' || Math.random() < 0.4) G.game?.drop('cash', this.node.position.add(new Vector3(rand(-0.7, 0.7), 0, rand(-0.7, 0.7))), Math.round(rand(12, this.role === 'citizen' ? 70 : 160)))
     if (this.role !== 'citizen' && by === 'player' && this.weapon !== 'fists') G.player?.give(this.weapon, Math.round(WEAPONS[this.weapon].magazine * 0.8))
@@ -438,12 +542,12 @@ export default class Npc extends Behaviour implements Target {
     this.onDown = null
     done?.()
   }
-  /** A pool spreads under the head once the body has come to rest. */
-  private *bleed() {
-    yield 1.3
-    if (!this.down || this.idle || !this.node.rotationQuaternion) return
-    turn(this.node.rotationQuaternion, 0, 1.55, 0, pelvis).addInPlace(this.node.position)
-    G.effects?.stains.pool(pelvis, rand(0.7, 1.25))
+  /** A pool spreads below the wound once the body has come to rest. */
+  private *bleed(fists: boolean) {
+    yield 1.9
+    if (!this.down || this.idle) return
+    if (fists) this.rig.joint('head', pelvis); else this.rig.spot(this.sore.joint, this.sore.at, pelvis)
+    G.effects?.stains.pool(pelvis, fists ? rand(0.5, 0.8) : rand(0.8, 1.45))
   }
   get outside(): boolean { return !inCity(this.node.position) }
 }

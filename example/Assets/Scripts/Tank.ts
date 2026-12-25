@@ -60,7 +60,7 @@ export default class Tank extends Vehicle {
     this.burst = 0.09
     this.muzzleAt()
     G.effects?.flash(muzzle)
-    G.effects?.bullet(muzzle, muzzle, dir.add(new Vector3((Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02)).normalize(), 220, 36, by, this.body)
+    G.effects?.bullet(muzzle, muzzle, dir.add(new Vector3((Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02, (Math.random() - 0.5) * 0.02)).normalize(), 220, 36, by, { body: this.body, car: this })
     Sound.shot('rifle', 0.5 * this.nearness(120))
   }
 

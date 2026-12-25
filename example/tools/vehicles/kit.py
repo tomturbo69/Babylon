@@ -39,7 +39,7 @@ def reset():
     m.use_backface_culling = True
     m, b = mat('Paint'); b.inputs['Base Color'].default_value = (1, 1, 1, 1); b.inputs['Metallic'].default_value = .25; b.inputs['Roughness'].default_value = .38; b.inputs['Coat Weight'].default_value = 1; b.inputs['Coat Roughness'].default_value = .04
     m, b = mat('Army'); b.inputs['Base Color'].default_value = (.060, .068, .030, 1); b.inputs['Metallic'].default_value = 0; b.inputs['Roughness'].default_value = .82
-    m, b = mat('Glass'); b.inputs['Base Color'].default_value = (.02, .03, .032, 1); b.inputs['Roughness'].default_value = .03; b.inputs['Alpha'].default_value = .48; b.inputs['Metallic'].default_value = 0
+    m, b = mat('Glass'); b.inputs['Base Color'].default_value = (.03, .045, .047, 1); b.inputs['Roughness'].default_value = .03; b.inputs['Alpha'].default_value = .24; b.inputs['Metallic'].default_value = 0
 
 class Part:
     """Collects geometry of one node. `faces(points, faces, kind)`: kind is a palette name, 'Paint' or 'Glass'."""

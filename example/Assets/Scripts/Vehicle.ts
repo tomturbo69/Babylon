@@ -1,12 +1,16 @@
 import { PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Vector3 } from '@babylonjs/core'
-import type { AbstractMesh, TransformNode } from '@babylonjs/core'
+import type { AbstractMesh, Mesh, TransformNode } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
+import { HARM, PARTS } from './lib/body'
+import { glaze, paneCount, paneOf } from './lib/bodywork'
+import { FEMALE } from './lib/people'
+import type { Rider } from './lib/riders'
 import { Sound, type Loop } from './lib/sound'
 import type { Trail } from './lib/skids'
 import { G, type Attacker, type Target } from './lib/state'
 import { lampLit } from './lib/lamplight'
 import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
-import { cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn } from './lib/util'
+import { CAR, cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn } from './lib/util'
 import { specOf, type Spec } from './lib/vehicles'
 
 export type Driver = 'none' | 'player' | 'traffic' | 'cop'
@@ -15,7 +19,7 @@ const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const
 const RAY_TOP = 0.75, DROOP = 0.16
 
 const up = new Vector3(), forward = new Vector3(), right = new Vector3(), centre = new Vector3(), velocity = new Vector3(), spin = new Vector3()
-const from = new Vector3(), to = new Vector3(), arm = new Vector3(), at = new Vector3(), push = new Vector3(), heading = new Vector3(), side = new Vector3()
+const from = new Vector3(), to = new Vector3(), arm = new Vector3(), at = new Vector3(), push = new Vector3(), heading = new Vector3(), side = new Vector3(), spot = new Vector3()
 
 /** Arcade car: one rigid box on four suspension rays, with tyre forces at the wheels. Whoever drives sets the controls. */
 export default class Vehicle extends Behaviour implements Target {
@@ -41,8 +45,21 @@ export default class Vehicle extends Behaviour implements Target {
   /** Belongs to this place and comes back to it. Set for the vehicles that stand in the scene. */
   parked = false
   readonly bleeds = false
-  /** Still figure at the wheel, shown while someone other than the hero drives. */
-  figure: AbstractMesh | null = null
+  /** Everyone who sits in it, apart from the hero. */
+  readonly riders: Rider[] = []
+  /** Panes that are gone. */
+  readonly broken = new Set<number>()
+  /** Seconds the driver has been in fear for their life. */
+  panic = 0
+  /** Seconds it still rolls on with a dead foot on the pedal. */
+  runaway = 0
+  /** Officers who were shot in it and whom Wanted has not counted yet. */
+  losses = 0
+  private glass: Mesh | null = null
+  private readonly cracks = new Map<number, number>()
+  private lean = 0
+  private nod = 0
+  private lastSpeed = 0
 
   private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number; trail?: Trail | null }[] = []
   private lights: TransformNode[] = []
@@ -118,6 +135,9 @@ export default class Vehicle extends Behaviour implements Target {
     this.handbrake = true
     this.siren = false
     this.driver = 'none'
+    this.panic = this.runaway = this.losses = 0
+    this.empty()
+    this.mend()
     this.paint(color)
     this.setBody()
   }
@@ -125,7 +145,62 @@ export default class Vehicle extends Behaviour implements Target {
     const mesh = this.lamps[lamp]
     if (mesh && mesh.isEnabled(false) !== on) mesh.setEnabled(on)
   }
+  /** Whole windows, no holes. */
+  private mend() {
+    G.effects?.marks.clear(this.node)
+    this.cracks.clear()
+    if (!this.broken.size) return
+    this.broken.clear()
+    this.glass = glaze(this, this.glass)
+  }
+  // --- The people in it --------------------------------------------------------------------------------------------------
+  get chauffeur(): Rider | undefined { return this.riders.find(r => r.driver) }
+  empty() { for (const r of this.riders) r.dispose(); this.riders.length = 0 }
+  leave(r: Rider) { r.dispose(); const k = this.riders.indexOf(r); if (k >= 0) this.riders.splice(k, 1) }
+  /** Shots nearby. Whoever drives does not wait for the lights any more. */
+  alarm() { if (this.driver === 'traffic') this.panic = 14 }
+  hitPane(k: number, at: Vector3, normal: Vector3, way: Vector3) {
+    const pane = paneOf(this, k)
+    if (!pane || this.broken.has(k)) return
+    // Windscreens are laminated: they crack and hold for a while. All others are tempered and burst.
+    const hits = (this.cracks.get(k) ?? 0) + 1
+    this.cracks.set(k, hits)
+    if (pane.tough && hits < 7) {
+      G.effects?.marks.add('crack', this.node, at, normal, 0.34 + Math.random() * 0.22, k)
+      G.effects?.puff('shard', this.local(at.x, at.y, at.z, spot), 5, 0.02, 0.5)
+      Sound.glass(G.effects?.loudAt(this.node.position, 60) ?? 0, false)
+    } else this.smash([k], way)
+  }
+  private smash(panes: readonly number[], way: Vector3) {
+    const gone = panes.filter(k => !this.broken.has(k))
+    if (!gone.length) return
+    for (const k of gone) { G.effects?.shatter(this, k, way); this.broken.add(k) }
+    this.glass = glaze(this, this.glass)
+  }
+  /** A bullet meets somebody inside. `at` is in the axes of the car. */
+  hitRider(r: Rider, part: number, at: Vector3, damage: number, by: Attacker) {
+    const zone = PARTS[part]!.zone
+    r.wound(at.subtractFromFloats(...r.seat), zone === 'head' ? 0.05 : 0.09)
+    if (r.dead) return
+    r.health -= damage * HARM[zone]
+    const cop = r.figure.cop, voice = FEMALE.has(r.figure.look) ? 215 : 112, loud = G.effects?.loudAt(this.node.position, 45) ?? 0
+    if (by === 'player') { this.lastHitBy = by; G.wanted?.crime(cop ? 22 : 6) }
+    if (r.health > 0) { Sound.scream(loud * 0.5, voice); return }
+    r.die()
+    if (cop) this.losses++
+    if (zone !== 'head') Sound.grunt(loud * 0.35, voice, 0.4)
+    if (by === 'player') G.wanted?.crime(cop ? 40 : 16)
+    if (!r.driver || this.driver === 'player') return
+    if (this.spec.mode !== 'car') { this.driver = 'none'; this.throttle = this.steer = 0; return }
+    // The foot stays where it was, the hands do not.
+    this.runaway = 1 + Math.random() * 1.8
+    this.throttle = Math.abs(this.speed) > 1 ? 0.1 + Math.random() * 0.5 : 0
+    this.steer = (Math.random() < 0.5 ? -1 : 1) * (0.08 + Math.random() * 0.4)
+    this.handbrake = false
+    if (zone === 'head' || Math.random() < 0.4) Sound.horn(loud * 1.4, 1.5 + Math.random() * 2)
+  }
   repair() {
+    this.mend()
     this.health = this.spec.health
     this.fuse = 0
     this.paint(pick(this.spec.colors))
@@ -141,6 +216,7 @@ export default class Vehicle extends Behaviour implements Target {
     const add = (y: number, z: number, x: number, height: number, length: number) => {
       const s = new PhysicsShapeBox(new Vector3(0, y, z), Quaternion.Identity(), new Vector3(x, height, length), scene)
       s.material = { friction: 0.25, restitution: 0.12 }
+      if (mode !== 'tank') s.filterMembershipMask = CAR
       container.addChild(s)
     }
     if (mode === 'car') { add(0.62, 0, w, 0.62, l); add((0.9 + h) / 2, -0.3, w * 0.78, h - 0.9, l * 0.42) }
@@ -148,6 +224,7 @@ export default class Vehicle extends Behaviour implements Target {
     else if (mode === 'heli') { add(1.35, 0, 1.8, 2, 4); add(0.12, 0.2, w, 0.24, 3.4); add(2.1, -4.2, 0.4, 0.6, 4.4) }
     else if (mode === 'plane') { const y = this.kind === 'Caribe' ? 1.9 : 1.6, span = this.kind === 'Caribe' ? 15 : 10.6; add(y, 0, w, 1.3, l); add(this.kind === 'Caribe' ? 1.55 : 2.4, 0, span, 0.2, 1.4); add(y + 1, -l * 0.52, 3, 1.4, 1) }
     else add(0.35, 0, w, h, l)
+    if (mode !== 'tank') container.filterMembershipMask = CAR
     body.shape = container
     const m = this.mass // The inertia is given per kilogram.
     body.setMassProperties({ mass: m, centerOfMass: new Vector3(0, this.balance, 0), inertia: new Vector3(2.1, 2.3, 0.9).scaleInPlace((l / 4.6) ** 2), inertiaOrientation: Quaternion.Identity() })
@@ -285,10 +362,17 @@ export default class Vehicle extends Behaviour implements Target {
       w.node.position.y = damp(w.node.position.y, w.rest.y - clamp(w.drop, -0.12, DROOP), 25, dt)
     }
     const p = this.node.position, fx = G.effects
-    if (this.figure) {
-      const on = !this.wrecked && (this.driver === 'traffic' || this.driver === 'cop')
-      if (on !== this.figure.isEnabled(false)) this.figure.setEnabled(on)
+    this.panic -= dt
+    if (this.runaway > 0 && (this.runaway -= dt) <= 0) { if (this.driver !== 'player') { this.driver = 'none'; this.throttle = 0 } }
+    if (this.riders.length) {
+      // They sway in bends and nod under the brakes.
+      const pull = clamp((this.speed - this.lastSpeed) / dt, -12, 12)
+      this.body?.getAngularVelocityToRef(up)
+      this.lean = damp(this.lean, clamp(up.y * this.speed * 0.016, -0.16, 0.16), 5, dt)
+      this.nod = damp(this.nod, clamp(-pull * 0.012, -0.06, 0.12), 5, dt)
+      for (const r of this.riders) r.update(dt, this.lean, this.nod)
     }
+    this.lastSpeed = this.speed
     if (this.siren) {
       const on = this.time.elapsed * 5 % 2 < 1
       this.lights[0]?.setEnabled(on); this.lights[1]?.setEnabled(!on)
@@ -354,6 +438,8 @@ export default class Vehicle extends Behaviour implements Target {
     if (this === player) G.camera?.shake(clamp(hard / 30, 0, 0.5))
     this.damage((hard - 2) * (this === player ? 7 : 11), by)
     if (by === 'player' && this !== player && this.driver === 'cop') G.wanted?.crime(18)
+    // A hard crash takes a window or two.
+    if (hard > 9 && this.spec.mode === 'car') { const n = paneCount(this); this.smash(Array.from({ length: hard > 16 ? 3 : 1 }, () => Math.floor(Math.random() * n)), Vector3.ZeroReadOnly) }
   }
 
   damage(amount: number, by: Attacker, shove?: Vector3) {
@@ -371,6 +457,9 @@ export default class Vehicle extends Behaviour implements Target {
     const driver = this.driver, p = this.node.position.clone()
     this.driver = 'none'
     this.paint('#17130f')
+    this.empty()
+    this.smash(Array.from({ length: paneCount(this) }, (_, k) => k), Vector3.Up())
+    G.effects?.marks.clear(this.node)
     if (this.spec.mode !== 'tank') this.body?.setLinearVelocity(new Vector3(0, 6.5, 0))
     this.body?.setAngularVelocity(new Vector3(1.6, 0.4, 1.3))
     G.effects?.explode(p.add(new Vector3(0, 0.8, 0)), 7, this.lastHitBy, this)

@@ -45,7 +45,7 @@ export default class Aircraft extends Vehicle {
     this.climb = (input.isDown('Space') || input.padDown(0) ? 1 : 0) - (input.isDown('ShiftLeft') || input.isDown('ControlLeft') || input.padDown(1) ? 1 : 0)
     if (G.camera) { this.heading = G.camera.yaw; this.pitchTo = G.camera.pitch + 0.16 }
     if (!this.spec.armed) return
-    if (input.mouseDown() || input.padDown(5)) this.shoot('player', G.camera?.target(goal, this.body) ?? null)
+    if (input.mouseDown() || input.padDown(5)) this.shoot('player', G.camera?.target(goal, { body: this.body, car: this, person: G.player }) ?? null)
     if (input.mouseDown('right') || input.padDown(4)) this.launch('player')
   }
   private nose(): Vector3 { return turn(this.node.rotationQuaternion!, 0, 0, 1, dir) }
@@ -61,7 +61,7 @@ export default class Aircraft extends Vehicle {
     if (by === 'player' && Vector3.Dot(dir, f) < 0.5) dir.copyFrom(f)
     dir.addInPlaceFromFloats(rand(-wide, wide), rand(-wide, wide), rand(-wide, wide)).normalize()
     G.effects?.flash(gun)
-    G.effects?.bullet(gun, gun, dir.clone(), 320, by === 'player' ? 30 : 9, by, this.body)
+    G.effects?.bullet(gun, gun, dir.clone(), 320, by === 'player' ? 30 : 9, by, { body: this.body, car: this })
     Sound.shot('rifle', 0.4 * this.nearness(170))
   }
   private launch(by: Attacker) {
@@ -69,7 +69,7 @@ export default class Aircraft extends Vehicle {
     this.rocketWait = 0.8
     this.side = -this.side
     this.local(this.side * 1.2, 0.7, 1.8, gun)
-    const target = G.camera?.target(goal, this.body)
+    const target = G.camera?.target(goal, { body: this.body, car: this, person: G.player })
     if (target) target.subtractToRef(gun, dir).normalize(); else this.nose()
     G.effects?.rocket(gun, dir.clone(), by, this.body, 95)
     Sound.shot('launcher', 0.5)

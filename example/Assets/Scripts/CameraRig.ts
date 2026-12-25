@@ -1,7 +1,7 @@
 import { Vector3 } from '@babylonjs/core'
-import type { PhysicsBody } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { G } from './lib/state'
+import { trace, type Shooter } from './lib/trace'
 import { angleDelta, cast, clamp, damp } from './lib/util'
 import type Vehicle from './Vehicle'
 
@@ -52,14 +52,13 @@ export default class CameraRig extends Behaviour {
 
   get forward(): Vector3 { return direction.set(Math.sin(this.yaw) * Math.cos(this.pitch), Math.sin(this.pitch), Math.cos(this.yaw) * Math.cos(this.pitch)) }
   /** What the crosshair points at. */
-  target(out: Vector3, ignore?: PhysicsBody | null): Vector3 {
+  target(out: Vector3, shooter: Shooter): Vector3 {
     const f = this.forward, p = this.node.position, player = G.player
     // Start level with the hero, so things between camera and hero do not catch the shot.
     const start = player ? Math.max(0, Vector3.Dot(a.copyFrom(player.position).subtractInPlace(p), f)) : 0
     a.copyFrom(p); f.scaleAndAddToRef(start, a)
-    b.copyFrom(a); f.scaleAndAddToRef(300, b)
-    const hit = cast(this.scene, a, b, ignore)
-    return out.copyFrom(hit ? hit.point : b)
+    const hit = trace(this.scene, a, f, 300, shooter)
+    return hit ? out.copyFrom(hit.point) : f.scaleToRef(300, out).addInPlace(a)
   }
 
   onLateUpdate(dt: number) {

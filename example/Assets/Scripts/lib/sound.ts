@@ -114,7 +114,20 @@ export const Sound = {
   click(): void { const c = ready(); if (c) burst(c, { volume: 0.16, length: 0.05, from: 3600, to: 1800, type: 'bandpass', q: 3 }) },
   reload(): void { const c = ready(); if (c) { burst(c, { volume: 0.22, length: 0.06, from: 2800, to: 1200, type: 'bandpass', q: 3 }); burst(c, { volume: 0.25, length: 0.07, from: 3400, to: 1500, type: 'bandpass', q: 3, delay: 0.28 }) } },
   door(): void { const c = ready(); if (c) { burst(c, { volume: 0.4, length: 0.12, from: 900, to: 120 }); tone(c, 0.2, 120, 60, 0.1) } },
-  horn(): void { const c = ready(); if (c) { tone(c, 0.12, 415, 412, 0.35, 'sawtooth'); tone(c, 0.12, 523, 520, 0.35, 'sawtooth') } },
+  horn(volume = 1, long = 0.35): void { const c = ready(); if (c && volume > 0.01) { tone(c, 0.12 * volume, 415, 412, long, 'sawtooth'); tone(c, 0.12 * volume, 523, 520, long, 'sawtooth') } },
+  /** A pane: the blow, then splinters that ring as they fall. */
+  glass(volume: number, whole: boolean): void {
+    const c = ready()
+    if (!c || volume < 0.01) return
+    burst(c, { volume: volume * 0.55, length: 0.06, from: 6500, to: 2600, type: 'bandpass', q: 1.5 })
+    if (!whole) return
+    burst(c, { volume: volume * 0.6, length: 0.32, from: 7500, to: 3800, type: 'highpass' })
+    for (let k = 0; k < 9; k++) tone(c, volume * 0.035, 2600 + Math.random() * 4200, 2500 + Math.random() * 3000, 0.05 + Math.random() * 0.09, 'triangle', 0.05 + Math.random() * 0.45)
+  },
+  /** A bullet in a body: a dull, wet slap. */
+  flesh(volume: number): void { const c = ready(); if (c && volume > 0.01) { burst(c, { volume: volume * 0.6, length: 0.05, from: 1900, to: 260 }); burst(c, { volume: volume * 0.4, length: 0.11, from: 520, to: 90, delay: 0.008 }) } },
+  /** Pain. `pitch` is the voice in hertz. */
+  scream(volume: number, pitch: number): void { this.grunt(volume, pitch * 1.9, 0.32 + Math.random() * 0.35) },
   pickup(): void { const c = ready(); if (c) { tone(c, 0.16, 660, 665, 0.1, 'triangle'); tone(c, 0.16, 990, 995, 0.16, 'triangle', 0.08) } },
   passed(): void { const c = ready(); if (c) [392, 494, 587, 784, 988].forEach((f, i) => { tone(c, 0.16, f, f, 0.7, 'triangle', i * 0.13); tone(c, 0.05, f / 2, f / 2, 0.7, 'sawtooth', i * 0.13) }) },
   failed(): void { const c = ready(); if (c) [330, 277, 220, 147].forEach((f, i) => tone(c, 0.18, f, f * 0.97, 0.8, 'sawtooth', i * 0.24)) },

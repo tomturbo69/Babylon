@@ -19,15 +19,17 @@ export function turn(q: Quaternion, x: number, y: number, z: number, out: Vector
 }
 
 export interface Hit { point: Vector3; normal: Vector3; distance: number; /** Entity that was hit. */ id: string | undefined }
-interface Caster { raycastToRef(from: Vector3, to: Vector3, result: PhysicsRaycastResult, query?: { ignoreBody?: PhysicsBody }): void }
+interface Caster { raycastToRef(from: Vector3, to: Vector3, result: PhysicsRaycastResult, query?: { ignoreBody?: PhysicsBody; collideWith?: number }): void }
+/** Groups of physics shapes, so that a ray can leave them out. Everything else belongs to all groups. */
+export const PERSON = 2, CAR = 4, WORLD = ~(PERSON | CAR)
 const result = new PhysicsRaycastResult()
 /** First physics body between two points. The returned object is reused by the next call. */
 const shared: Hit = { point: new Vector3(), normal: new Vector3(), distance: 0, id: undefined }
-export function cast(scene: Scene, from: Vector3, to: Vector3, ignore?: PhysicsBody | null): Hit | null {
+export function cast(scene: Scene, from: Vector3, to: Vector3, ignore?: PhysicsBody | null, groups = ~0): Hit | null {
   const engine = scene.getPhysicsEngine() as unknown as Caster | null
   if (!engine) return null
   result.reset()
-  engine.raycastToRef(from, to, result, ignore ? { ignoreBody: ignore } : {})
+  engine.raycastToRef(from, to, result, ignore ? { ignoreBody: ignore, collideWith: groups } : { collideWith: groups })
   if (!result.hasHit) return null
   shared.point.copyFrom(result.hitPointWorld)
   shared.normal.copyFrom(result.hitNormalWorld)
@@ -56,12 +58,21 @@ export function personBody(body: PhysicsBody, scene: Scene, rigid: boolean): voi
   const old = body.shape
   const shape = new PhysicsShapeCapsule(new Vector3(0, 0.33, 0), new Vector3(0, 1.45, 0), 0.32, scene)
   shape.material = { friction: rigid ? 0 : 0.8, restitution: 0 }
+  shape.filterMembershipMask = PERSON
   body.shape = shape
   if (old && owned.has(old)) old.dispose()
   owned.add(shape)
   body.setMassProperties({ mass: 80, centerOfMass: new Vector3(0, 0.9, 0), inertia: rigid ? Vector3.Zero() : new Vector3(0.24, 0.05, 0.24), inertiaOrientation: Quaternion.Identity() })
+  body.setGravityFactor(1)
 }
 const owned = new WeakSet<object>()
+/** Takes a person out of the physics, for as long as something else moves them: a car, or the ragdoll. */
+export function ghost(body: PhysicsBody): void {
+  if (body.shape) { body.shape.filterMembershipMask = 0; body.shape.filterCollideMask = 0 }
+  body.setGravityFactor(0)
+  body.setLinearVelocity(Vector3.ZeroReadOnly)
+  body.setAngularVelocity(Vector3.ZeroReadOnly)
+}
 
 const tints = new WeakMap<Scene, Map<string, PBRMaterial>>()
 /** Recolours one mesh of a model. Equal colours share a material, so the meshes are still drawn together. */

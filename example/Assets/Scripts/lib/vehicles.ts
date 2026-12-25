@@ -9,6 +9,8 @@ export interface Spec {
   health: number; size: readonly [width: number, height: number, length: number]; colors: readonly string[]
   /** Hips of the driver. */
   seat: readonly [x: number, y: number, z: number]
+  /** How far behind the driver the back seat is, for those that have one with windows. */
+  rear?: number
   /** Where the body touches the ground when the model has no wheels: x and z of four springs, front first. */
   feet?: readonly (readonly [x: number, z: number])[]
   /** Height of the centre of mass. */
@@ -22,16 +24,16 @@ const PAINTS = ['#7d1a1c', '#1f3f66', '#d9d4c5', '#1b1d20', '#2f5a4a', '#a8783a'
 const PASTEL = ['#e8e4da', '#7fb8b4', '#d98a86', '#e3c98f', '#1b1d20', '#7a1d22', '#3f6f8f'] as const
 const car = { mode: 'car' as const, power: 7, top: 38, grip: 1.25, health: 700, colors: PAINTS }
 export const SPECS = {
-  Sedan: { ...car, title: 'Regent', size: [1.92, 1.42, 5.3], seat: [-0.38, 0.5, -0.06] },
-  Taxi: { ...car, title: 'Neon Cab', size: [1.92, 1.42, 5.3], colors: ['#e0a410'], seat: [-0.38, 0.5, -0.06] },
+  Sedan: { ...car, title: 'Regent', size: [1.92, 1.42, 5.3], seat: [-0.38, 0.5, -0.06], rear: 0.92 },
+  Taxi: { ...car, title: 'Neon Cab', size: [1.92, 1.42, 5.3], colors: ['#e0a410'], seat: [-0.38, 0.5, -0.06], rear: 0.92 },
   Police: { ...car, title: 'Police cruiser', power: 10.5, top: 48, grip: 1.5, health: 900, size: [1.92, 1.42, 5.4], colors: ['#111317'], seat: [-0.38, 0.5, -0.06] },
-  Limo: { ...car, title: 'Regent Executive', power: 6, top: 36, size: [1.92, 1.42, 6.1], colors: ['#0e0f11', '#e9e6dc'], seat: [-0.38, 0.5, -0.06], view: 8.5 },
+  Limo: { ...car, title: 'Regent Executive', power: 6, top: 36, size: [1.92, 1.42, 6.1], colors: ['#0e0f11', '#e9e6dc'], seat: [-0.38, 0.5, -0.06], rear: 1.3, view: 8.5 },
   Coupe: { ...car, title: 'Calypso', power: 8.5, top: 43, size: [1.86, 1.38, 5.1], colors: PASTEL, seat: [-0.37, 0.46, -0.12] },
   Stiletto: { ...car, title: 'Stiletto', power: 14.5, top: 66, grip: 1.8, health: 600, size: [1.98, 1.1, 4.3], colors: ['#f0eee6', '#b3151b', '#141518', '#e2b007'], seat: [-0.37, 0.24, -0.16] },
   Spider: { ...car, title: 'Corsa Spider', power: 13, top: 60, grip: 1.65, health: 600, size: [1.84, 1.15, 4.5], colors: ['#101114', '#f0eee6', '#a5161a'], seat: [-0.36, 0.36, -0.2] },
   Muscle: { ...car, title: 'Bandera', power: 11.5, top: 54, grip: 1.4, size: [1.9, 1.28, 4.8], colors: ['#101114', '#8c1c1a', '#c9a227', '#2a4a7a'], seat: [-0.36, 0.38, -0.2] },
   Hatch: { ...car, title: 'Pepito', power: 7, top: 35, health: 560, size: [1.66, 1.42, 3.9], colors: PASTEL, seat: [-0.34, 0.5, -0.32] },
-  Suv: { ...car, title: 'Grand Safari', power: 7.5, top: 37, health: 950, size: [1.96, 1.8, 4.9], seat: [-0.4, 0.78, -0.38] },
+  Suv: { ...car, title: 'Grand Safari', power: 7.5, top: 37, health: 950, size: [1.96, 1.8, 4.9], seat: [-0.4, 0.78, -0.38], rear: 0.9 },
   Pickup: { ...car, title: 'Ranchero', power: 8, top: 38, grip: 1.15, health: 950, size: [1.96, 1.75, 5.3], seat: [-0.4, 0.78, -0.38] },
   Van: { ...car, title: 'Cargo van', power: 6, top: 32, grip: 1.1, health: 1000, size: [2.0, 2.0, 5.1], colors: ['#e6e3d8', '#b8a983', '#5f7886', '#7a4a32'], seat: [-0.44, 0.84, 0.66] },
   Ambulance: { ...car, title: 'Ambulance', power: 8, top: 42, health: 1000, size: [2.0, 2.1, 5.1], colors: ['#f0eee8'], seat: [-0.44, 0.84, 0.66] },

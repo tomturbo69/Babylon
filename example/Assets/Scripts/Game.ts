@@ -1,5 +1,5 @@
-import { Color3, MeshBuilder, PBRMaterial, Quaternion, Vector3 } from '@babylonjs/core'
-import type { Mesh, TransformNode } from '@babylonjs/core'
+import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Quaternion, Vector3, VertexBuffer } from '@babylonjs/core'
+import type { Scene, TransformNode } from '@babylonjs/core'
 import { Behaviour, type Entity } from '@studio/runtime'
 import { lampLit } from './lib/lamplight'
 import { CURB, PLACES } from './lib/layout'
@@ -80,13 +80,13 @@ export default class Game extends Behaviour {
   }
   drop(goods: Goods, at: Vector3, amount: number, again = Infinity) {
     const { scene } = this, material = this.material(COLORS[goods] ?? '#ffb020')
-    const mesh = goods === 'cash' ? MeshBuilder.CreateBox('cash', { width: 0.34, height: 0.1, depth: 0.18 }, scene)
+    const mesh = goods === 'cash' ? banknotes(scene)
       : goods === 'health' ? MeshBuilder.CreateBox('health', { width: 0.5, height: 0.17, depth: 0.17 }, scene)
       : goods === 'armor' ? MeshBuilder.CreateCylinder('armor', { height: 0.5, diameterTop: 0.5, diameterBottom: 0.24, tessellation: 5 }, scene)
       : MeshBuilder.CreateBox('weapon', { width: 0.62, height: 0.26, depth: 0.3 }, scene)
     if (goods === 'health') { const bar = MeshBuilder.CreateBox('health', { width: 0.17, height: 0.5, depth: 0.17 }, scene); bar.parent = mesh; bar.material = material }
-    mesh.material = material
-    mesh.position.set(at.x, at.y + (goods === 'cash' ? 0.35 : 0.8), at.z)
+    if (goods !== 'cash') mesh.material = material
+    mesh.position.set(at.x, at.y + (goods === 'cash' ? 0.015 : 0.8), at.z)
     this.pickups.push({ goods, amount, mesh, again, wait: 0, life: again === Infinity ? 40 : Infinity })
   }
   private take(p: Pickup): boolean {
@@ -159,7 +159,7 @@ export default class Game extends Behaviour {
     for (let i = this.pickups.length - 1; i >= 0; i--) {
       const p = this.pickups[i]!
       if (p.wait > 0) { if ((p.wait -= dt) <= 0) p.mesh.setEnabled(true); continue }
-      p.mesh.rotation.y = t * 2 + i
+      if (p.goods !== 'cash') p.mesh.rotation.y = t * 2 + i
       p.life -= dt
       const close = player.state === 'alive' && flatDistance(player.position, p.mesh.position) < 1.3 && Math.abs(player.position.y - p.mesh.position.y) < 2
       if ((close && this.take(p)) || p.life <= 0) {
@@ -211,4 +211,44 @@ export default class Game extends Behaviour {
   /** 0 = north-south may go, 2 = east-west may go, 1 and 3 = everyone waits. */
   private signalPhase(): number { const t = this.time.elapsed % 24; return t < 9 ? 0 : t < 12 ? 1 : t < 21 ? 2 : 3 }
   mayGo(northSouth: boolean): boolean { return this.signalPhase() === (northSouth ? 0 : 2) }
+}
+
+const notes = new WeakMap<Scene, Mesh>()
+/** What falls out of a wallet: a few bills on the ground. */
+function banknotes(scene: Scene): Mesh {
+  let first = notes.get(scene)
+  if (!first || first.isDisposed()) {
+    const list = Array.from({ length: 7 }, (_, k) => {
+      const m = MeshBuilder.CreateGround('note', { width: 0.156, height: 0.066, subdivisionsX: 6, subdivisionsY: 1, updatable: true }, scene), at = m.getVerticesData(VertexBuffer.PositionKind)!, bend = rand(0.2, 1)
+      // Paper never lies quite flat.
+      for (let i = 0; i < at.length; i += 3) at[i + 1] = 0.014 * bend * (at[i]! / 0.078) ** 2
+      m.updateVerticesData(VertexBuffer.PositionKind, at)
+      m.position.set(k < 3 ? rand(-0.03, 0.03) : rand(-0.3, 0.3), k * 0.0015, k < 3 ? rand(-0.03, 0.03) : rand(-0.3, 0.3))
+      m.rotation.set(0, rand(0, 6.28), 0)
+      return m
+    })
+    first = Mesh.MergeMeshes(list, true)!
+    const texture = new DynamicTexture('note', { width: 256, height: 108 }, scene, true), g = texture.getContext() as CanvasRenderingContext2D
+    g.fillStyle = '#c9ceb2'; g.fillRect(0, 0, 256, 108)
+    g.strokeStyle = '#4c6a4a'; g.lineWidth = 7; g.strokeRect(9, 9, 238, 90); g.lineWidth = 1.5
+    for (let k = 0; k < 26; k++) { g.beginPath(); g.ellipse(128, 54, 30 + k * 3.4, 12 + k * 1.3, 0, 0, 7); g.globalAlpha = 0.28; g.stroke() }
+    g.globalAlpha = 1
+    g.fillStyle = '#9fae8c'; g.beginPath(); g.ellipse(128, 54, 25, 33, 0, 0, 7); g.fill()
+    g.fillStyle = '#4f6350'; g.beginPath(); g.ellipse(128, 47, 11, 15, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(128, 80, 19, 13, 0, 3.14, 6.28); g.fill()
+    g.fillStyle = '#35533a'; g.font = 'bold 27px Georgia'; g.textAlign = 'center'
+    for (const [x, y] of [[36, 38], [220, 38], [36, 92], [220, 92]] as const) g.fillText('20', x, y)
+    texture.update()
+    const m = new PBRMaterial('note', scene)
+    m.albedoTexture = texture; m.metallic = 0; m.roughness = 0.85; m.backFaceCulling = false; m.twoSidedLighting = true
+    // Just enough to be found at night.
+    m.emissiveTexture = texture; m.emissiveColor = new Color3(0.05, 0.055, 0.045)
+    first.material = m
+    first.setEnabled(false)
+    first.receiveShadows = true
+    notes.set(scene, first)
+  }
+  const mesh = first.clone('cash')
+  mesh.setEnabled(true)
+  mesh.rotation.y = rand(0, 6.28)
+  return mesh
 }

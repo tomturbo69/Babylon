@@ -1,8 +1,9 @@
-import { Vector3, type Mesh } from '@babylonjs/core'
+import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { BLOCKS, CURB, LANES, PITCH, blockCenter, roadLine } from './lib/layout'
 import { G } from './lib/state'
 import { CAST, anyone, personFile, type Part } from './lib/people'
+import { Figure, Rider } from './lib/riders'
 import { angleDelta, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
 import Vehicle from './Vehicle'
@@ -58,28 +59,52 @@ export default class Traffic extends Behaviour {
     ])
   }
   /** People who only ever sit in cars. */
-  private readonly figures: { mesh: Mesh; cop: boolean }[] = []
+  private readonly figures: Figure[] = []
   private figureWait = 3
   private seatDrivers() {
     if (!this.figures.length) {
       if (--this.figureWait > 0) return
       const seen = new Set<string>()
       for (const n of [...this.crowd, ...this.pool]) {
-        if (seen.has(n.look) || (n.part !== 'citizen' && n.part !== 'cop') || seen.size > 6) continue
+        if (seen.has(n.look) || (n.part !== 'citizen' && n.part !== 'cop') || seen.size > 7 || n.helpless) continue
         seen.add(n.look)
-        const mesh = n.statue()
-        if (mesh) this.figures.push({ mesh, cop: n.part === 'cop' })
+        const f = new Figure(n.look, n.part === 'cop', n)
+        if (f.seat(false) && f.seat(true)) this.figures.push(f)
       }
     }
+    // How they fall is worked out one picture at a time, long before anybody shoots.
+    for (let k = 0; k < 2; k++) this.figures.find(f => f.prepare())
     for (const c of G.cars) {
-      if (c.figure || (c.driver !== 'traffic' && c.driver !== 'cop') || c.spec.mode === 'tank') continue
-      const f = pick(this.figures.filter(x => x.cop === (c.driver === 'cop')))
-      if (!f) continue
-      const seat = c.figure = f.mesh.createInstance('driver')
-      seat.isPickable = false
-      seat.parent = c.node
-      seat.position.set(...c.spec.seat)
+      if (c.riders.length || c.wrecked || c.runaway > 0 || (c.driver !== 'traffic' && c.driver !== 'cop') || c.spec.mode === 'tank') continue
+      this.board(c)
     }
+    // Nobody stays beside a dead driver.
+    for (const c of G.cars) if (c.riders.length && c.runaway <= 0 && c.driver === 'none' && Math.abs(c.speed) < 4 && c.node.position.y > -3) for (const r of [...c.riders]) if (!r.dead && !r.figure.cop) this.getOut(c, r)
+  }
+  /** Fills the seats: always a driver, often company. */
+  private board(c: Vehicle) {
+    const cop = c.driver === 'cop' && c.spec.mode === 'car', { seat: [x, y, z], mode, rear } = c.spec
+    const choice = this.figures.filter(f => f.cop === (c.driver === 'cop')), someone = () => pick(choice)
+    if (!choice.length) return
+    c.riders.push(new Rider(someone(), c, [x, y, z], true))
+    if (mode !== 'car') return
+    // Fares sit in the back.
+    if (cop || (!/^(Taxi|Limo)$/.test(c.kind) && Math.random() < 0.5)) c.riders.push(new Rider(someone(), c, [-x, y, z], false))
+    if (rear && !cop) for (const side of [-x, x]) if (Math.random() < (/^(Taxi|Limo)$/.test(c.kind) ? 0.62 : 0.16)) c.riders.push(new Rider(someone(), c, [side, y, z - rear], false))
+  }
+  /** Somebody opens the door and runs, or falls out of it. */
+  private getOut(car: Vehicle, r: Rider) {
+    const side = Math.sign(r.seat[0]) || -1, at = car.local(side * (car.spec.size[0] / 2 + 0.6), 0.1, r.seat[2] + 0.15), dead = r.dead
+    car.leave(r)
+    // The same person if possible, or at least somebody nobody misses.
+    const all = [...this.crowd, ...this.pool].filter(n => n.part === 'citizen' && n.look === r.figure.look && (n.idle || (!n.onDown && flatDistance(n.node.position, G.player!.position) > 25 && this.hidden(n.node.position.x, n.node.position.z))))
+    const n = all[0]
+    if (n) n.spawn('citizen', at.x, at.y, at.z, 'fists')
+    const who = n ?? this.recruit('citizen', at, 'fists')
+    if (!who) return
+    who.turnTo(car.yaw + side * Math.PI / 2)
+    if (dead) who.damage(1e4, 'world', new Vector3(Math.sin(car.yaw + side * 1.57) * 60, 0, Math.cos(car.yaw + side * 1.57) * 60))
+    else who.scare(car.node.position, 16)
   }
   onDestroy() { if (G.traffic === this) G.traffic = null }
 
@@ -104,10 +129,11 @@ export default class Traffic extends Behaviour {
     const ni = i + way[0], nj = j + way[1]
     this.routes.set(car, { i: ni, j: nj, way, next: this.choose(ni, nj, way), blocked: 0, back: 0 })
   }
+  /** The hero wants the car. Whoever is alive in it runs, and a dead driver has to make room. */
   ejectDriver(car: Vehicle) {
     this.routes.delete(car)
-    const n = this.recruit('citizen', car.local(-(car.spec.size[0] / 2 + 0.7), 0.1, 0.2), 'fists')
-    n?.scare(car.node.position, 14)
+    car.runaway = car.panic = 0
+    for (const r of [...car.riders]) if (r.driver || !r.dead) this.getOut(car, r)
   }
 
   private hidden(x: number, z: number): boolean {
@@ -171,7 +197,7 @@ export default class Traffic extends Behaviour {
     const player = G.player
     if (!player || dt <= 0) return
     for (const [car, route] of this.routes) {
-      if (car.driver !== 'traffic') { this.routes.delete(car); continue }
+      if (car.driver !== 'traffic' || car.runaway > 0) { this.routes.delete(car); continue }
       this.steer(car, route, dt)
     }
     if ((this.check -= dt) > 0) return
@@ -204,14 +230,17 @@ export default class Traffic extends Behaviour {
     const tx = dx ? p.x + dx * ahead : laneX(r.i, r.way, lane), tz = dz ? p.z + dz * ahead : laneZ(r.j, r.way, lane)
     const bend = angleDelta(car.yaw, Math.atan2(tx - p.x, tz - p.z))
 
-    let target = turning && s < 26 ? 6.5 : 12.5
+    const fear = car.panic > 0
+    let target = turning && s < 26 ? (fear ? 9 : 6.5) : fear ? 24 : 12.5
     if (Math.abs(bend) > 0.35) target = 5.5
     const stop = s - 15.5
-    if (stop > -1.5 && stop < 22 && !G.game?.mayGo(dz !== 0)) target = Math.min(target, Math.max(0, stop * 0.6))
+    if (!fear && stop > -1.5 && stop < 22 && !G.game?.mayGo(dz !== 0)) target = Math.min(target, Math.max(0, stop * 0.6))
     const gap = this.gap(car)
     if (gap < 18) target = Math.min(target, Math.max(0, (gap - 1.6) * 0.8))
     // Someone who has waited too long backs up a little and tries again.
     r.blocked = Math.abs(car.speed) < 0.5 && (target > 1 || gap < 3) ? r.blocked + dt : 0
+    // Under fire, out of the door.
+    if (fear && r.blocked > 1.3 && car.riders.length) { this.ejectDriver(car); car.driver = 'none'; car.throttle = 0; car.handbrake = true; return }
     if (r.blocked > 9 && r.back <= 0) { r.back = 1.4; r.blocked = 0 }
     if (r.back > 0) { r.back -= dt; car.handbrake = false; car.throttle = -0.6; car.steer = clamp(-bend * 2, -1, 1); return }
     car.steer = clamp(bend * 2.1, -1, 1)

@@ -1,13 +1,14 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { along, attract, impact, type Blow, type Outcome } from './lib/fists'
-import { HumanRig } from './lib/human'
+import { HumanRig, type BodyHit } from './lib/human'
 import { AIRFIELD, CURB, PLACES } from './lib/layout'
 import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
+import { Ragdoll } from './lib/ragdoll'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
-import { angleDelta, cast, clamp, damp, flatDistance, personBody, rand } from './lib/util'
+import { angleDelta, cast, clamp, damp, flatDistance, ghost, personBody, rand } from './lib/util'
 import { WEAPONS, WEAPON_KEYS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
 import { Wounds } from './lib/wounds'
 import type Npc from './Npc'
@@ -41,6 +42,7 @@ export default class Player extends Behaviour implements Target {
   readonly bleeds = true
 
   private rig!: HumanRig
+  private doll!: Ragdoll
   grounded = true
   private cooldown = 0
   private raised = 0
@@ -80,6 +82,7 @@ export default class Player extends Behaviour implements Target {
   onStart() {
     this.rig = new HumanRig(this.entity)
     this.wounds = new Wounds(this.entity.meshes)
+    this.doll = new Ragdoll(this.rig, this.scene)
     void this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 }).then(guns => this.rig.equip(guns))
     this.rig.hold(this.weapon)
     if (this.body) personBody(this.body, this.scene, true)
@@ -210,7 +213,8 @@ export default class Player extends Behaviour implements Target {
     } else if (this.car) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true }
 
     if (this.car) { this.sit(dt, this.car); return }
-    if (this.state === 'dead') { this.rig.updateLimp(dt); return }
+    this.wounds.soak(dt)
+    if (this.state === 'dead') { this.doll.update(dt, this.node); return }
     const square = this.brawling && !(input.isDown('ShiftLeft') || input.padDown(10)), foe = this.foe
     if (foe && (square || (this.rig.striking && !this.landed)) && !this.aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(foe.node.position.x - this.node.position.x, foe.node.position.z - this.node.position.z)) * (1 - Math.exp(-16 * dt))
     if (this.aiming && G.camera) this.rig.yaw += angleDelta(this.rig.yaw, G.camera.yaw) * (1 - Math.exp(-22 * dt))
@@ -231,16 +235,20 @@ export default class Player extends Behaviour implements Target {
   private sit(dt: number, car: Vehicle) {
     const [x, y, z] = car.spec.seat, q = car.node.rotationQuaternion!
     this.rig.yaw = 0
-    this.rig.update(dt, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: true })
+    // Before the pose, because the weapon is placed with it.
     this.node.rotationQuaternion ??= q.clone()
     this.node.rotationQuaternion.copyFrom(q)
     car.local(x, y - this.rig.hips, z, this.node.position)
+    this.rig.update(dt, { speed: 0, grounded: true, aiming: this.aiming, pitch: 0, sit: true, point: this.pointAt })
+    this.wounds.soak(dt)
+    if (this.pending > 0 && ((this.pending -= dt) <= 0 || this.rig.drawn > 0.75)) { this.pending = 0; this.shoot() }
   }
   onLateUpdate() {
     if (!this.car) return
     const [x, y, z] = this.car.spec.seat
     this.node.rotationQuaternion!.copyFrom(this.car.node.rotationQuaternion!)
     this.car.local(x, y - this.rig.hips, z, this.node.position)
+    this.rig.carryGun()
   }
   private toggleRadio() {
     this.stopRadio?.()
@@ -258,23 +266,23 @@ export default class Player extends Behaviour implements Target {
       if (!c.wrecked && d < near && c.node.position.y > -3) { near = d; best = c }
     }
     if (!best || Math.abs(best.speed) > 14) return
-    if (best.driver === 'traffic') { G.traffic?.ejectDriver(best); G.wanted?.crime(9) }
+    if (best.driver === 'traffic') G.wanted?.crime(9)
+    if (best.riders.length) G.traffic?.ejectDriver(best)
+    best.runaway = 0
     if (/^(Police|PoliceHeli|Swatvan|Tank)$/.test(best.kind)) G.wanted?.crime(best.kind === 'Tank' ? 150 : 26)
     this.car = best
     best.driver = 'player'
     best.siren = false
     best.handbrake = false
-    this.rig.hold('fists')
     this.raised = 0
-    const shape = this.body?.shape
-    if (shape) { shape.filterMembershipMask = 0; shape.filterCollideMask = 0 }
-    this.body?.setGravityFactor(0)
+    if (this.body) ghost(this.body)
     Sound.door()
     G.camera?.follow(best)
     if (!this.stopRadio && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
     G.missions?.enteredCar(best)
   }
   leaveCar() {
+    this.pending = 0
     const car = this.car
     if (!car) return
     const half = car.spec.size[0] / 2 + 0.55, p = this.node.position
@@ -296,7 +304,6 @@ export default class Player extends Behaviour implements Target {
     car.driver = 'none'
     car.throttle = car.steer = 0
     car.handbrake = Math.abs(car.speed) < 8
-    this.body?.setGravityFactor(1)
     if (this.body) { personBody(this.body, this.scene, true); this.body.setLinearVelocity(keep) }
     this.stopRadio?.()
     this.stopRadio = null
@@ -325,13 +332,15 @@ export default class Player extends Behaviour implements Target {
     const armed = this.weapon !== 'fists'
     if (!armed || (this.rig.striking && !this.car)) return
     if (input.pressed('KeyR') && rounds.loaded < gun.magazine) this.reload()
-    if ((input.mouseDown('right') || input.padDown(4)) && !this.car) this.raised = Math.max(this.raised, 0.12)
+    if ((input.mouseDown('right') || input.padDown(4)) && (!this.car || gun.driveBy)) this.raised = Math.max(this.raised, 0.12)
+    if (this.car && this.raised > 0) this.pointAt.copyFrom(G.camera?.forward ?? Vector3.Forward())
     const fire = gun.auto ? input.mouseDown() || input.padDown(5) : input.mousePressed() || input.padPressed(5)
     if (!fire || this.cooldown > 0 || this.reloading > 0) return
     if (this.car && !gun.driveBy) return
     if (rounds.loaded <= 0) { if (rounds.spare > 0) this.reload(); else { Sound.click(); this.cooldown = 0.25 } return }
     rounds.loaded--
-    if (gun.thrown) this.toss(); else this.shoot()
+    // Out of the window first, then fire.
+    if (this.car && this.rig.drawn < 0.75) { this.raised = 0.9; this.cooldown = 0.3; this.pending = 0.28 } else if (gun.thrown) this.toss(); else this.shoot()
     if (rounds.loaded <= 0) this.reload()
   }
   private reload() {
@@ -501,15 +510,22 @@ export default class Player extends Behaviour implements Target {
     return 'hit'
   }
   get scoped(): number { return this.aiming && !this.car && this.input.mouseDown('right') ? WEAPONS[this.weapon].scope ?? 0 : 0 }
+  private pending = 0
+  private readonly pointAt = new Vector3(0, 0, 1)
   private shoot() {
     const gun = WEAPONS[this.weapon], camera = G.camera, fx = G.effects
     if (!camera || !fx) return
     this.cooldown = gun.delay
     this.calm = 0
     this.raised = Math.max(this.raised, 0.9)
-    const ignore = this.car ? this.car.body : this.body
-    camera.target(aimAt, ignore)
-    if (this.car) { chest.copyFrom(this.car.node.position); chest.y += this.car.spec.size[1] + 0.15; muzzle.copyFrom(chest) }
+    const ignore = this.car ? this.car.body : this.body, shooter = { body: ignore, person: this, car: this.car }
+    camera.target(aimAt, shooter)
+    if (this.car) {
+      this.rig.recoil()
+      this.rig.muzzle(muzzle)
+      chest.copyFrom(muzzle)
+      this.pointAt.copyFrom(aimAt).subtractInPlace(muzzle).normalize()
+    }
     else {
       this.rig.yaw = camera.yaw
       this.rig.recoil()
@@ -523,11 +539,22 @@ export default class Player extends Behaviour implements Target {
     else for (let i = 0; i < gun.pellets; i++) {
       const dir = aimAt.subtract(chest).normalize(), wide = gun.spread * (this.input.mouseDown('right') ? 0.45 : 1) * (gun.pellets > 1 ? 1 : 0.5 + this.speed * 0.1)
       dir.x += rand(-wide, wide); dir.y += rand(-wide, wide); dir.z += rand(-wide, wide)
-      fx.bullet(chest, muzzle, dir.normalize(), gun.range, gun.damage, 'player', ignore)
+      fx.bullet(chest, muzzle, dir.normalize(), gun.range, gun.damage, 'player', shooter)
     }
     G.wanted?.shotFired(this.node.position)
   }
 
+  meets(from: Vector3, way: Vector3, range: number): BodyHit | null { return this.state === 'busted' ? null : this.rig.hit(from, way, range, 0.03) }
+  /** A bullet arrives. */
+  shot(hit: BodyHit, way: Vector3, damage: number, by: Attacker) {
+    this.wounds.pierce(HumanRig.nameOf(hit.joint), hit.at, rand(0.03, 0.05))
+    if (this.state === 'dead') { this.doll.push(hit.point, way.scale(1.5)); return }
+    this.rig.flinch(way.x, way.z, 0.3, 0, 0.3)
+    G.camera?.shake(0.3)
+    // Nobody wants to restart because of one lucky bullet.
+    this.damage(Math.min(damage, 34), by)
+  }
+  shotInCar(damage: number) { G.camera?.shake(0.3); this.damage(Math.min(damage, 30), 'npc') }
   damage(amount: number, by: Attacker, push?: Vector3) {
     if (this.state !== 'alive') return
     if (this.car && by === 'npc') { this.car.damage(amount * 2, by); amount *= 0.45 }
@@ -547,7 +574,12 @@ export default class Player extends Behaviour implements Target {
     this.state = how
     this.health = Math.max(0, this.health)
     this.reloading = 0
-    if (how === 'dead' && this.body) { personBody(this.body, this.scene, false); this.body.applyImpulse(new Vector3(rand(-60, 60), 60, rand(-60, 60)), this.node.position.add(new Vector3(0, 1.4, 0))) }
+    if (how === 'dead' && this.body) {
+      const speed = this.body.getLinearVelocity()
+      ghost(this.body)
+      this.doll.start(speed, 0.6)
+      this.doll.throw(new Vector3(rand(-0.6, 0.6), 0.3, rand(-0.6, 0.6)), 1.3, 0.4)
+    }
     Sound.failed()
     G.hud?.big(how === 'dead' ? 'WASTED' : 'BUSTED', how === 'dead' ? '#ff4058' : '#5aa9ff', 4)
     G.missions?.fail(how === 'dead' ? 'You died.' : 'You were arrested.')
@@ -571,6 +603,8 @@ export default class Player extends Behaviour implements Target {
     if (this.car) this.leaveCar()
     this.node.position.set(x, CURB + 0.05, z)
     this.node.rotationQuaternion?.set(0, 0, 0, 1)
+    this.doll.stop()
+    this.rig.calmDown()
     this.rig.yaw = yaw
     if (this.body) { personBody(this.body, this.scene, true); this.body.setLinearVelocity(Vector3.Zero()); this.body.setAngularVelocity(Vector3.Zero()) }
     if (G.camera) G.camera.yaw = yaw
