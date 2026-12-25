@@ -11,8 +11,8 @@ import type { StreetCurve, StreetsComponent, StreetSegment, Vec3 } from '@studio
 import { sceneState, select, worldMatrix } from '@/stores/scene'
 import { reportError } from '@/stores/ui'
 import type { ToolView, ViewportPointer, ViewportTool } from '@/viewport/tools'
-import { addNode, addSegment, alignOpposite, armsOf, connect, connectionAt, CURVES, joinCrossings, LIFT, mergeNodes, moveNode, nodeOf, removeNode, removeSegments, segmentOf, setCurve, setHandle, splitSegment } from './ops'
-import { editStreets, layoutOf, streetsOf, streetTool as state, toLocal } from './state'
+import { addNode, addSegment, alignOpposite, armsOf, connect, connectionAt, CURVES, followGround, joinCrossings, LIFT, mergeNodes, moveNode, nodeOf, removeNode, removeSegments, segmentOf, setCurve, setHandle, splitSegment } from './ops'
+import { editStreets, layoutOf, probeFor, streetsOf, streetTool as state, toLocal } from './state'
 
 const BLUE = '#38bdf8', WHITE = '#f5f5f5', ORANGE = '#ff9f1c', GREEN = '#4ade80', PALE = '#94a3b8'
 /** Pixels around a handle that still grab it. */
@@ -216,7 +216,11 @@ class StreetTool implements ViewportTool {
       const l = toLocalSafe(id, at)
       end = joins ? connect(def, l, 6) : addNode(def, l)
       segment = addSegment(def, pen.node, end, state.curve, state.style, this.naturalHandles(nodeOf(def, pen.node)!.position, nodeOf(def, end)!.position, pen.heading))
-      if (segment && end !== pen.node) joinCrossings(def, [segment])
+      if (segment && end !== pen.node) {
+        const known = new Set(def.segments.map(s => s.id)), probe = state.height ? null : probeFor(streetsOf(id) ? id : null)
+        joinCrossings(def, [segment])
+        if (probe) followGround(def, [segment, ...def.segments.filter(s => !known.has(s.id)).map(s => s.id)], probe)
+      }
     }, { key })
     const def = streetsOf()!.def, last = def.segments.find(s => s.to === end && !joins) ?? null
     this.pen = joins || !segment ? null : { node: end, heading: this.headingFrom(end) }

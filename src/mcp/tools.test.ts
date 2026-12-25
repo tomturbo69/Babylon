@@ -20,7 +20,7 @@ const refresh = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/stores/project', () => ({ project: state, refresh, onFilesChanged: () => () => {} }))
 vi.mock('@/stores/documents', () => ({ documents: { values: () => state.dirtyDocs.map(path => ({ path, dirty: true })) }, saveAll: async () => state.saveAll }))
 vi.mock('@/inspector/materialAsset', () => ({ flushMaterialAssets: async () => state.materials, unsavedMaterials: () => state.materials }))
-vi.mock('@/viewport/viewport', () => ({ captureViewport: () => state.capture, toolView: () => null, onViewportChanged: () => () => {}, sendViewportInput: () => {} }))
+vi.mock('@/viewport/viewport', () => ({ captureViewport: () => state.capture, toolView: () => null, onViewportChanged: () => () => {}, sendViewportInput: () => {}, aimViewport: () => {} }))
 
 const s = await import('@/stores/scene')
 const u = await import('@/stores/ui')

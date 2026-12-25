@@ -1,0 +1,10 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.9,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Water.pbr.glsl",
+  "shaderParams": {}
+}

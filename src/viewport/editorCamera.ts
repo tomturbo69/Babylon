@@ -96,6 +96,15 @@ export class EditorCamera {
       c.beta = p === 'top' ? 0.01 : Math.PI / 2
     }
   }
+  /** Looks from one point at another. */
+  aim(eye: Vector3, at: Vector3): void {
+    const c = this.camera, d = eye.subtract(at)
+    c.inertialAlphaOffset = c.inertialBetaOffset = c.inertialRadiusOffset = 0
+    c.target.copyFrom(at)
+    c.radius = Math.max(0.5, d.length())
+    c.beta = Math.min(Math.PI - 0.01, Math.max(0.01, Math.acos(d.y / Math.max(d.length(), 1e-6))))
+    c.alpha = Math.atan2(d.z, d.x)
+  }
   focus(center: Vector3, radius: number): void {
     this.camera.target.copyFrom(center)
     this.camera.radius = Math.max(0.5, (radius * 1.4) / Math.sin(this.camera.fov / 2))

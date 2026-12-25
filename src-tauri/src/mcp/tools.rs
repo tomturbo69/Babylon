@@ -404,6 +404,7 @@ fn table() -> &'static [Tool] {
                     "median": { "type": "number", "minimum": 0, "description": "Metres between the two directions." },
                     "sidewalk": { "type": "number", "minimum": 0, "description": "Width of the pavements in metres; 0 for none." },
                     "speed": { "type": "number", "description": "Speed limit in km/h." },
+                    "followGround": { "type": "boolean", "description": "Adds nodes where hills would bury a street that lies on the ground, or hollows leave it in the air. Default true." },
                     "join": { "type": "boolean", "description": "Make junctions where it crosses others. Default true." },
                 }), &["points"], Adds),
             tool("update_streets", true, "Change streets",
@@ -446,10 +447,11 @@ fn table() -> &'static [Tool] {
                 "Shows a tool panel such as 'streets' to the user: in a window of its own, or docked in the editor.",
                 json!({ "tool": { "type": "string", "description": "Id of the tool, for example streets." }, "docked": { "type": "boolean", "description": "Default false: its own window." } }), &["tool"], Adds),
             tool("viewport_input", true, "Use the mouse in the viewport",
-                "Chooses a tool of the 3D view and sends it mouse and key events, as if the user did it. For trying out tools; to build streets, create_street is more exact. Returns { tool, hint, selection } and for streets { mode, node, street }.",
+                "Moves the camera of the 3D view, chooses a tool of it and sends it mouse and key events, as if the user did it. For trying out tools; to build streets, create_street is more exact. Returns { tool, hint, selection } and for streets { mode, node, street }.",
                 json!({
                     "tool": { "type": "string", "description": "select, move, rotate, scale, or a registered tool such as streets." },
                     "mode": { "type": "string", "enum": ["draw", "edit"], "description": "For the tool streets." },
+                    "camera": { "type": "object", "description": "Moves the camera of the view first, for example before a screenshot.", "properties": { "from": vec3("Where the camera stands."), "at": vec3("What it looks at.") }, "required": ["from", "at"] },
                     "events": { "type": "array", "items": { "type": "object", "properties": {
                         "type": { "type": "string", "enum": ["down", "move", "up", "click", "doubleClick", "key"] },
                         "x": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 = left, 1 = right edge of the view." }, "y": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 = top, 1 = bottom." },

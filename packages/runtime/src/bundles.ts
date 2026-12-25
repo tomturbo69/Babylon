@@ -14,6 +14,8 @@ import type { ShadowController } from './shadows'
 const CELL = 160
 /** Vertices. Whatever has more is drawn faster as instances and would only take memory here. */
 const LARGE = 12000
+/** The same for what exists only once, such as a generated building: instances would save nothing there. */
+const LARGE_SINGLE = 60000
 const FULL = 400000
 /** Frames a batch has to stay the same before it is worth copying, and between two searches for such batches. */
 const QUIET = 90, SEARCH = 45
@@ -35,19 +37,26 @@ export interface Bundleable {
   isAtRest(): boolean
   parts(): Part[]
 }
+/** Textures a bundle can take over, because they lie on the first set of texture coordinates. */
+const TEXTURES = ['albedoTexture', 'bumpTexture', 'metallicTexture'] as const
+const isTextured = (m: PBRMaterial) => TEXTURES.some(t => m[t])
 interface Member { batch: Bundleable; version: number; start: number; count: number; look: string; albedo: Color3; since: number; left: number; bundle: Bundle | null }
 
 /** The parts of a material that have to be equal. The colour is not one of them, because it goes into the vertices. Null when it cannot be bundled. */
 function lookOf(material: Material | null): string | null {
   if (!(material instanceof PBRMaterial) || material.needAlphaBlending() || material.needAlphaTesting() || material.alpha !== 1 || material.wireframe || material.isFrozen) return null
   const m = material as PBRMaterial & { _disableLighting?: boolean }
-  if (m.clearCoat.isEnabled || m.sheen.isEnabled || m.anisotropy.isEnabled || m.iridescence.isEnabled || m.subSurface.isRefractionEnabled || m.subSurface.isTranslucencyEnabled || m.detailMap.isEnabled) return null
+  const coat = m.clearCoat
+  if (coat.isEnabled && (coat.texture || coat.textureRoughness || coat.bumpTexture || coat.isTintEnabled)) return null
+  if (m.sheen.isEnabled || m.anisotropy.isEnabled || m.iridescence.isEnabled || m.subSurface.isRefractionEnabled || m.subSurface.isTranslucencyEnabled || m.detailMap.isEnabled) return null
   if (m.pluginManager && (m.pluginManager as unknown as { _plugins: { name: string }[] })._plugins.some(p => !BUILT_IN.has(p.name))) return null
   // A property that a script replaced by an observer or function of its own could do anything.
   if (m.onBindObservable.hasObservers() || Object.hasOwn(m, 'bindForSubMesh') || !!m.customShaderNameResolve) return null
-  if (m.albedoTexture || m.bumpTexture || m.metallicTexture || m.emissiveTexture || m.ambientTexture || m.opacityTexture || m.reflectivityTexture || m.lightmapTexture || m.reflectionTexture || m.microSurfaceTexture) return null
+  if (m.emissiveTexture || m.ambientTexture || m.opacityTexture || m.reflectivityTexture || m.lightmapTexture || m.reflectionTexture || m.microSurfaceTexture) return null
+  if (TEXTURES.some(t => m[t] && (m[t]!.coordinatesIndex !== 0 || !m[t]!.isReady()))) return null
   const { r, g, b } = m.emissiveColor
-  return [m.metallic, m.roughness, r, g, b, m.emissiveIntensity, m.directIntensity, m.environmentIntensity, m.specularIntensity, m.indexOfRefraction, m.metallicF0Factor, +m.backFaceCulling, +m.twoSidedLighting,
+  return [...TEXTURES.map(t => m[t]?.uniqueId ?? 0), m.bumpTexture?.level ?? 0, +m.invertNormalMapX, +m.invertNormalMapY, +m.useRoughnessFromMetallicTextureGreen, +m.useRoughnessFromMetallicTextureAlpha, +m.useMetallnessFromMetallicTextureBlue, +m.useAmbientOcclusionFromMetallicTextureRed,
+    coat.isEnabled ? `${coat.intensity}/${coat.roughness}/${coat.indexOfRefraction}` : '', m.metallic, m.roughness, r, g, b, m.emissiveIntensity, m.directIntensity, m.environmentIntensity, m.specularIntensity, m.indexOfRefraction, m.metallicF0Factor, +m.backFaceCulling, +m.twoSidedLighting,
     +m.unlit, +!!m._disableLighting, m.maxSimultaneousLights, +m.fogEnabled, +m.enableSpecularAntiAliasing, m.sideOrientation, m.zOffset].join()
 }
 const BUILT_IN = new Set(['PBRBRDF', 'PBRClearCoat', 'PBRIridescence', 'PBRAnisotropic', 'Sheen', 'PBRSubSurface', 'DetailMap', 'PrePass', 'MRT'])
@@ -67,10 +76,10 @@ class Bundle {
     const parts = members.map(m => m.batch.parts())
     let vertices = 0, length = 0
     members.forEach(({ batch: { mesh } }, i) => { vertices += mesh.getTotalVertices() * parts[i]!.length; length += mesh.getTotalIndices() * parts[i]!.length })
-    const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), colors = new Uint16Array(vertices * 4), indices = this.indices = new Uint32Array(length)
+    const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), colors = new Uint16Array(vertices * 4), indices = this.indices = new Uint32Array(length), uvs = isTextured(material) ? new Float32Array(vertices * 2) : null
     let v = 0, i = 0
     members.forEach((member, k) => {
-      const { mesh } = member.batch, p = mesh.getVerticesData(VertexBuffer.PositionKind)!, n = mesh.getVerticesData(VertexBuffer.NormalKind)!, c = mesh.getVerticesData(VertexBuffer.ColorKind), from = mesh.getIndices()!
+      const { mesh } = member.batch, p = mesh.getVerticesData(VertexBuffer.PositionKind)!, n = mesh.getVerticesData(VertexBuffer.NormalKind)!, c = mesh.getVerticesData(VertexBuffer.ColorKind), from = mesh.getIndices()!, uv = uvs && mesh.getVerticesData(VertexBuffer.UVKind)!
       const total = p.length / 3, wide = c ? c.length / total : 0
       member.start = i
       for (const { world: { m }, color } of parts[k]!) {
@@ -85,6 +94,7 @@ class Bundle {
           normals[o] = ax * l; normals[o + 1] = ay * l; normals[o + 2] = az * l
           colors[q] = Math.min(65535, r * (c ? c[s * wide]! : 1)); colors[q + 1] = Math.min(65535, g * (c ? c[s * wide + 1]! : 1)); colors[q + 2] = Math.min(65535, b * (c ? c[s * wide + 2]! : 1)); colors[q + 3] = 65535
         }
+        if (uv) uvs.set(uv, v * 2)
         // A mirrored copy shows its triangles from the other side.
         const flip = m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[1]! * (m[4]! * m[10]! - m[6]! * m[8]!) + m[2]! * (m[4]! * m[9]! - m[5]! * m[8]!) < 0
         for (let t = 0; t < from.length; t += 3) { indices[i++] = v + from[t]!; indices[i++] = v + from[t + (flip ? 2 : 1)]!; indices[i++] = v + from[t + (flip ? 1 : 2)]! }
@@ -95,6 +105,7 @@ class Bundle {
     const first = members[0]!.batch, engine = scene.getEngine(), mesh = this.mesh = new Mesh('__bundle', scene), geometry = new Geometry(`__bundle${mesh.uniqueId}`, scene)
     geometry.setVerticesData(VertexBuffer.PositionKind, positions, false)
     geometry.setVerticesData(VertexBuffer.NormalKind, normals, false)
+    if (uvs) geometry.setVerticesData(VertexBuffer.UVKind, uvs, false)
     geometry.setVerticesBuffer(new VertexBuffer(engine, colors, VertexBuffer.ColorKind, { size: 4, type: VertexBuffer.UNSIGNED_SHORT, normalized: true, updatable: false }))
     geometry.setIndices(indices, vertices, true)
     geometry.applyToMesh(mesh)
@@ -193,8 +204,10 @@ export class Bundles {
       if (member.bundle || member.left >= RESTLESS) continue
       if (batch.version !== member.version) { member.version = batch.version; member.since = this.frame; continue }
       if (this.frame - member.since < QUIET || !batch.isAtRest()) continue
-      const { mesh } = batch, look = lookOf(batch.shared)
-      if (!look || mesh.getTotalVertices() * mesh.thinInstanceCount > LARGE || !mesh.isVerticesDataPresent(VertexBuffer.NormalKind) || !mesh.getIndices()?.length) continue
+      const { mesh } = batch, look = lookOf(batch.shared), single = mesh.thinInstanceCount === 1
+      if (!look || mesh.getTotalVertices() * mesh.thinInstanceCount > (single ? LARGE_SINGLE : LARGE) || !mesh.isVerticesDataPresent(VertexBuffer.NormalKind) || !mesh.getIndices()?.length) continue
+      // Many copies of something with textures are drawn best as they are.
+      if (isTextured(batch.shared as PBRMaterial) && (!single || !mesh.isVerticesDataPresent(VertexBuffer.UVKind) || mesh.isVerticesDataPresent(VertexBuffer.TangentKind))) continue
       member.look = look
       member.albedo = (batch.shared as PBRMaterial).albedoColor.clone()
       const { m } = batch.parts()[0]!.world, distance = batch.drawDistance ? DISTANCES.find(d => d >= batch.drawDistance) ?? batch.drawDistance : 0
@@ -240,7 +253,11 @@ export class Bundles {
       // Nothing uses it yet.
       scene._blockMaterialDirtyMechanism = true
       try {
-        const material = (member.batch.shared as PBRMaterial).clone('__bundle')
+        // Textures are shared, not copied, so cloning must not see them.
+        const source = member.batch.shared as PBRMaterial, textures = TEXTURES.map(t => source[t])
+        for (const t of TEXTURES) source[t] = null
+        const material = source.clone('__bundle')
+        TEXTURES.forEach((t, i) => { source[t] = material[t] = textures[i]! })
         material.albedoColor = Color3.White()
         material.doNotSerialize = true
         this.materials.set(member.look, entry = { material, users: 0 })

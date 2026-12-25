@@ -1,5 +1,6 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine'
-import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AssetSource } from '../src/assets'
 import { createEntity, defaultCamera, defaultLight, defaultMaterial, defaultScene, defaultSettings, defaultStreets } from '../src/defaults'
@@ -44,6 +45,21 @@ describe('entities', () => {
     expect(m.albedoColor.r).toBeCloseTo(1)
     expect(world.entities.get(e.id)!.light).toBe(light)
     expect(light!.intensity).toBe(9)
+  })
+  it('paints what a model leaves white for it, and nothing else', async () => {
+    const paintOf = async (name: string, textured = false) => {
+      const e = box(); await world.applyEntity(e)
+      const rt = world.entities.get(e.id)!, own = new PBRMaterial(name, world.scene)
+      own.albedoColor.set(1, 1, 1); own.metallic = 0.25; own.roughness = 0.38
+      if (textured) own.albedoTexture = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, world.scene)
+      rt.node.material = own
+      await rt.paint('#ff0000')
+      return { own, now: rt.node.material as PBRMaterial }
+    }
+    const { own, now } = await paintOf('Paint')
+    expect(now).not.toBe(own)
+    expect([now.albedoColor.r, now.albedoColor.g, now.metallic, now.roughness].map(v => +v!.toFixed(2))).toEqual([1, 0, 0.25, 0.38])
+    for (const other of [await paintOf('Parts'), await paintOf('Paint', true)]) expect(other.now.albedoColor.g).toBeGreaterThan(0.4)
   })
   it('changes geometry without replacing the node', async () => {
     const e = box(); await world.applyEntity(e)

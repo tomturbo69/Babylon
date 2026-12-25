@@ -1,3 +1,4 @@
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import type { AnimationGroup } from '@babylonjs/core/Animations/animationGroup'
 import type { InstantiatedEntries } from '@babylonjs/core/assetContainer'
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera'
@@ -15,7 +16,7 @@ import { defaultMaterial } from './defaults'
 import { protectGeometry, type GeometryLibrary } from './geometry'
 import type { LogFn } from './log'
 import type { Batcher } from './instancing'
-import { InlineMaterial, linearColor, safeSpecular, type MaterialLibrary, type StudioMaterial } from './materials'
+import { getMaterial, InlineMaterial, linearColor, safeSpecular, type MaterialLibrary, type StudioMaterial } from './materials'
 import type { ModelLibrary } from './models'
 import type { ShadowController } from './shadows'
 import { generatedKey, generateParts, type GeneratedPart } from './streets/parts'
@@ -203,12 +204,32 @@ export class EntityRuntime {
     if (this.material) { const old = this.material; this.material = null; this.release(old) }
     const { materials, batcher, mode } = this.services, play = mode === 'play', flags = { receiveShadows: c.mesh?.receiveShadows ?? true, drawDistance: play ? c.mesh?.drawDistance ?? 0 : 0 }
     for (const p of this.parts) {
+      const drawDistance = play && p.far ? Math.min(p.far, flags.drawDistance || Infinity) : flags.drawDistance
       const wanted = (p.surface && c.streets?.materials?.[p.surface]) || p.material, before = p.look
       p.look = typeof wanted === 'string' ? materials.asset(wanted) : p.look instanceof InlineMaterial ? p.look : new InlineMaterial(`${this.def.id}:${p.name}`, wanted)
-      batcher.set(p.mesh, { ...flags, material: p.look, castShadows: p.castShadows && (c.mesh?.castShadows ?? true), static: play && !!this.def.static && !p.lamp })
+      batcher.set(p.mesh, { ...flags, drawDistance, material: p.look, castShadows: p.castShadows && (c.mesh?.castShadows ?? true), static: play && !!this.def.static && !p.lamp })
       if (before && before !== p.look) this.release(before)
     }
     return batcher.settle(this.parts.map(p => p.mesh))
+  }
+  /**
+   * Gives a model of a car its colour, provided it has a plain white material called "Paint" for that. Cars that differ only in colour are
+   * still drawn together. See-through parts stop casting shadows, since each would cost a draw call of its own in every shadow map.
+   */
+  paint(color: string): Promise<void> {
+    const mesh = this.def.components.mesh, paints = new Map<PBRMaterial, InlineMaterial>(), flags = { receiveShadows: mesh?.receiveShadows ?? true, drawDistance: mesh?.drawDistance ?? 0 }, done: Mesh[] = []
+    for (const m of this.meshes) {
+      const from = getMaterial(m)
+      if (!(m instanceof Mesh) || !(from instanceof PBRMaterial)) continue
+      if (from.needAlphaBlending()) { this.services.batcher.set(m, { ...flags, material: null, castShadows: false }); done.push(m); continue }
+      const { r, g, b } = from.albedoColor
+      if (!/^(car ?)?paint/i.test(from.name) || from.albedoTexture || Math.min(r, g, b) < 0.9) continue
+      let paint = paints.get(from)
+      if (!paint) paints.set(from, paint = new InlineMaterial(`${this.def.id}:paint`, { color, metallic: from.metallic ?? 0, roughness: from.roughness ?? 0.4, clearCoat: from.clearCoat.isEnabled ? from.clearCoat.intensity : 0, clearCoatRoughness: from.clearCoat.roughness, doubleSided: !from.backFaceCulling }))
+      this.services.batcher.set(m, { ...flags, material: paint, castShadows: mesh?.castShadows ?? true })
+      done.push(m)
+    }
+    return this.services.batcher.settle(done)
   }
   private inlineMaterial(def: MaterialDef): InlineMaterial {
     const { material } = this

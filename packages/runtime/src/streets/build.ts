@@ -17,7 +17,7 @@ const CELL = 220
 const RAILED = 0.9
 const PARAPET = 0.85, PARAPET_WIDTH = 0.28
 /** How deep walls and pillars reach into the ground. */
-const ROOT = 0.6
+const ROOT = 1.6
 /** Bands before a junction: pedestrian crossing, stop line, and where the ordinary markings begin. */
 const CROSSING = [0.6, 3.6] as const, STOP = [4.6, 5] as const
 export const MARKED = 5.6
@@ -78,7 +78,10 @@ class Builder {
         into.quad(at(p.f, x0, lo0), at(p.f, x0, hi0), at(q.f, x1, hi1), at(q.f, x1, lo1), [p.f.rx * side, 0, p.f.rz * side], [[v0, y(p.f, lo0)], [v0, y(p.f, hi0)], [v1, y(q.f, hi1)], [v1, y(q.f, lo1)]])
       }
       const raised = this.hasMedian(w.section(s), s, w, marks)
-      const from = this.columns(w, p.c, s, marks, raised, laneWidth), to = this.columns(w, q.c, s, marks, raised, laneWidth)
+      const from = this.columns(w, p.c, s, marks, raised, laneWidth)
+      let to = this.columns(w, q.c, s, marks, raised, laneWidth)
+      // Where a street gets wider or narrower the next row may have more or fewer lines; then those of this row are stretched.
+      if (to.length !== from.length || to.some((c, k) => c.kind !== from[k]!.kind)) { const k = (q.c.right - q.c.left) / Math.max(0.1, p.c.right - p.c.left), move = (x: number) => q.c.left + (x - p.c.left) * k; to = from.map(c => ({ ...c, a: move(c.a), b: move(c.b) })) }
       from.forEach((c, k) => {
         const d = to[k]!
         if (c.kind === 'asphalt') strip(asphalt, c.a, c.b, d.a, d.b)
@@ -256,7 +259,7 @@ class Builder {
       const next = (i + 1) % arms.length, b = arms[next]!, p = ends[i]!, q = ends[next]!
       // Seen while driving in, the arm's own left is on the right.
       const pl = at(p, a.left), po = at(p, a.left + a.walk), qr = at(q, -b.right), qo = at(q, -b.right - b.walk)
-      const inner = corner(pl, p, qr, q), outer = corner(po, p, qo, q), paved = a.walk > 0.3 || b.walk > 0.3, top = paved ? KERB : 0, high = railed ? top + PARAPET : top
+      const steps = Math.max(bends(pl, p, qr, q), bends(po, p, qo, q)), inner = corner(pl, p, qr, q, steps), outer = corner(po, p, qo, q, steps), paved = a.walk > 0.3 || b.walk > 0.3, top = paved ? KERB : 0, high = railed ? top + PARAPET : top
       loop.push(at(p, -a.right), ...inner)
       outline.push(at(p, -a.right - a.walk), ...outer)
       let along = 0
@@ -357,11 +360,14 @@ function metalWord(into: Shape, center: P3, face: P3): void {
   })
 }
 
+/** Pieces a corner needs: few where it is hardly one. */
+function bends(a: P3, fa: Frame, b: P3, fb: Frame): number {
+  const c = meet({ x: a[0], z: a[2] }, { x: fa.tx, z: fa.tz }, { x: b[0], z: b[2] }, { x: fb.tx, z: fb.tz }), dx = b[0] - a[0], dz = b[2] - a[2]
+  return !c || Math.abs((c.x - a[0]) * dz - (c.z - a[2]) * dx) < 0.02 * Math.hypot(dx, dz) ? 2 : 10
+}
 /** The rounded edge between two neighbouring streets. */
-function corner(a: P3, fa: Frame, b: P3, fb: Frame): P3[] {
+function corner(a: P3, fa: Frame, b: P3, fb: Frame, n: number): P3[] {
   const p: Flat = { x: a[0], z: a[2] }, q: Flat = { x: b[0], z: b[2] }
   const c = meet(p, { x: fa.tx, z: fa.tz }, q, { x: fb.tx, z: fb.tz }) ?? { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 }
-  const straight = Math.abs((c.x - p.x) * (q.z - p.z) - (c.z - p.z) * (q.x - p.x)) < 0.02 * Math.hypot(q.x - p.x, q.z - p.z)
-  const n = straight ? 2 : 10
   return Array.from({ length: n + 1 }, (_, i) => { const w = quadratic(p, c, q, i / n); return [w.x, mix(a[1], b[1], i / n), w.z] as const })
 }

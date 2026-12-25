@@ -69,6 +69,7 @@ export class StreetRunner {
     } catch (e) { this.host.warn(`Traffic: ${source} cannot be used: ${e instanceof Error ? e.message : String(e)}`, this.entity.def.id); return }
     const rt = world.entities.get(entityId)
     if (!rt) return
+    if (source && entityId === id) await rt.paint(CAR_COLORS[(index * 7 + 3) % CAR_COLORS.length]!)
     if (this.disposed) { world.removeEntity(entityId); return }
     const { min, max } = rt.node.getHierarchyBoundingVectors(true), length = Math.min(14, Math.max(2, max.z - min.z)), width = Math.min(3, Math.max(1, max.x - min.x))
     const car = this.traffic.spawn({ length, width, ...this.around(true) })

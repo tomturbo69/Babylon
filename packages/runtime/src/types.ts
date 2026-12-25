@@ -70,7 +70,7 @@ export interface StreetBridge {
 export type StreetSurface = 'asphalt' | 'sidewalk' | 'concrete' | 'marking' | 'metal'
 export interface StreetTrafficDef {
   /** Cars on the streets while playing. */ count: number
-  /** Models (.glb) or prefabs to drive, chosen at random; empty = built-in cars. They face +Z. */ cars: string[]
+  /** Models (.glb) or prefabs to drive, chosen at random; empty = built-in cars. They face +Z. A plain white material called "Paint" gets another colour in each car. */ cars: string[]
   /** Metres around the camera within which the cars stay; 0 = anywhere. */ radius: number
 }
 /** Settings the building generator was last run with. */

@@ -1,0 +1,15 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.9,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Land.pbr.glsl",
+  "shaderParams": {
+    "grass": "Assets/Textures/Grass_c.jpg",
+    "grassDetail": "Assets/Textures/Grass_n.jpg",
+    "sand": "Assets/Textures/Sand_c.jpg",
+    "tint": "#a9c08a"
+  }
+}

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { defaultStreets } from '@studio/runtime/defaults'
 import { layStreets, measure } from '@studio/runtime/streets/layout'
+import { buildStreets } from '@studio/runtime/streets/build'
+import { buildingRandom } from '@studio/runtime/streets/buildings'
 import { pathOf } from '@studio/runtime/streets/path'
 import { generateBuildings } from './generate'
-import { addStreet, alignOpposite, armsOf, copyStreets, drape, measureGround, mergeNodes, moveNode, nodeOf, removeNode, removeSegments, reverse, segmentOf, setCurve, setHandle, splitSegment, STYLES } from './ops'
+import { addStreet, alignOpposite, armsOf, copyStreets, drape, followGround, measureGround, mergeNodes, moveNode, nodeOf, removeNode, removeSegments, reverse, segmentOf, setCurve, setHandle, splitSegment, STYLES } from './ops'
 
 const street = STYLES[0]!.style, avenue = STYLES[1]!.style
 const p = (x: number, z: number, y = 0.08) => ({ x, y, z })
@@ -89,6 +91,25 @@ describe('street operations', () => {
   })
 })
 
+it('follows hills on the ground, but not where it was lifted', () => {
+  const hill = (x: number, z: number) => 14 * Math.exp(-(((x - 150) / 60) ** 2)) + z * 0.03, d = defaultStreets()
+  const { segments: [id] } = addStreet(d, [p(0, 0), p(300, 0)], 'line', street), over = addStreet(d, [p(0, 100, 30), p(300, 100, 30)], 'line', street)
+  const added = followGround(d, d.segments.map(s => s.id), hill)
+  expect(added.length).toBeGreaterThan(2); expect(added.length).toBeLessThan(16)
+  measureGround(d, hill)
+  expect(d.segments.filter(s => over.segments.includes(s.id))).toHaveLength(1)
+  for (const s of d.segments) if (!over.segments.includes(s.id)) { const m = measure(layStreets(d), s.id); expect(m.minGap).toBeGreaterThan(-0.02); expect(m.maxGap).toBeLessThan(2.2); expect(m.grade).toBeLessThan(28) }
+  expect(id).toBeTruthy()
+  expect(followGround(d, d.segments.map(s => s.id), hill)).toEqual([])
+})
+
+it('spans a river with a bridge instead of going down into it', () => {
+  const river = (x: number) => -8 * Math.max(0, 1 - Math.max(0, Math.abs(x - 100) - 15) / 15), d = defaultStreets(), { segments } = addStreet(d, [p(0, 0), p(200, 0)], 'line', street)
+  expect(followGround(d, segments, river)).toEqual([])
+  measureGround(d, river)
+  expect(measure(layStreets(d), segments[0]!).grade).toBeCloseTo(0); expect(measure(layStreets(d), segments[0]!).bridge).toBeGreaterThan(35)
+})
+
 describe('building generator', () => {
   const d = defaultStreets()
   addStreet(d, [p(-150, 0), p(150, 0)], 'line', avenue); addStreet(d, [p(0, -120), p(0, 120)], 'line', street); addStreet(d, [p(60, 0), p(110, 90)], 'curve', street, { handles: [{ x: 60, z: 70 }] })
@@ -114,4 +135,27 @@ describe('building generator', () => {
     expect(made.length).toBeGreaterThan(3)
     expect(made.every(x => x.components.mesh?.kind === 'building' && x.components.mesh.style === 'house' && x.components.mesh.floors <= 2)).toBe(true)
   })
+})
+
+it('builds geometry for any network, however odd', () => {
+  const random = buildingRandom(11), r = (n: number) => (random() - 0.5) * n
+  for (let round = 0; round < 40; round++) {
+    const d = defaultStreets()
+    for (let i = 0; i < 7; i++) {
+      const lift = random() < 0.3 ? 7 : 0, points = Array.from({ length: 2 + Math.floor(random() * 3) }, () => p(r(260), r(260), 0.08 + lift))
+      addStreet(d, points, (['line', 'curve', 'bezier'] as const)[Math.floor(random() * 3)]!, STYLES[Math.floor(random() * STYLES.length)]!.style)
+    }
+    measureGround(d, () => 0)
+    const { parts } = buildStreets(layStreets(d))
+    for (const { shape } of parts) expect(shape.positions.every(Number.isFinite), `network ${round}`).toBe(true)
+  }
+})
+
+it('climbs a hill to a junction no steeper than the hill allows', () => {
+  const d = defaultStreets(), hill = (x: number, z: number) => 14 * Math.exp(-((x - 200) ** 2 + z ** 2) / 9000)
+  for (const points of [[p(200, -150, hill(200, -150)), p(200, 150, hill(200, 150))], [p(-50, 0, hill(-50, 0)), p(200, 0, hill(200, 0))]]) followGround(d, addStreet(d, points, 'line', STYLES.find(s => s.id === 'country')!.style).segments, hill)
+  const layout = layStreets(d)
+  expect([...layout.nodes.values()].some(n => n.kind === 'junction')).toBe(true)
+  // The hill itself reaches 13 %.
+  for (const s of d.segments) expect(measure(layout, s.id).grade, s.id).toBeLessThan(22)
 })

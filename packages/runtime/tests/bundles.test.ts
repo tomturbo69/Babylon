@@ -5,6 +5,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder'
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture'
 import { Scene } from '@babylonjs/core/scene'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { Bundles, type Bundleable, type Part } from '../src/bundles'
@@ -41,6 +42,19 @@ describe('bundles', () => {
     const colors = [...mesh.getVerticesData(VertexBuffer.ColorKind)!]
     expect([...new Set(Array.from({ length: 72 }, (_, i) => colors.slice(i * 4, i * 4 + 3).map(Math.round).join()))].sort()).toEqual(['0,1,0', '1,0,0'])
     expect(mesh.getBoundingInfo().boundingBox.maximumWorld.x).toBeCloseTo(20.5)
+  })
+  it('takes over textures of what exists only once, without copying or losing them', async () => {
+    const wall = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene), other = RawTexture.CreateRGBATexture(new Uint8Array(4), 1, 1, scene)
+    for (const t of [wall, other]) t.isReady = () => true
+    const all = [batch('#ff0000', [at(5)], { albedoTexture: wall }), batch('#00ff00', [at(20)], { albedoTexture: wall }), batch('#00ff00', [at(30)], { albedoTexture: other }), batch('#ffffff', [at(40), at(44)], { albedoTexture: wall })]
+    const before = scene.textures.length
+    await settle(all)
+    expect(all.map(b => bundles.draws(b))).toEqual([true, true, false, false])
+    const mesh = result()[0]!
+    expect((mesh.material as PBRMaterial).albedoTexture).toBe(wall)
+    expect(all[0]!.shared.albedoTexture).toBe(wall)
+    expect(scene.textures).toHaveLength(before)
+    expect([...mesh.getVerticesData(VertexBuffer.UVKind)!].slice(48)).toEqual([...all[1]!.mesh.getVerticesData(VertexBuffer.UVKind)!])
   })
   it('keeps the outside of mirrored copies outside', async () => {
     await settle([batch('#ff0000', [Matrix.Scaling(-2, 1, 1).multiply(at(3))]), batch('#00ff00', [at(9)])])

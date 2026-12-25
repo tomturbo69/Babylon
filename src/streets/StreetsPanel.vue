@@ -51,7 +51,7 @@ const button = 'rounded border border-line bg-input px-2 py-1.5 text-[11px] hove
             <dt class="text-neutral-400">On a bridge</dt><dd class="text-right">{{ editing.bridge }} m</dd>
             <dt class="text-neutral-400">Steepest</dt><dd class="text-right" :class="editing.grade > 12 && 'text-amber-300'">{{ editing.grade }} %</dd>
           </dl>
-          <div class="grid grid-cols-2 gap-1"><button type="button" :class="button" @click="run('split')">Add point</button><button type="button" :class="button" @click="run('reverse')">Turn round</button><button type="button" :class="button" @click="run('raise', 1)">Raise 1 m</button><button type="button" :class="button" @click="run('raise', -1)">Lower 1 m</button><button type="button" :class="button" @click="run('drape')">Lay on ground</button><button type="button" :class="[button, 'text-red-300']" @click="run('remove')">Delete</button></div>
+          <div class="grid grid-cols-2 gap-1"><button type="button" :class="button" @click="run('split')">Add point</button><button type="button" :class="button" @click="run('reverse')">Turn round</button><button type="button" :class="button" @click="run('raise', 1)">Raise 1 m</button><button type="button" :class="button" @click="run('raise', -1)">Lower 1 m</button><button type="button" :class="button" title="Lays both ends on the ground" @click="run('drape')">Lay on ground</button><button type="button" :class="button" title="Adds points where hills would bury the street or hollows leave it in the air" @click="run('follow')">Follow ground</button><button type="button" :class="[button, 'col-span-2 text-red-300']" @click="run('remove')">Delete</button></div>
         </template>
       </Section>
 

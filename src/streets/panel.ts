@@ -3,7 +3,7 @@ import type { StreetControl, StreetCurve, StreetsComponent, StreetSegment } from
 import { sceneState } from '@/stores/scene'
 import { openPanel } from '@/stores/ui'
 import type { EditorTool } from '@/windows/registry'
-import { drape, moveNode, nodeOf, reverse, segmentOf, setCurve, splitSegment, STYLES, type StreetStyle } from './ops'
+import { drape, followGround, moveNode, nodeOf, reverse, segmentOf, setCurve, splitSegment, STYLES, type StreetStyle } from './ops'
 import { buildingsGroup, clearBuildings, editStreets, facts, layoutOf, placeBuildings, probeFor, streetsEntity, streetTool as tool } from './state'
 import { streetsTool } from './tool'
 import { GENERATED_TAG } from './generate'
@@ -70,6 +70,7 @@ export const streetPanel: EditorTool<StreetPanelState> = {
       const { node, segment } = tool
       editStreets('Lay street on ground', (def, id) => { const probe = probeFor(id), s = segment && segmentOf(def, segment); if (probe) drape(def, node ? [node] : s ? [s.from, s.to] : def.nodes.map(n => n.id), probe) })
     },
+    follow: () => { stopped(); const { segment } = tool; editStreets('Follow the ground', (def, id) => { const probe = probeFor(id); if (probe) followGround(def, segment ? [segment] : def.segments.map(s => s.id), probe) }) },
     remove: () => { stopped(); streetsTool.remove() },
     settings: (values: Settings) => change('Street settings', `settings:${JSON.stringify(values, (_, v: unknown) => (typeof v === 'object' ? v : 0))}`, def => applySettings(def, values)),
     generate: ({ selected }: { selected?: boolean } = {}) => { stopped(); return placeBuildings(selected ? { segments: [chosen()] } : {}) },

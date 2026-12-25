@@ -4,11 +4,11 @@ import type { Args } from '@/mcp/validate'
 import * as check from '@/mcp/validate'
 import { entity, sceneState, subtree } from '@/stores/scene'
 import { activeTool, viewportTools } from '@/viewport/tools'
-import { sendViewportInput, type SyntheticInput, toolView } from '@/viewport/viewport'
+import { aimViewport, sendViewportInput, type SyntheticInput, toolView } from '@/viewport/viewport'
 import { editorTools, openTool } from '@/windows/registry'
 import { openPanel } from '@/stores/ui'
 import { BUILDING_STYLES } from './generate'
-import { addStreet, drape, LIFT, moveNode, nodeOf, removeNode, removeSegments, segmentOf, setCurve, STYLES, type StreetStyle } from './ops'
+import { addStreet, drape, followGround, LIFT, moveNode, nodeOf, removeNode, removeSegments, segmentOf, setCurve, STYLES, type StreetStyle } from './ops'
 import { applySettings, type Settings } from './panel'
 import { buildingsGroup, clearBuildings, editStreets, facts, layoutOf, placeBuildings, probeFor, streetsOf, streetTool, toLocal, toWorld } from './state'
 import { streetsTool } from './tool'
@@ -70,11 +70,11 @@ const buildingSettings = (v: Args, what: string): Partial<StreetsComponent['buil
 const getStreets = (args: Args) => { check.only(args, 'arguments', ['entity']); return plain(describe(network(args.entity))) }
 
 const createStreet = (args: Args) => {
-  check.only(args, 'arguments', ['entity', 'points', 'curve', 'handles', 'height', 'style', 'join', ...Object.keys(STYLE_FIELDS)])
+  check.only(args, 'arguments', ['entity', 'points', 'curve', 'handles', 'height', 'style', 'join', 'followGround', ...Object.keys(STYLE_FIELDS)])
   editable()
   if (args.entity !== undefined) network(args.entity)
   if (!Array.isArray(args.points) || args.points.length < 2) return fail('points must be an array of at least two { x, z, height? } or { x, z, y? }.')
-  const { points, style: preset, points: _p, entity: _e, curve: c, handles: h, height, join, ...own } = args
+  const { points, style: preset, points: _p, entity: _e, curve: c, handles: h, height, join, followGround: follow, ...own } = args
   const base = height === undefined ? 0 : check.number(height, 'height', -100, 1000), at = (points as unknown[]).map((p, i) => standing(place(p, `points[${i}]`), base))
   const curve: StreetCurve = c === undefined ? 'line' : check.oneOf(c, 'curve', CURVES), handles = h === undefined ? undefined : Array.isArray(h) ? h.map((p, i) => flat(p, `handles[${i}]`)) : fail('handles must be an array of { x, z }.')
   if (handles && (at.length !== 2 || handles.length !== { line: 0, curve: 1, bezier: 2 }[curve])) fail('handles are for a street of two points: one for "curve", two for "bezier". Leave them out and the curve runs smoothly through all points.')
@@ -86,6 +86,12 @@ const createStreet = (args: Args) => {
     // The entity may be new and then stands at the origin.
     const own = (p: Vec3) => (streetsOf(network) ? toLocal(network, p) : p)
     made = addStreet(def, at.map(own), curve, style, { handles: handles?.map(p => own({ ...p, y: 0 })), join: join === undefined ? true : check.boolean(join, 'join') })
+    const probe = follow === undefined || check.boolean(follow, 'followGround') ? probeFor(streetsOf(network) ? network : null) : null
+    if (probe) {
+      const before = new Set(def.segments.map(s => s.id))
+      followGround(def, made.segments, probe)
+      made.segments.push(...def.segments.filter(s => !before.has(s.id)).map(s => s.id))
+    }
   }, { id: args.entity as string | undefined })
   const { def } = streetsOf(id)!
   return plain({ entity: id, nodes: made.nodes, junctions: made.junctions, streets: made.segments.map(s => ({ id: s, ...facts(def, s) })) })
@@ -160,8 +166,14 @@ const openToolWindow = async (args: Args) => {
 
 const TYPES = ['down', 'move', 'up', 'click', 'doubleClick', 'key'] as const
 const viewportInput = async (args: Args) => {
-  check.only(args, 'arguments', ['tool', 'mode', 'events'])
+  check.only(args, 'arguments', ['tool', 'mode', 'camera', 'events'])
   editable()
+  if (args.camera !== undefined) {
+    const c = check.object(args.camera, 'camera')
+    check.only(c, 'camera', ['from', 'at'])
+    const from = check.vec3(c.from, 'camera.from'), at = check.vec3(c.at, 'camera.at')
+    try { aimViewport(from, at) } catch (e) { fail(e instanceof Error ? e.message : String(e)) }
+  }
   if (args.tool !== undefined) { sceneState.tool = check.oneOf(args.tool, 'tool', ['select', 'move', 'rotate', 'scale', ...viewportTools.keys()]); openPanel('viewport') }
   if (args.mode !== undefined) { const mode = check.oneOf(args.mode, 'mode', ['draw', 'edit'] as const); if (sceneState.tool !== 'streets') fail('mode is for the tool "streets".'); streetsTool.finish(); streetTool.mode = mode }
   // The view takes up a new tool with its next frame.

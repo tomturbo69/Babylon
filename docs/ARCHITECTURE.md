@@ -122,6 +122,12 @@ terrain changes (`src/streets/state.ts`), outside the undo history. Ground is an
 In the editor, `src/streets/ops.ts` has every change as a plain function; the mouse tool (`tool.ts`), the panel (`panel.ts`, `StreetsPanel.vue`) and MCP (`mcp.ts`) all go through it and
 `editStreets`. `generate.ts` places buildings as ordinary entities tagged `generated-building`.
 
+`followGround` in `ops.ts` fits streets to hills: it surveys the ground, bridges hollows narrower than about 90 m, adds points every 20 m and limits the slope, counting only the length that a level
+junction leaves over. Streets lifted on purpose are left alone.
+
+While playing, `bundles.ts` copies static generated buildings of a neighbourhood into one mesh per material (textures included, for meshes that exist only once), and parts with a `far` distance
+(window frames, railings) are not drawn beyond it. The scene `example/Assets/Scenes/Streets.scene.json` shows all of it; `example/tools/build-streets.mjs` builds it through MCP.
+
 ## Extending the editor
 
 **Mouse tools in the 3D view**: `registerViewportTool({ id, title, icon, key, pointerDown, pointerMove, pointerUp, click, doubleClick, keyDown, update, hint, … })` in `src/viewport/tools.ts`.
@@ -207,7 +213,7 @@ User guide: `docs/MCP.md`. Off by default; the user turns it on in Help > Connec
 | `delete_streets` *(UI)* | `streets?`, `nodes?` | what is left |
 | `generate_buildings` *(UI)* | generator settings, `streets?`, `remove?` | `{ made, group, total }` |
 | `open_tool_window` *(UI)* | `tool`, `docked?` | `{ tool, docked }` |
-| `viewport_input` *(UI)* | `tool?`, `mode?`, `events?` | `{ tool, hint, selection, … }` |
+| `viewport_input` *(UI)* | `tool?`, `mode?`, `camera?`, `events?` | `{ tool, hint, selection, … }` |
 Scene tools fail with a clear sentence while Play is running (except `set_play_state`, `get_*`, `screenshot`), when no scene is open, or for unknown ids. They go through the
 scene store's `edit`, so every change is one undo step and marks the scene dirty; nothing is saved until `save_all`. UI tools never open a dialog.
 

@@ -53,6 +53,8 @@ export const captureViewport = (maxSize: number): string | null => current?.capt
 export const toolView = (): ToolView | null => current?.toolView ?? null
 /** Mouse input for the active tool without a mouse, for MCP. Coordinates are shares of the view, 0 to 1. */
 export const sendViewportInput = (event: SyntheticInput): void => { if (!current) throw new Error('The 3D view is not open'); current.input(event) }
+/** Moves the camera of the edit view. */
+export const aimViewport = (from: Vec3, at: Vec3): void => { if (!current) throw new Error('The 3D view is not open'); current.aim(from, at) }
 /** Calls back when entities in the view have changed, all pending ones at once. */
 export function onViewportChanged(fn: (ids: ReadonlySet<string>) => void): () => void { changed.add(fn); return () => changed.delete(fn) }
 const changed = new Set<(ids: ReadonlySet<string>) => void>()
@@ -256,6 +258,10 @@ export class EditorViewport implements SceneSync {
     if (type === 'up' || type === 'click') {
       if (this.holding) { this.holding = false; tool?.pointerUp?.(p) } else if (type === 'click' && !tool?.click?.(p) && p.button === 0) this.click(e.clientX, e.clientY, !!event.ctrl || !!event.shift)
     }
+  }
+  aim(from: Vec3, at: Vec3): void {
+    if (!this.session) throw new Error('The 3D view shows no scene')
+    this.session.camera.aim(new Vector3(from.x, from.y, from.z), new Vector3(at.x, at.y, at.z))
   }
   private showTool(next: ViewportTool | null): void {
     if (next === this.tool) return

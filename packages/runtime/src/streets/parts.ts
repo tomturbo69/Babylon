@@ -14,6 +14,8 @@ export interface GeneratedPart {
   /** Set for parts of streets whose material can be replaced. */
   surface?: StreetSurface
   position?: P3; castShadows: boolean
+  /** Metres beyond which it is too fine to be seen, and not drawn while playing. */
+  far?: number
   /** Lit lens of a traffic light. */
   lamp?: { node: string; phase: number; color: LampColor }
 }
@@ -37,7 +39,7 @@ function streetParts(def: StreetsComponent): GeneratedPart[] {
   ]
 }
 function meshParts(mesh: Generated): GeneratedPart[] {
-  if (mesh.kind === 'building') { const { walls, glass, metal } = buildBuilding(mesh); return [{ name: 'walls', shape: walls, material: 'builtin:stucco', castShadows: true }, { name: 'glass', shape: glass, material: 'builtin:windows', castShadows: false }, { name: 'metal', shape: metal, material: 'builtin:metal', castShadows: false }] }
+  if (mesh.kind === 'building') { const { walls, glass, metal } = buildBuilding(mesh); return [{ name: 'walls', shape: walls, material: 'builtin:stucco', castShadows: true }, { name: 'glass', shape: glass, material: 'builtin:windows', castShadows: false }, { name: 'metal', shape: metal, material: 'builtin:metal', castShadows: false, far: 200 }] }
   const body = mesh.body ?? 'sedan'
   let shapes = cars.get(body)
   if (!shapes) cars.set(body, shapes = buildCar(body))

@@ -1,12 +1,45 @@
 /** Finds the ground: large, flat things that do not move. Buildings, props, cars and streets do not count. */
-import { Ray } from '@babylonjs/core/Culling/ray'
+import type { Ray } from '@babylonjs/core/Culling/ray'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { EntityDef } from '@studio/runtime/types'
 import type { World } from '@studio/runtime/world'
 import { GROUND_TAG, NOT_GROUND_TAG } from './tools'
 
-interface Surface { mesh: AbstractMesh; minX: number; maxX: number; minZ: number; maxZ: number }
+interface Surface { mesh: AbstractMesh; minX: number; maxX: number; minZ: number; maxZ: number; grid: Grid }
+/** The triangles of one mesh as seen from above, sorted into cells, so that a height is found without trying them all. */
+class Grid {
+  private readonly cells = new Map<number, number[]>()
+  private readonly corners: Float64Array
+  private readonly size: number
+  private readonly columns: number
+  constructor(mesh: AbstractMesh, private readonly minX: number, maxX: number, private readonly minZ: number, maxZ: number) {
+    const positions = mesh.getVerticesData('position') ?? [], indices = mesh.getIndices() ?? [], m = mesh.getWorldMatrix(), count = Math.floor(indices.length / 3), v = new Vector3()
+    this.corners = new Float64Array(count * 9)
+    for (let i = 0; i < count * 3; i++) { const k = indices[i]! * 3; Vector3.TransformCoordinatesFromFloatsToRef(positions[k]!, positions[k + 1]!, positions[k + 2]!, m, v); this.corners[i * 3] = v.x; this.corners[i * 3 + 1] = v.y; this.corners[i * 3 + 2] = v.z }
+    this.size = Math.max(0.5, Math.sqrt(((maxX - minX) * (maxZ - minZ)) / Math.max(1, count)) * 1.5)
+    this.columns = Math.ceil((maxX - minX) / this.size) + 2
+    const c = this.corners
+    for (let t = 0; t < count; t++) {
+      const o = t * 9, x0 = this.column(Math.min(c[o]!, c[o + 3]!, c[o + 6]!)), x1 = this.column(Math.max(c[o]!, c[o + 3]!, c[o + 6]!)), z0 = this.row(Math.min(c[o + 2]!, c[o + 5]!, c[o + 8]!)), z1 = this.row(Math.max(c[o + 2]!, c[o + 5]!, c[o + 8]!))
+      for (let z = z0; z <= z1; z++) for (let x = x0; x <= x1; x++) { const key = z * this.columns + x, cell = this.cells.get(key); if (cell) cell.push(o); else this.cells.set(key, [o]) }
+    }
+  }
+  private column(x: number): number { return Math.floor((x - this.minX) / this.size) }
+  private row(z: number): number { return Math.floor((z - this.minZ) / this.size) }
+  /** Heights of all layers at a place. */
+  at(x: number, z: number, found: (y: number) => void): void {
+    const c = this.corners
+    for (const o of this.cells.get(this.row(z) * this.columns + this.column(x)) ?? []) {
+      const ax = c[o]!, az = c[o + 2]!, ux = c[o + 3]! - ax, uz = c[o + 5]! - az, vx = c[o + 6]! - ax, vz = c[o + 8]! - az, det = ux * vz - uz * vx
+      // Upright triangles have no height here.
+      if (Math.abs(det) < 1e-9) continue
+      const p = ((x - ax) * vz - (z - az) * vx) / det, q = ((z - az) * ux - (x - ax) * uz) / det
+      if (p < -1e-6 || q < -1e-6 || p + q > 1 + 1e-6) continue
+      found(c[o + 1]! + (c[o + 4]! - c[o + 1]!) * p + (c[o + 7]! - c[o + 1]!) * q)
+    }
+  }
+}
 /** Whether an entity may carry a street. */
 export function canBeGround({ components: c, tags }: EntityDef): boolean {
   if (tags?.includes(GROUND_TAG)) return true
@@ -14,7 +47,8 @@ export function canBeGround({ components: c, tags }: EntityDef): boolean {
 }
 export class GroundFinder {
   private surfaces: Surface[] | null = null
-  private readonly ray = new Ray(Vector3.Zero(), Vector3.Down(), 1e5)
+  /** Kept as long as a mesh stays as it is: large terrain takes a while to sort. */
+  private readonly grids = new WeakMap<AbstractMesh, { key: string; grid: Grid }>()
   constructor(private readonly world: World) {}
   /** Something has changed; look again the next time. */
   forget(): void { this.surfaces = null }
@@ -22,12 +56,15 @@ export class GroundFinder {
   private find(): Surface[] {
     const all = [...this.world.entities.values()].filter(e => e.node.isEnabled(true) && canBeGround(e.def)), marked = all.filter(e => e.def.tags?.includes(GROUND_TAG)), out: Surface[] = []
     for (const e of marked.length ? marked : all) for (const mesh of e.meshes) {
-      if (!mesh.getTotalVertices()) continue
-      mesh.computeWorldMatrix(true)
-      const { minimumWorld: a, maximumWorld: b } = mesh.getBoundingInfo().boundingBox, wide = Math.min(b.x - a.x, b.z - a.z)
+      const vertices = mesh.getTotalVertices()
+      if (!vertices) continue
+      const matrix = mesh.computeWorldMatrix(true), { minimumWorld: a, maximumWorld: b } = mesh.getBoundingInfo().boundingBox, wide = Math.min(b.x - a.x, b.z - a.z)
       // Walls, lamp posts and houses are higher than they are wide; kerbs and rugs are too small.
       if (!marked.length && (wide < 8 || b.y - a.y > wide * 0.5)) continue
-      out.push({ mesh, minX: a.x, maxX: b.x, minZ: a.z, maxZ: b.z })
+      const key = `${mesh.geometry?.uniqueId ?? 0}:${vertices}:${matrix.m.join()}`
+      let known = this.grids.get(mesh)
+      if (known?.key !== key) { known = { key, grid: new Grid(mesh, a.x, b.x, a.z, b.z) }; this.grids.set(mesh, known) }
+      out.push({ mesh, minX: a.x, maxX: b.x, minZ: a.z, maxZ: b.z, grid: known.grid })
     }
     return out
   }
@@ -36,19 +73,8 @@ export class GroundFinder {
     this.surfaces ??= this.find()
     let best: number | null = null, above: number | null = null
     for (const s of this.surfaces) {
-      if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ || s.mesh.isDisposed()) continue
-      this.ray.origin.set(x, 1e4, z)
-      let from = 1e4
-      // Several layers of one mesh, such as a cave: go on below each hit.
-      for (let i = 0; i < 6; i++) {
-        this.ray.origin.y = from
-        const hit = this.ray.intersectsMesh(s.mesh, false)
-        if (!hit.hit || !hit.pickedPoint) break
-        const h = hit.pickedPoint.y
-        if (y === undefined || h <= y + 3) { if (best === null || h > best) best = h; break }
-        if (above === null || h < above) above = h
-        from = h - 0.05
-      }
+      if (x < s.minX || x > s.maxX || z < s.minZ || z > s.maxZ) continue
+      s.grid.at(x, z, h => { if (y === undefined || h <= y + 3) { if (best === null || h > best) best = h } else if (above === null || h < above) above = h })
     }
     return best ?? above
   }

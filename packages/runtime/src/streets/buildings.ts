@@ -150,7 +150,10 @@ class Maker {
       if (balcony) {
         const a = x + 0.2, b = x + bay - 0.2, z = 1.4
         this.slab(s, a, b, y - 0.1, y + 0.08, z, this.trim)
-        const rail = (p0: P3, p1: P3) => { const c: P3 = [(p0[0] + p1[0]) / 2, y + 1.08, (p0[2] + p1[2]) / 2], d: P3 = [p1[0] - p0[0], 0, p1[2] - p0[2]], l = Math.hypot(d[0], d[2]); this.metal.box(c, 0.05, 0.05, l, unit(d)); const k = Math.max(1, Math.round(l / 0.28)); for (let q = 0; q <= k; q++) this.metal.box([p0[0] + (d[0] * q) / k, y + 0.57, p0[2] + (d[2] * q) / k], 0.025, 1, 0.025, unit(d)) }
+        const rail = (p0: P3, p1: P3) => { const c: P3 = [(p0[0] + p1[0]) / 2, y + 1.08, (p0[2] + p1[2]) / 2], d: P3 = [p1[0] - p0[0], 0, p1[2] - p0[2]], l = Math.hypot(d[0], d[2]); this.metal.box(c, 0.05, 0.05, l, unit(d)); const k = Math.max(1, Math.round(l / 0.28)); const u = unit(d)
+          // Flat bars: a tower has thousands of them.
+          for (let q = 0; q <= k; q++) { const m: P3 = [p0[0] + (d[0] * q) / k, y + 0.07, p0[2] + (d[2] * q) / k], a = plus(m, [u, -0.015]), b = plus(m, [u, 0.015]), c = plus(b, [UP, 1]), e = plus(a, [UP, 1]); for (const side of [1, -1]) this.metal.quad(a, b, c, e, [u[2] * side, 0, -u[0] * side]) }
+        }
         rail(on(s, a, 0, z - 0.05), on(s, b, 0, z - 0.05)); rail(on(s, a, 0, 0.05), on(s, a, 0, z - 0.05)); rail(on(s, b, 0, 0.05), on(s, b, 0, z - 0.05))
       } else if (style !== 'deco') this.slab(s, m - half - 0.1, m + half + 0.1, y + 0.8, y + 0.9, 0.1, this.trim)
     }

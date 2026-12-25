@@ -287,4 +287,75 @@ export function measureGround(def: StreetsComponent, probe: GroundProbe, only?: 
 export function drape(def: StreetsComponent, nodes: Iterable<string>, probe: GroundProbe, height = 0): void {
   for (const id of nodes) { const n = nodeOf(def, id), y = n && probe(n.position.x, n.position.z); if (n && y != null) n.position.y = round(y + LIFT + height) }
 }
+/**
+ * Lets streets that lie on the ground follow it: adds points where hills would bury them or wide hollows leave them in the air. Streets that
+ * were lifted on purpose stay as they are. Returns the points it added.
+ */
+export function followGround(def: StreetsComponent, ids: Iterable<string>, probe: GroundProbe): string[] {
+  const made: string[] = [], STEP = 3, WINDOW = 1, SPACING = 20, SPAN = 45
+  /** Height for a street that lies on the ground, every STEP metres, and how far the street is below (over 0) or above it. */
+  const survey = (id: string): { heights: number[]; ys: number[]; step: number; cut: number } | null => {
+    const l = layStreets(def).segments.get(id)
+    if (!l) return null
+    const left = l.section.left - l.section.walk, right = l.section.right + l.section.walk, count = Math.max(2, Math.ceil(l.sweep.length / STEP)), step = l.sweep.length / count, raw: number[] = [], ys: number[] = []
+    for (let i = 0; i <= count; i++) {
+      const f = l.sweep.at(i * step)
+      let upper: number | null = null
+      // Where it slopes sideways, the upper edge counts.
+      for (const k of [left, (left + right) / 2, right]) { const y = probe(f.x + f.tz * k, f.z - f.tx * k); if (y !== null && (upper === null || y > upper)) upper = y }
+      raw.push((upper ?? f.y - LIFT) + LIFT); ys.push(f.y)
+    }
+    // Past its ends the street is taken to go on as steeply as it does there; else every climb would begin with a jump.
+    const wide = Math.round(SPAN / step), pad = wide * 2 + WINDOW * 2, last = raw.length - 1, turn = (i: number, end: number) => 2 * raw[end]! - raw[Math.min(last, Math.max(0, 2 * end - i))]!
+    const long = Array.from({ length: raw.length + 2 * pad }, (_, i) => { const k = i - pad; return k < 0 ? turn(k, 0) : k > last ? turn(k, last) : raw[k]! })
+    const window = (list: number[], i: number, n: number) => list.slice(Math.max(0, i - n), i + n + 1)
+    // Hollows narrower than twice SPAN, such as rivers, are crossed on a level (a bridge); slopes stay what they are.
+    const top = long.map((_, i) => Math.max(...window(long, i, wide))), level = long.map((v, i) => Math.max(v, Math.min(...window(top, i, wide))))
+    // The highest nearby, then the mean of those: smooth, and never below the ground.
+    const high = level.map((_, i) => Math.max(...window(level, i, WINDOW)))
+    return { heights: raw.map((v, i) => { const w = window(high, i + pad, WINDOW); return Math.max(v, w.reduce((a, b) => a + b, 0) / w.length) }), ys, step, cut: l.cut[0] }
+  }
+  const raise = (id: string, y: number) => { const n = nodeOf(def, id)!; if (y > n.position.y) n.position.y = round(y) }
+  const pieces: string[] = []
+  // Decided for all of them first, since raising an end of one changes the next.
+  const lying = [...ids].filter(id => { const g = segmentOf(def, id); return g && [g.from, g.to].every(n => { const { x, y, z } = nodeOf(def, n)!.position, ground = probe(x, z, y); return ground !== null && y - ground < 1.5 }) })
+  for (const id of lying) {
+    const s = survey(id), l = segmentOf(def, id)
+    if (!s || !l || !s.heights.some((h, i) => h - s.ys[i]! > 0.05 || s.ys[i]! - h > 1)) continue
+    const length = (s.ys.length - 1) * s.step, parts = Math.max(1, Math.round(length / SPACING)), { from, to } = l
+    raise(from, s.heights[0]!); raise(to, s.heights.at(-1)!)
+    pieces.push(id)
+    for (let k = parts - 1; k > 0; k--) {
+      const i = Math.round(((s.ys.length - 1) * k) / parts), before = def.segments.length, node = splitSegment(def, id, i * s.step + s.cut, s.heights[i]!)
+      if (def.segments.length > before) { made.push(node); pieces.push(def.segments.at(-1)!.id) }
+    }
+  }
+  // Between its points the street is a curve of its own; lift what still dips into the ground.
+  for (let pass = 0; pass < 4; pass++) for (const id of pieces) {
+    const l = layStreets(def).segments.get(id)
+    if (!l) continue
+    let deep = 0
+    for (let d = 0; d <= l.sweep.length; d += STEP) { const f = l.sweep.at(d), y = probe(f.x, f.z); if (y !== null) deep = Math.max(deep, y + LIFT - f.y) }
+    if (deep > 0.03) for (const n of [l.segment.from, l.segment.to]) raise(n, nodeOf(def, n)!.position.y + deep)
+  }
+  // No steeper than the hill itself, or than STEEP: next to a junction, which is level, less length is left to climb.
+  const STEEP = 0.1
+  // Raising a junction also changes the streets that were there before.
+  const reach = new Set(pieces), grounded = (n: StreetNode) => { const y = probe(n.position.x, n.position.z); return y !== null && n.position.y - y < 3.5 }
+  for (let pass = 0; pass < 12; pass++) {
+    const layout = layStreets(def)
+    const touched = new Set([...reach].flatMap(id => { const g = segmentOf(def, id); return g ? [g.from, g.to] : [] }))
+    for (const g of def.segments) if ((touched.has(g.from) || touched.has(g.to)) && grounded(nodeOf(def, g.from)!) && grounded(nodeOf(def, g.to)!)) reach.add(g.id)
+    let changed = false
+    for (const id of reach) {
+      const l = layout.segments.get(id)
+      if (!l) continue
+      const a = nodeOf(def, l.segment.from)!, b = nodeOf(def, l.segment.to)!, [low, high] = a.position.y < b.position.y ? [a, b] : [b, a], g = (n: StreetNode) => probe(n.position.x, n.position.z) ?? n.position.y
+      const least = high.position.y - Math.max(STEEP, Math.abs(g(a) - g(b)) / l.path.length) * l.sweep.length
+      if (least > low.position.y + 0.02) { raise(low.id, least); changed = true }
+    }
+    if (!changed) break
+  }
+  return made
+}
 export const copyStreets = (def: StreetsComponent): StreetsComponent => completeStreets(JSON.parse(JSON.stringify(def)) as StreetsComponent)

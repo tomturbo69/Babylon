@@ -619,7 +619,8 @@ export class Batcher {
     const first = group.members.values().next().value!
     const inline = inlineOf(first)
     // Only a batch knows its distance, so what vanishes in the distance gets one even when it is the only one of its kind.
-    if (!group.batch && group.members.size < 2 && !first.look.drawDistance) {
+    // Something static that exists once gets a batch too, because bundles are made of batches.
+    if (!group.batch && group.members.size < 2 && !first.look.drawDistance && !first.look.static) {
       if (first.batch) this.leaveBatch(first); else this.drawAlone(first)
       return
     }
