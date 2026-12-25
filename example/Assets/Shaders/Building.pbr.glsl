@@ -13,6 +13,7 @@
 // @uniform bool shops = true "Shop fronts"
 // @uniform bool mirror = false "Mirrored curtain wall"
 // @uniform bool corrugated = false "Corrugated metal with roller doors"
+// @uniform bool bricks = false "Brickwork"
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -232,6 +233,25 @@ void surface(inout Surface s) {
     }
     wallColor = mix(wallColor, mix(vec3(0.080, 0.028, 0.012), vec3(0.26, 0.095, 0.030), valueNoise(vec2(u, p.y) * 31.0)), rusty * 0.9);
   }
+  // Bricks in a running bond. Seen from far away they and their mortar melt into one colour, the same on average.
+  if (bricks && !ground) {
+    vec2 b = vec2(u / 0.225, p.y / 0.075);
+    b.x += 0.5 * mod(floor(b.y), 2.0);
+    vec2 bw = fwidth(vec2(u / 0.225, p.y / 0.075)), f = abs(fract(b) - 0.5);
+    float near = clamp(1.5 - 1.6 * max(bw.x, bw.y), 0.0, 1.0);
+    vec2 edge = smoothstep(vec2(0.478, 0.434) - bw * 0.7, vec2(0.484, 0.452) + bw * 0.7, f);
+    float mortar = max(edge.x, edge.y), one = hash21(floor(b) + floor(side) * 7.0), burnt = step(0.90, fract(one * 7.3));
+    vec3 fired = paint * mix(vec3(0.72, 0.66, 0.64), vec3(1.22, 1.12, 1.04), one) * (1.0 - 0.45 * burnt);
+    vec3 laid = mix(fired * (0.8 + 0.3 * grain), vec3(0.47, 0.44, 0.40) * grain, mortar);
+    // Soot and rain have worked on it for sixty years.
+    float age = mix(0.74, 1.08, large) * (1.0 - 0.34 * streak) * mix(0.84, 1.08, valueNoise(vec2(u * 0.35, p.y * 0.22)));
+    wallColor = mix(mix(paint * 0.93, vec3(0.42, 0.39, 0.36), 0.16), laid, near) * age;
+    ribs = near * vec2(-sign(fract(b.x) - 0.5) * edge.x, -sign(fract(b.y) - 0.5) * edge.y) * -0.5;
+    // Stone over each window.
+    float lintel = inBand(c0.x, halfPane.x + 0.05, w.x) * inBand(c0.y - halfPane.y - 0.035, 0.035, w.y);
+    wallColor = mix(wallColor, vec3(0.60, 0.56, 0.49) * grain * age, lintel);
+    ribs *= 1.0 - lintel;
+  }
   // The sill and the shade the window head throws give the opening its depth.
   float sill = inBand(c0.x, halfPane.x + 0.03, w.x) * inBand(c0.y + halfPane.y + 0.02, 0.018, w.y) * (1.0 - blur) * (1.0 - gate);
   wallColor = mix(wallColor, trim * 1.15, sill * (ground ? 0.0 : 1.0));
@@ -277,7 +297,7 @@ void surface(inout Surface s) {
   s.metallic = 0.0;
   // No two panes hang quite straight, which breaks up what they reflect.
   vec2 tilt = (vec2(rnd, fract(rnd * 23.0)) - 0.5) * 0.035 + 0.004 * vec2(sin(u * 2.1 + rnd * 9.0), cos(p.y * 1.7));
-  vec2 bump = mix(corrugated ? ribs : (det.xy * 2.0 - 1.0) * 0.55, tilt, isGlass) * (1.0 - blur * 0.8);
+  vec2 bump = mix(corrugated || bricks && !ground ? ribs : (det.xy * 2.0 - 1.0) * 0.55, tilt, isGlass) * (1.0 - blur * 0.8);
   bump.y += (inBand(c0.y - halfPane.y, 0.012, w.y) - inBand(c0.y + halfPane.y, 0.012, w.y)) * 0.6 * opening * (1.0 - blur);
   s.normal = normalize(n + tangent * bump.x + vec3(0.0, bump.y, 0.0));
   // Glass mirrors more of the sky than plain paint would; metallic with a bright tint does that.

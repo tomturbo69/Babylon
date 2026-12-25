@@ -40,7 +40,7 @@ const M = {
     facade('Bronze', { wall: '#5a4433', trim: '#33271f', glass: '#cda677', bay: 2.4, storey: 3.6, fill: 0.9, shops: true, mirror: true }),
   ],
   mid: [
-    facade('Brick', { wall: '#9c5540', trim: '#4a3a33', glass: '#26313c', bay: 3.1, storey: 3.5, fill: 0.46, shops: true }),
+    facade('Brick', { wall: '#9c5540', trim: '#4a3a33', glass: '#26313c', bay: 3.1, storey: 3.5, fill: 0.46, shops: true, bricks: true }),
     facade('Sand', { wall: '#d3b68c', trim: '#6f5c47', glass: '#2a3946', bay: 3.4, storey: 3.5, fill: 0.5, shops: true }),
     facade('Slate', { wall: '#7e8a94', trim: '#3f474f', glass: '#22313d', bay: 3.0, storey: 3.5, fill: 0.58, shops: true }),
   ],

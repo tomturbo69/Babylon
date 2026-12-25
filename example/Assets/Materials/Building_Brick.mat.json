@@ -15,6 +15,7 @@
     "bay": 3.1,
     "storey": 3.5,
     "fill": 0.46,
-    "shops": true
+    "shops": true,
+    "bricks": true
   }
 }
