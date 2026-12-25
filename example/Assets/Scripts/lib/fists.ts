@@ -49,5 +49,5 @@ let lastLook = -9
 export function attract(where: Vector3, clock: number): void {
   if (clock - lastLook < 1.5 && clock > lastLook) return
   lastLook = clock
-  for (const n of G.npcs) if (!n.idle && !n.helpless && n.role === 'citizen' && !n.angry && flatDistance(n.node.position, where) < 17) n.gawk(where)
+  for (const n of G.npcs) if (!n.idle && !n.helpless && n.role === 'citizen' && n.angry <= 0 && flatDistance(n.node.position, where) < 17) n.gawk(where)
 }

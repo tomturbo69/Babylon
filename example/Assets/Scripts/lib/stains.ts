@@ -71,7 +71,7 @@ export class Stains {
     p.particleTexture = round
     p.blendMode = ParticleSystem.BLENDMODE_STANDARD
     p.billboardMode = ParticleSystem.BILLBOARDMODE_STRETCHED
-    p.minSize = 0.012; p.maxSize = 0.042
+    p.minSize = 0.006; p.maxSize = 0.024
     p.minScaleY = 1; p.maxScaleY = 2.6
     p.minLifeTime = 0.35; p.maxLifeTime = 0.8
     p.gravity = new Vector3(0, -9.8, 0)
@@ -86,7 +86,7 @@ export class Stains {
 
   /** Blood flies from `at` along `way`, a unit vector, and marks what it lands on. */
   spurt(at: Vector3, way: Vector3, power: number): void {
-    const drops = Math.round(14 + power * 46), dark = 1 - 0.75 * (G.day?.night ?? 0)
+    const drops = Math.round(18 + power * 62), dark = 1 - 0.75 * (G.day?.night ?? 0)
     this.drops.color1 = new Color4(0.62 * dark, 0.012 * dark, 0.012 * dark, 1)
     this.drops.color2 = new Color4(0.4 * dark, 0.006 * dark, 0.006 * dark, 1)
     this.drops.colorDead = new Color4(0.34 * dark, 0.004, 0.004, 0.8)
