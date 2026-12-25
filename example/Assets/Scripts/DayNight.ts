@@ -68,6 +68,8 @@ export default class DayNight extends Behaviour {
     curves.highlightsHue = 32; curves.highlightsDensity = (22 + dusk * 16) * (1 - night) * (1 - wet)
     // Bangkok's nights are lit by sodium lamps and shop windows, Miami's by neon.
     curves.shadowsHue = 215 + night * (town().bangkok ? -8 : 40); curves.shadowsDensity = (24 + night * (town().bangkok ? -8 : 12)) * (1 - dusk * 0.75)
+    // The photograph of the evening sky is pink, which over streets of grey asphalt is too much.
+    curves.midtonesHue = 88; curves.midtonesDensity = town().bangkok && this.ibl === IBL.dusk ? 38 * Math.max(dusk, 1 - night) * (night < 0.9 ? 1 : 0) : 0
     curves.midtonesSaturation = 6
     if (image.colorCurves !== curves) { image.colorCurves = curves; image.colorCurvesEnabled = true }
   }

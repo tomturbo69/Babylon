@@ -179,7 +179,7 @@ vec3 across(vec3 back, float y, float blur) {
   vec3 c = mix(vec3(0.36, 0.33, 0.31), vec3(0.55, 0.50, 0.44), hash21(vec2(floor(way), 8.0))) * (1.0 - 0.45 * panes * (1.0 - blur));
   return mix(vec3(1.0), c, smoothstep(0.012, -0.012, rise - roof));
 }
-void fitting(inout Surface s, int style, float u, float v, float seed, float night) {
+void fitting(inout Surface s, int style, float u, float v, float seed, float night, float dither) {
   vec3 p = s.worldPosition, n = s.normal, tint = s.albedo;
   float far_ = length(fwidth(p));
   if (style == 15) {
@@ -216,11 +216,11 @@ void fitting(inout Surface s, int style, float u, float v, float seed, float nig
   } else if (style == 25) { s.metallic = 0.12; s.roughness = 0.2; s.albedo = tint;
   } else if (style == 22) { s.emissive = tint * (0.25 + 2.6 * night); s.albedo = tint * 0.5; s.roughness = 0.4;
   } else if (style == 23) {
-    // Iron bars. Far away only some of the points stay, as many as there is iron.
+    // Iron bars. Far away only some of the pixels stay, as many as there is iron.
     vec2 g = vec2(u, v) / vec2(0.13, 0.62), w = fwidth(g);
     float bars = max(1.0 - smoothstep(0.07, 0.07 + w.x, abs(fract(g.x) - 0.5)), 1.0 - smoothstep(0.025, 0.025 + w.y, abs(fract(g.y) - 0.5)));
-    float some = mix(bars, 0.24, clamp(w.x * 2.2 - 0.5, 0.0, 1.0));
-    if (some < 0.12 + 0.76 * hash21(floor(vec2(u, v) * 9.0) + 0.5)) { s.roughness = -1.0; return; }
+    float away = clamp(w.x * 2.2 - 0.3, 0.0, 1.0), some = mix(bars, 0.3, away);
+    if (some < mix(0.5, 0.04 + 0.92 * dither, max(away, 0.35))) { s.roughness = -1.0; return; }
     s.albedo = tint * 0.55; s.metallic = 0.4; s.roughness = 0.55;
   } else if (style == 24) {
     float slat = abs(n.y) < 0.5 ? smoothstep(0.2, 0.7, fract(p.y / 0.22)) : 0.6;
@@ -241,7 +241,7 @@ void surface(inout Surface s) {
   // Street light on walls: strongest at the height of the lamps, taken a little in front of the wall.
   vec3 lamps = night > 0.01 ? townLight(p.xz + n.xz * 2.5) * exp(-max(p.y - 5.0, 0.0) * 0.16) * (abs(n.y) > 0.5 ? step(p.y, 6.0) : 0.55) * night : vec3(0.0);
   if (style == 14 && abs(n.y) > 0.8) style = 18;
-  if (style > 14) { fitting(s, style, u, v, hash21(vec2(seed, floor(p.y))), night); if (s.roughness < 0.0) discard; s.emissive += s.albedo * lamps; return; }
+  if (style > 14) { fitting(s, style, u, v, hash21(vec2(seed, floor(p.y))), night, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))); if (s.roughness < 0.0) discard; s.emissive += s.albedo * lamps; return; }
   vec3 tangent = normalize(vec3(-n.z, 0.0, n.x));
   vec2 size = sizeOf(style), st = vec2(dot(p, tangent), p.y) / 2.6;
   float grain = texture(plasterColor, st).r * 1.38, large = texture(plasterColor, st * 0.15 + seed * 0.13).r * 1.38;
