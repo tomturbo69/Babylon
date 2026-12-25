@@ -11,7 +11,7 @@ const DUSK = { fog: Color3.FromHexString('#b08f92'), sun: linear('#ffa458'), amb
 const NIGHT = { fog: new Color3(0.062, 0.042, 0.082).toGammaSpace(), sun: linear('#8494d8'), ambient: linear('#5d5aa0') }
 /** Compass direction of the moon, also in Sky.pbr.glsl. */
 const MOON = Math.PI * 1.1
-const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr', night: 'Assets/Textures/IblNight.hdr' }
+const IBL = { day: 'Assets/Textures/IblDay.hdr', dusk: 'Assets/Textures/IblDusk.hdr', night: 'Assets/Textures/IblNight.hdr', rain: 'Assets/Textures/IblRain.hdr' }
 
 /** Moves the sun and tells the sky, street and building shaders what time it is through their emissive colour. */
 export default class DayNight extends Behaviour {
@@ -44,6 +44,8 @@ export default class DayNight extends Behaviour {
     this.shaded = materials.filter(m => /Materials\/(Building_|Block_|Billboard_|Street\.|Airfield\.|Sea\.)/.test(m.name))
     this.rain = new Rain(this.scene)
     G.day = this
+    // Ready before they are needed. Turned a little at once, because the first turn makes Babylon examine every material.
+    for (const path of Object.values(IBL)) void this.world.prepareEnvironment(path).then(t => { if (t) (t as HDRCubeTexture).rotationY ||= 0.01 })
   }
   onDestroy() { this.rain?.dispose(); if (G.day === this) G.day = null }
 
@@ -79,7 +81,7 @@ export default class DayNight extends Behaviour {
     scene.fogDensity = 0.0008 + 0.0013 * wet
     // Reflections come from a photograph of a similar sky.
     const moon = this.night > 0.9
-    const wanted = moon ? IBL.night : dusk > 0.45 || this.night > 0.3 ? IBL.dusk : IBL.day
+    const wanted = moon ? IBL.night : wet > 0.5 && this.night < 0.5 ? IBL.rain : dusk > 0.45 || this.night > 0.3 ? IBL.dusk : IBL.day
     if (wanted !== this.ibl) {
       this.ibl = wanted
       void this.world.setEnvironment({
