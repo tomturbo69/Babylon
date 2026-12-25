@@ -7,11 +7,13 @@ import { installHostGlobals } from '@studio/runtime'
 import type { EntityDef, EnvironmentDef, SceneDoc, Transform, Vec3 } from '@studio/runtime/types'
 import { edit, entity, localTransformUnder, sceneState, select, subtree, topLevel, worldMatrix, type SceneSync } from '@/stores/scene'
 import { project } from '@/stores/project'
-import { log, reportError } from '@/stores/ui'
+import { log, reportError, ui } from '@/stores/ui'
 import type { FileChange } from '@/lib/backend'
 import { DEFAULT_VIEW, EditorCamera, type CameraView } from './editorCamera'
 import { createGrid } from './grid'
+import { GroundFinder } from './ground'
 import { HelperLayer } from './helpers'
+import { activeTool, type ToolView, type ViewportPointer, type ViewportTool, viewportTools } from './tools'
 import type { ViewPreset } from './view'
 
 const { Engine, GizmoCoordinatesMode, GizmoManager, Matrix, Quaternion, TransformNode, UtilityLayerRenderer, Vector3 } = BABYLON
@@ -37,6 +39,8 @@ interface EditSession {
   proxyMaterial: BABYLON.Material
   /** Selection at the last refresh. */
   chosen: Set<string>
+  ground: GroundFinder
+  view: ToolView
 }
 interface Drag { key: string; pivotInverse: BABYLON.Matrix; items: { id: string; world: BABYLON.Matrix; start: Transform }[] }
 
@@ -44,6 +48,15 @@ interface Drag { key: string; pivotInverse: BABYLON.Matrix; items: { id: string;
 let current: EditorViewport | null = null
 /** A PNG (base64, no `data:` prefix) of the view as it is, at most `maxSize` pixels on its longer side. null: nothing is shown. */
 export const captureViewport = (maxSize: number): string | null => current?.capture(maxSize) ?? null
+
+/** The view as tools see it, or null while there is no scene on screen. */
+export const toolView = (): ToolView | null => current?.toolView ?? null
+/** Mouse input for the active tool without a mouse, for MCP. Coordinates are shares of the view, 0 to 1. */
+export const sendViewportInput = (event: SyntheticInput): void => { if (!current) throw new Error('The 3D view is not open'); current.input(event) }
+/** Calls back when entities in the view have changed, all pending ones at once. */
+export function onViewportChanged(fn: (ids: ReadonlySet<string>) => void): () => void { changed.add(fn); return () => changed.delete(fn) }
+const changed = new Set<(ids: ReadonlySet<string>) => void>()
+export interface SyntheticInput { type: 'down' | 'move' | 'up' | 'click' | 'doubleClick'; x: number; y: number; button?: number; shift?: boolean; ctrl?: boolean; alt?: boolean }
 
 export class EditorViewport implements SceneSync {
   private engine: BABYLON.Engine
@@ -76,6 +89,7 @@ export class EditorViewport implements SceneSync {
     // Gizmos react to any button; keep right and middle drags for the camera. Capture runs before Babylon's own listener.
     canvas.addEventListener('pointerdown', e => this.setGizmoPicking(e.button === 0), { capture: true, signal: this.listeners.signal })
     window.addEventListener('pointerup', () => this.setGizmoPicking(true), { signal: this.listeners.signal })
+    this.listenForTools(canvas)
     this.engine.runRenderLoop(() => this.render())
     current = this
   }
@@ -137,6 +151,7 @@ export class EditorViewport implements SceneSync {
       await world.start()
       check()
       this.suspend()
+      this.showTool(null)
       this.failures = 0
       this.playWorld = world
       world.tick()
@@ -164,6 +179,7 @@ export class EditorViewport implements SceneSync {
       this.canvas.style.cursor = ''
       this.session?.world.scene.attachControl()
       this.session?.camera.attach()
+      this.refreshNeeded = true
     }
   }
   /** Takes mouse and keyboard away from the edit world, whose camera and gizmos would react to the game's input. */
@@ -173,6 +189,98 @@ export class EditorViewport implements SceneSync {
   }
 
   // ------------------------------------------------------------ host events
+  // ------------------------------------------------------------ tools
+  /** The registered tool now in use, and whether it holds a press. */
+  private tool: ViewportTool | null = null
+  private holding = false
+  private press: { x: number; y: number; button: number } | null = null
+  get toolView(): ToolView | null { return this.playWorld ? null : this.session?.view ?? null }
+
+  /** Listens before Babylon and the panel do, so that a tool can keep an event from them. */
+  private listenForTools(canvas: HTMLCanvasElement): void {
+    const { signal } = this.listeners, options = { capture: true, signal }
+    const keep = (e: Event) => { e.preventDefault(); e.stopImmediatePropagation() }
+    canvas.addEventListener('pointerdown', e => {
+      this.used = false
+      if (!this.tool) return
+      this.press = { x: e.clientX, y: e.clientY, button: e.button }
+      if (!this.tool.pointerDown?.(this.pointer(e))) return
+      this.holding = true
+      canvas.focus()
+      canvas.setPointerCapture(e.pointerId)
+      keep(e)
+    }, options)
+    canvas.addEventListener('pointermove', e => {
+      if (!this.tool) return
+      this.tool.pointerMove?.(this.pointer(e), this.holding)
+      canvas.style.cursor = this.tool.cursor?.() ?? ''
+      if (this.holding) keep(e)
+    }, options)
+    canvas.addEventListener('pointerup', e => {
+      const { press, tool } = this
+      this.press = null
+      if (!tool) return
+      if (this.holding) { this.holding = false; tool.pointerUp?.(this.pointer(e)); keep(e); return }
+      // The panel's own handler would select; only it knows whether this was a click on empty space.
+      if (press && press.button === e.button && Math.hypot(e.clientX - press.x, e.clientY - press.y) < 4 && tool.click?.(this.pointer(e))) this.used = e.button === 0
+    }, options)
+    canvas.addEventListener('pointercancel', e => { if (this.holding) { this.holding = false; this.tool?.pointerUp?.(this.pointer(e)) } }, options)
+    canvas.addEventListener('dblclick', e => { if (this.tool?.doubleClick?.(this.pointer(e))) keep(e) }, options)
+    window.addEventListener('keydown', e => {
+      const at = document.activeElement
+      if (!this.tool || (at && at !== document.body && at !== canvas) || ui.dialog || ui.palette || ui.contextMenu) return
+      if (this.tool.keyDown?.(e)) keep(e)
+    }, options)
+  }
+  /** Set by a click that the tool has used, until the panel asks. */
+  private used = false
+  takeUsedClick(): boolean { const { used } = this; this.used = false; return used }
+  private pointer(e: { clientX: number; clientY: number; button?: number; shiftKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; altKey?: boolean }): ViewportPointer {
+    const s = this.session!, { x, y } = this.local(e.clientX, e.clientY), ray = s.world.scene.createPickingRay(x, y, Matrix.Identity(), s.camera.camera), { origin: o, direction: d } = ray
+    const vec = (v: BABYLON.Vector3): Vec3 => ({ x: v.x, y: v.y, z: v.z })
+    const atHeight = (h: number): Vec3 | null => { const t = (h - o.y) / d.y; return t > 0 && t < 5000 ? { x: o.x + d.x * t, y: h, z: o.z + d.z * t } : null }
+    let ground: Vec3 | null | undefined
+    return {
+      x, y, button: e.button ?? 0, shift: !!e.shiftKey, ctrl: !!(e.ctrlKey || e.metaKey), alt: !!e.altKey, ray: { origin: vec(o), direction: vec(d) }, atHeight,
+      get ground() { if (ground === undefined) { const hit = s.ground.along(ray); ground = hit ? vec(hit) : atHeight(0) } return ground },
+      pick: () => this.pick(e.clientX, e.clientY),
+    }
+  }
+  input(event: SyntheticInput): void {
+    if (!this.toolView) throw new Error('The 3D view shows no scene that can be edited')
+    const { tool } = this, r = this.canvas.getBoundingClientRect(), e = { clientX: r.left + event.x * r.width, clientY: r.top + event.y * r.height, button: event.button ?? 0, shiftKey: event.shift, ctrlKey: event.ctrl, altKey: event.alt }
+    const p = this.pointer(e), { type } = event
+    if (type === 'move') { tool?.pointerMove?.(p, this.holding); return }
+    if (type === 'doubleClick') { tool?.doubleClick?.(p); return }
+    if (type === 'down' || type === 'click') { tool?.pointerMove?.(p, false); this.holding = !!tool?.pointerDown?.(p) }
+    if (type === 'up' || type === 'click') {
+      if (this.holding) { this.holding = false; tool?.pointerUp?.(p) } else if (type === 'click' && !tool?.click?.(p) && p.button === 0) this.click(e.clientX, e.clientY, !!event.ctrl || !!event.shift)
+    }
+  }
+  private showTool(next: ViewportTool | null): void {
+    if (next === this.tool) return
+    if (this.holding) this.holding = false
+    try { this.tool?.deactivate?.() } catch (e) { reportError('Leaving a tool', e) }
+    this.tool = next
+    this.canvas.style.cursor = ''
+    if (!next || !this.session) return
+    try { next.activate?.(this.session.view) } catch (e) { this.tool = null; reportError(`Starting the ${next.title} tool`, e) }
+  }
+  private makeToolView(world: World, camera: EditorCamera, overlay: BABYLON.Scene, ground: GroundFinder): ToolView {
+    const { canvas } = this, c = camera.camera
+    return {
+      overlay, scene: world.scene, camera: c,
+      project: p => {
+        const { clientWidth: w, clientHeight: h } = canvas, v = Vector3.TransformCoordinates(new Vector3(p.x, p.y, p.z), c.getViewMatrix())
+        if (v.z <= c.minZ) return null
+        const q = Vector3.TransformCoordinates(v, c.getProjectionMatrix())
+        return { x: (q.x * 0.5 + 0.5) * w, y: (0.5 - q.y * 0.5) * h }
+      },
+      pixelSize: p => (2 * Math.tan(c.fov / 2) * Math.max(c.minZ, Vector3.Distance(c.globalPosition, new Vector3(p.x, p.y, p.z)))) / Math.max(1, canvas.clientHeight),
+      groundAt: (x, z, y) => ground.at(x, z, y),
+    }
+  }
+
   setVisible(visible: boolean): void {
     this.visible = visible
     if (visible) this.resize()
@@ -261,14 +369,24 @@ export class EditorViewport implements SceneSync {
 
   /** Asks for one refresh once all queued updates are done, or with the next frame if they take longer. */
   private touch(ids: Iterable<string>): void {
-    for (const id of ids) this.stale.add(id)
+    for (const id of ids) { this.stale.add(id); this.moved.add(id) }
     this.refreshNeeded = true
+  }
+  /** Entities changed since the listeners of `onViewportChanged` were last told. */
+  private moved = new Set<string>()
+  private announce(): void {
+    if (!this.moved.size) return
+    const ids = this.moved
+    this.moved = new Set()
+    this.session?.ground.forget()
+    for (const fn of changed) { try { fn(ids) } catch (e) { reportError('Viewport', e) } }
   }
   /** Brings gizmo, outline, helpers and display options in line with the store. */
   refresh(): void {
     this.refreshNeeded = false
     const s = this.session
     if (!s) return
+    this.announce()
     s.grid.setEnabled(sceneState.showGrid)
     for (const m of s.world.scene.materials) if (m !== s.grid.material && m !== s.proxyMaterial) m.wireframe = sceneState.wireframe
 
@@ -288,6 +406,8 @@ export class EditorViewport implements SceneSync {
     // Backwards, so a mesh inside both the primary and another selection gets the primary colour.
     for (let i = sceneState.selection.length - 1; i >= 0; i--) {
       for (const id of subtree([sceneState.selection[i]!])) {
+        // An outline around a whole network of streets says nothing.
+        if (entity(id)?.components.streets) continue
         for (const m of this.meshesOf(s, id)) {
           if (m.getTotalVertices() === 0) continue
           const target = this.outlineTarget(s, m)
@@ -302,7 +422,8 @@ export class EditorViewport implements SceneSync {
 
     const { tool, space, snap } = sceneState
     const primary = sceneState.selection[0]
-    const active = !!primary && tool !== 'select' && !!entity(primary)
+    if (!this.playWorld) this.showTool(activeTool())
+    const active = !!primary && tool !== 'select' && !viewportTools.has(tool) && !!entity(primary)
     const g = s.gizmos
     if (active && !this.drag) this.placePivot(s, primary!)
     if (g.positionGizmoEnabled !== (active && tool === 'move')) g.positionGizmoEnabled = active && tool === 'move'
@@ -349,7 +470,9 @@ export class EditorViewport implements SceneSync {
     const gizmos = new GizmoManager(scene, 1.6, layer, depthLayer)
     gizmos.usePointerToAttachGizmos = false
     const grid = createGrid(scene)
+    const ground = new GroundFinder(world)
     const session: EditSession = {
+      ground, view: this.makeToolView(world, camera, icons.utilityLayerScene, ground),
       world, camera, grid, icons, overlays: [icons, layer, depthLayer], gizmos, outlined: [], proxies: new Map(), chosen: new Set(),
       proxyMaterial: this.createProxyMaterial(scene),
       helpers: new HelperLayer(icons.utilityLayerScene, id => world.getNode(id)),
@@ -361,6 +484,7 @@ export class EditorViewport implements SceneSync {
   private closeSession(): void {
     const s = this.session
     if (!s) return
+    this.showTool(null)
     this.session = null
     this.drag = null
     this.stale.clear()
@@ -468,6 +592,7 @@ export class EditorViewport implements SceneSync {
       if (world === this.session?.world) {
         this.session.camera.update()
         this.session.helpers.update(this.session.camera.camera.globalPosition)
+        this.tool?.update?.(this.session.view)
         this.sizeOutlines(this.session)
       }
       world.tick()
@@ -510,6 +635,7 @@ export class EditorViewport implements SceneSync {
   onPlayFailure: () => void = () => {}
 
   click(clientX: number, clientY: number, additive: boolean): void {
+    if (this.takeUsedClick()) return
     const id = this.pick(clientX, clientY)
     if (!additive) return select(id ? [id] : [])
     if (!id) return

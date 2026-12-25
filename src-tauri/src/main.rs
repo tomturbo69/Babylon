@@ -10,6 +10,7 @@ mod preview;
 mod protocol;
 mod state;
 mod watcher;
+mod windows;
 
 use state::AppState;
 use tauri::{Manager, RunEvent};
@@ -58,6 +59,7 @@ fn main() {
             commands::preview_start,
             commands::preview_stop,
             commands::open_external,
+            windows::tool_window_open,
             ai::ai_config,
             ai::ai_configure,
             ai::ai_chat,
@@ -66,6 +68,7 @@ fn main() {
             mcp::mcp_new_token,
             mcp::mcp_reply,
         ])
+        .on_window_event(windows::on_event)
         .setup(|app| {
             mcp::startup(app.handle());
             Ok(())

@@ -91,11 +91,17 @@ fn components(nullable: bool) -> Value {
     let mut all = json!({
         "mesh": {
             "type": "object",
-            "description": "What is drawn: a built-in shape, or a model file.",
+            "description": "What is drawn: a built-in shape, a model file, a generated building (origin in the middle of the ground floor, front towards +Z), or the built-in car (facing +Z).",
             "properties": {
-                "kind": { "type": "string", "enum": ["primitive", "model"] },
+                "kind": { "type": "string", "enum": ["primitive", "model", "building", "car"] },
                 "shape": { "type": "string", "enum": ["box", "sphere", "cylinder", "cone", "capsule", "torus", "plane", "ground"], "description": "For kind 'primitive'. All are about 1 m in size except ground, which is a large floor." },
                 "src": { "type": "string", "description": "For kind 'model': path of a .glb or .gltf file." },
+                "style": { "type": "string", "enum": ["office", "apartment", "deco", "house", "warehouse"], "description": "For kind 'building'." },
+                "width": { "type": "number", "description": "Buildings: metres along the front." }, "depth": { "type": "number" }, "floors": { "type": "integer" },
+                "base": { "type": "number", "description": "Buildings: how far the walls reach into the ground, for slopes." },
+                "body": { "type": "string", "enum": ["sedan", "coupe", "wagon", "van"], "description": "For kind 'car'." },
+                "seed": { "type": "integer", "description": "Buildings and cars: another number varies the details." },
+                "color": colour("Buildings and cars: wall or paint colour,"),
                 "castShadows": { "type": "boolean" },
                 "receiveShadows": { "type": "boolean" },
                 "drawDistance": { "type": "number", "minimum": 0, "description": "Metres from the camera beyond which it is not drawn while playing; 0 = always drawn. For small things in large scenes." },
@@ -195,6 +201,25 @@ fn components(nullable: bool) -> Value {
     json!({ "type": "object", "description": description, "properties": all })
 }
 
+fn street_entity() -> Value {
+    json!({ "type": "string", "description": "Entity with the streets. Only needed if the scene has more than one network." })
+}
+fn flat_point() -> Value {
+    json!({ "type": "object", "properties": { "x": { "type": "number" }, "z": { "type": "number" } }, "required": ["x", "z"] })
+}
+fn lane_count(description: &str) -> Value {
+    json!({ "type": "integer", "minimum": 0, "maximum": 6, "description": description })
+}
+fn building_settings() -> Value {
+    json!({
+        "style": { "type": "string", "enum": ["office", "apartment", "deco", "house", "warehouse", "mixed"], "description": "For streets without a zone of their own." },
+        "seed": { "type": "integer", "minimum": 1, "description": "Another number gives another variation." },
+        "density": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the lots that are built on." },
+        "minFloors": { "type": "integer" }, "maxFloors": { "type": "integer" },
+        "minWidth": { "type": "number" }, "maxWidth": { "type": "number" }, "depth": { "type": "number" },
+        "setback": { "type": "number", "description": "Metres from the pavement to the front." }, "gap": { "type": "number", "description": "Metres between neighbours." },
+    })
+}
 /// What a call can do to the user's work; shown by clients when they ask for permission.
 #[derive(Clone, Copy, PartialEq)]
 enum Effect {
@@ -357,6 +382,83 @@ fn table() -> &'static [Tool] {
             tool("screenshot", true, "Look at the viewport",
                 "Returns a picture of the editor's 3D viewport as it is now: the editing view with grid and selection outlines, or the running game while playing. Use it to check what your changes look like.",
                 json!({ "maxSize": { "type": "integer", "minimum": 64, "maximum": 2048, "description": "Longest side in pixels. Default 1024." } }), &[], Reads),
+            // ---- streets ----
+            tool("get_streets", true, "Get the streets",
+                "Returns the street network of the open scene: { entity, name, nodes: [{ id, position, aboveGround, kind ('end', 'bend', 'through' or 'junction'), control }], streets: [{ id, from, to, curve, handles, forward, backward, median, sidewalk, speed, zone, length, lowest and highest (metres above the ground), bridge (metres of it on a bridge), grade (steepest, in percent) }], settings }.",
+                json!({ "entity": street_entity() }), &[], Reads),
+            tool("create_street", true, "Build a street",
+                "Builds a street through two or more points and returns { entity, nodes, junctions, streets }. The first call creates the entity that holds all streets. Ends within 5 m of an existing point or street connect to it, and where the street crosses another at about the same height a junction is made (more than 2.4 m apart, one passes over the other). Heights are measured from the ground: where the street is higher than settings.bridge.clearance it stands on a bridge with pillars, below that on a ramp. Keep grades below about 8 percent: 6 m of height needs some 90 m of street. Example: an overpass is { points: [{x:-150,z:0},{x:-50,z:0,height:7},{x:50,z:0,height:7},{x:150,z:0}], curve: 'bezier', style: 'highway' }. One undo step.",
+                json!({
+                    "entity": street_entity(),
+                    "points": { "type": "array", "minItems": 2, "items": { "type": "object", "properties": {
+                        "x": { "type": "number" }, "z": { "type": "number" },
+                        "height": { "type": "number", "description": "Metres above the ground. Default 0: on the ground." },
+                        "y": { "type": "number", "description": "Height in the world, instead of height." },
+                    }, "required": ["x", "z"] } },
+                    "curve": { "type": "string", "enum": ["line", "curve", "bezier"], "description": "line: straight pieces (default). curve: one bend per piece. bezier: two handles per piece. Curves run smoothly through all points unless handles are given." },
+                    "handles": { "type": "array", "items": flat_point(), "description": "Control points for a street of exactly two points: one for 'curve', two for 'bezier'." },
+                    "height": { "type": "number", "description": "Height above the ground of all points without their own." },
+                    "style": { "type": "string", "enum": ["street", "avenue", "highway", "ramp", "oneway", "country"], "description": "Lanes, median, pavement and speed limit to start from. Default street." },
+                    "forward": lane_count("Lanes from the first to the last point. Traffic drives on the right."),
+                    "backward": lane_count("Lanes in the other direction; 0 makes a one-way street."),
+                    "median": { "type": "number", "minimum": 0, "description": "Metres between the two directions." },
+                    "sidewalk": { "type": "number", "minimum": 0, "description": "Width of the pavements in metres; 0 for none." },
+                    "speed": { "type": "number", "description": "Speed limit in km/h." },
+                    "join": { "type": "boolean", "description": "Make junctions where it crosses others. Default true." },
+                }), &["points"], Adds),
+            tool("update_streets", true, "Change streets",
+                "Changes streets, their nodes and the settings of the network, and returns it as get_streets does. Only what is given changes. One undo step.",
+                json!({
+                    "entity": street_entity(),
+                    "streets": { "type": "array", "items": { "type": "object", "properties": {
+                        "id": { "type": "string" },
+                        "curve": { "type": "string", "enum": ["line", "curve", "bezier"] },
+                        "handles": { "type": "array", "items": flat_point() },
+                        "forward": lane_count("Lanes from -> to."), "backward": lane_count("Lanes to -> from."),
+                        "median": { "type": "number" }, "sidewalk": { "type": "number" }, "speed": { "type": "number" },
+                        "zone": { "type": "string", "enum": ["office", "apartment", "deco", "house", "warehouse", "mixed", "none"], "description": "What generate_buildings puts beside it." },
+                    }, "required": ["id"] } },
+                    "nodes": { "type": "array", "items": { "type": "object", "properties": {
+                        "id": { "type": "string" }, "x": { "type": "number" }, "z": { "type": "number" },
+                        "height": { "type": "number", "description": "Metres above the ground." }, "y": { "type": "number", "description": "Height in the world, instead of height." },
+                        "control": { "type": "string", "enum": ["auto", "lights", "stop", "yield", "none"], "description": "Right of way at a junction." },
+                    }, "required": ["id"] } },
+                    "settings": { "type": "object", "properties": {
+                        "laneWidth": { "type": "number" },
+                        "bridge": { "type": "object", "properties": { "clearance": { "type": "number", "description": "Metres above the ground from which there is a bridge." }, "spacing": { "type": "number", "description": "Metres between pillars." }, "thickness": { "type": "number" } } },
+                        "traffic": { "type": "object", "properties": { "count": { "type": "integer", "description": "Cars while playing." }, "cars": { "type": "array", "items": { "type": "string" }, "description": "Paths of .glb models or prefabs facing +Z; empty for built-in cars." }, "radius": { "type": "number", "description": "Metres around the camera within which they stay; 0 = everywhere." } } },
+                        "buildings": { "type": "object", "properties": building_settings() },
+                    } },
+                    "layOnGround": { "type": "boolean", "description": "Puts every node back on the ground." },
+                }), &[], Changes),
+            tool("delete_streets", true, "Delete streets",
+                "Removes streets, or nodes: a street that only passes through a removed node stays whole. Returns how many are left. One undo step.",
+                json!({ "entity": street_entity(), "streets": { "type": "array", "items": { "type": "string" } }, "nodes": { "type": "array", "items": { "type": "string" } } }), &[], Changes),
+            tool("generate_buildings", true, "Generate buildings",
+                "Lines the streets with buildings and returns { made, group, total }. They are ordinary entities below one group and can be changed one by one. Running it again replaces those it made; take the tag generated-building off one to keep it. They stay clear of streets, bridges and other buildings and stand on the ground. The settings are remembered. One undo step.",
+                {
+                    let mut p = building_settings();
+                    p["streets"] = json!({ "type": "array", "items": { "type": "string" }, "description": "Only along these streets. Default: all." });
+                    p["remove"] = json!({ "type": "boolean", "description": "Only remove what was generated." });
+                    p
+                }, &[], Changes),
+            tool("open_tool_window", true, "Open a tool panel",
+                "Shows a tool panel such as 'streets' to the user: in a window of its own, or docked in the editor.",
+                json!({ "tool": { "type": "string", "description": "Id of the tool, for example streets." }, "docked": { "type": "boolean", "description": "Default false: its own window." } }), &["tool"], Adds),
+            tool("viewport_input", true, "Use the mouse in the viewport",
+                "Chooses a tool of the 3D view and sends it mouse and key events, as if the user did it. For trying out tools; to build streets, create_street is more exact. Returns { tool, hint, selection } and for streets { mode, node, street }.",
+                json!({
+                    "tool": { "type": "string", "description": "select, move, rotate, scale, or a registered tool such as streets." },
+                    "mode": { "type": "string", "enum": ["draw", "edit"], "description": "For the tool streets." },
+                    "events": { "type": "array", "items": { "type": "object", "properties": {
+                        "type": { "type": "string", "enum": ["down", "move", "up", "click", "doubleClick", "key"] },
+                        "x": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 = left, 1 = right edge of the view." }, "y": { "type": "number", "minimum": 0, "maximum": 1, "description": "0 = top, 1 = bottom." },
+                        "at": vec3("Point in the world to aim at, instead of x and y."),
+                        "button": { "type": "integer", "enum": [0, 1, 2], "description": "0 left (default), 1 middle, 2 right." },
+                        "shift": { "type": "boolean" }, "ctrl": { "type": "boolean" }, "alt": { "type": "boolean" },
+                        "key": { "type": "string", "description": "For type key, for example Escape, Delete, PageUp or 2." },
+                    }, "required": ["type"] } },
+                }), &[], Changes),
         ]
     })
 }
@@ -647,6 +749,7 @@ mod tests {
             "list_files", "read_file", "write_file", "edit_file", "create_folder", "rename_path", "delete_path", "search_files", "check_project", "get_scripting_reference", "build_game",
             "get_editor_state", "get_scene", "get_entities", "create_entity", "update_entity", "delete_entities", "duplicate_entities", "instantiate_prefab", "set_environment",
             "select_entities", "open_scene", "save_all", "undo", "redo", "set_play_state", "get_console", "screenshot",
+            "get_streets", "create_street", "update_streets", "delete_streets", "generate_buildings", "open_tool_window", "viewport_input",
         ]);
         assert_eq!(table().iter().filter(|t| !t.ui).count(), 11);
         for tool in table() {
@@ -664,7 +767,7 @@ mod tests {
             // The window tools answer for themselves; every Rust tool must be implemented.
             assert!(tool.ui || tool.name == "get_scripting_reference" || !matches!(rust_tool(&*fake(None), tool.name, json!({})), Err(e) if e.message.contains("not implemented")), "{}", tool.name);
         }
-        assert_eq!(list().len(), 28);
+        assert_eq!(list().len(), 35);
         assert!(find("create_entity").unwrap().definition["inputSchema"]["properties"]["components"]["properties"]["light"]["properties"]["kind"]["enum"].is_array());
         assert_eq!(find("update_entity").unwrap().definition["inputSchema"]["properties"]["components"]["properties"]["mesh"]["anyOf"][1]["type"], "null");
         assert!(find("no_such_tool").is_none());

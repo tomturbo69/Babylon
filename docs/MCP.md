@@ -29,7 +29,8 @@ The editor must be running with a project open while Claude works. If it isn't, 
 | Files | `list_files`, `read_file`, `write_file`, `edit_file`, `create_folder`, `rename_path`, `delete_path`, `search_files` |
 | Checks and builds | `check_project`, `get_scripting_reference`, `build_game` |
 | Scene | `get_scene`, `get_entities`, `create_entity`, `update_entity`, `delete_entities`, `duplicate_entities`, `instantiate_prefab`, `set_environment`, `select_entities`, `open_scene` |
-| Editor | `get_editor_state`, `save_all`, `undo`, `redo`, `set_play_state`, `get_console`, `screenshot` |
+| Editor | `get_editor_state`, `save_all`, `undo`, `redo`, `set_play_state`, `get_console`, `screenshot`, `open_tool_window`, `viewport_input` |
+| Streets | `get_streets`, `create_street`, `update_streets`, `delete_streets`, `generate_buildings` |
 
 - Scene changes appear in the editor at once, and each one is a single undo step. Nothing is written to the scene file until `save_all` (or you press Ctrl+S).
 - File tools write to disk directly. `delete_path` moves things to the recycle bin, and `rename_path` updates references, exactly as in the Project panel.

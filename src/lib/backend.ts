@@ -74,6 +74,9 @@ export const backend = {
   /** Opens an http(s) URL in the browser, or runs/reveals an absolute path from the last build. */
   openExternal: (target: string) => invoke<void>('open_external', { target }),
 
+  /** Opens the window of a tool, or brings it to the front. */
+  openToolWindow: (id: string, title: string, width: number, height: number) => invoke<void>('tool_window_open', { id, title, width, height }),
+
   aiConfig: () => invoke<AiConfig>('ai_config'),
   /** The key goes to the OS credential store. Empty string removes it. */
   aiConfigure: (model: string, apiKey: string | null) => invoke<AiConfig>('ai_configure', { model, apiKey }),

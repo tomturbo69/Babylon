@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { commands, keyLabel, runCommand } from '@/stores/commands'
 import { project } from '@/stores/project'
 import { sceneState, type Tool } from '@/stores/scene'
+import { viewportTools } from '@/viewport/tools'
 import MenuBar from './MenuBar.vue'
 
 const TOOLS: { id: Tool; icon: string }[] = [
@@ -27,6 +28,7 @@ const toggle = (on: boolean): string => (on ? 'bg-accent text-white' : 'text-neu
     <div v-if="project.info" class="flex items-center gap-2">
       <div role="toolbar" aria-label="Transform tools" class="flex items-center gap-0.5 rounded border border-line bg-bg p-0.5">
         <button v-for="t in TOOLS" :key="t.id" type="button" class="rounded px-2 py-1 disabled:opacity-40" :class="toggle(sceneState.tool === t.id)" :aria-pressed="sceneState.tool === t.id" :title="hint(`tool.${t.id}`)" :aria-label="hint(`tool.${t.id}`)" :disabled="!stopped" @click="sceneState.tool = t.id"><i :class="t.icon" /></button>
+        <button v-for="t in viewportTools.values()" :key="t.id" type="button" class="rounded px-2 py-1 disabled:opacity-40" :class="toggle(sceneState.tool === t.id)" :aria-pressed="sceneState.tool === t.id" :title="hint(`tool.${t.id}`)" :aria-label="hint(`tool.${t.id}`)" :disabled="!stopped || !sceneState.doc" @click="runCommand(`tool.${t.id}`)"><i :class="t.icon" /></button>
         <button type="button" class="ml-0.5 w-12 border-l border-line px-2 py-1 text-[10px] font-medium text-neutral-300 hover:bg-hover" :title="hint('scene.toggleSpace')" @click="sceneState.space = sceneState.space === 'local' ? 'world' : 'local'">{{ sceneState.space === 'local' ? 'Local' : 'World' }}</button>
         <button type="button" class="rounded px-2 py-1" :class="toggle(sceneState.snap.enabled)" :aria-pressed="sceneState.snap.enabled" title="Toggle snapping" aria-label="Toggle snapping" @click="runCommand('scene.toggleSnap')"><i class="fa-solid fa-magnet" /></button>
       </div>

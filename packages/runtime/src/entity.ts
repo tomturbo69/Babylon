@@ -9,6 +9,7 @@ import { SpotLight } from '@babylonjs/core/Lights/spotLight'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import type { Observer } from '@babylonjs/core/Misc/observable'
 import type { Scene } from '@babylonjs/core/scene'
 import { defaultMaterial } from './defaults'
 import { protectGeometry, type GeometryLibrary } from './geometry'
@@ -126,8 +127,11 @@ export class EntityRuntime {
     await this.applyLook(latest)
   }
   private replaceParts(parts: GeneratedPart[]): void {
-    const { scene, geometry } = this.services
+    const { scene, geometry, mode } = this.services, old = this.parts
+    this.parts = []
+    if (old.length) this.meshes = []
     this.clearMesh()
+    if (old.length) { if (mode === 'play') this.disposeParts(old); else this.retire(old) }
     this.parts = parts.map(part => {
       const mesh = new Mesh(part.name, scene)
       mesh.parent = this.node
@@ -141,12 +145,36 @@ export class EntityRuntime {
     // Lenses of traffic lights are only light, not something to drive into.
     this.meshes = this.parts.filter(p => !p.lamp).map(p => p.mesh)
   }
-  private clearMesh(): void {
-    for (const p of this.parts) {
+  /**
+   * Parts that were just replaced, for a few frames. They still hold the materials and shaders that the new ones are about to use; without
+   * them, dragging a street would load and compile everything again at every step.
+   */
+  private retired: { parts: LivePart[]; frames: number }[] = []
+  private retireObserver: Observer<Scene> | null = null
+  private retire(parts: LivePart[]): void {
+    for (const p of parts) p.mesh.setEnabled(false)
+    this.retired.push({ parts, frames: 3 })
+    this.retireObserver ??= this.services.scene.onAfterRenderObservable.add(() => {
+      for (const r of this.retired) if (--r.frames <= 0) this.disposeParts(r.parts)
+      this.retired = this.retired.filter(r => r.frames > 0)
+      if (!this.retired.length) this.endRetirement()
+    })
+  }
+  private endRetirement(): void {
+    for (const r of this.retired) this.disposeParts(r.parts)
+    this.retired = []
+    this.retireObserver?.remove()
+    this.retireObserver = null
+  }
+  private disposeParts(parts: LivePart[]): void {
+    for (const p of parts) {
       this.services.batcher.delete(p.mesh)
-      if (p.look) this.release(p.look)
       p.mesh.dispose(false, false)
+      if (p.look) this.release(p.look)
     }
+  }
+  private clearMesh(): void {
+    this.disposeParts(this.parts)
     if (this.parts.length) this.meshes = []
     this.parts = []
     for (const mesh of this.meshes) this.services.batcher.delete(mesh)
@@ -251,6 +279,7 @@ export class EntityRuntime {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.endRetirement()
     this.clearMesh()
     if (this.material) this.release(this.material)
     this.material = null

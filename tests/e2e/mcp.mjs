@@ -29,7 +29,8 @@ const post = (body, headers = {}) => fetch(url, { method: 'POST', headers: { 'co
 
 const TOOLS = ['list_files', 'read_file', 'write_file', 'edit_file', 'create_folder', 'rename_path', 'delete_path', 'search_files', 'check_project', 'get_scripting_reference', 'build_game',
   'get_editor_state', 'get_scene', 'get_entities', 'create_entity', 'update_entity', 'delete_entities', 'duplicate_entities', 'instantiate_prefab', 'set_environment', 'select_entities',
-  'open_scene', 'save_all', 'undo', 'redo', 'set_play_state', 'get_console', 'screenshot']
+  'open_scene', 'save_all', 'undo', 'redo', 'set_play_state', 'get_console', 'screenshot',
+  'get_streets', 'create_street', 'update_streets', 'delete_streets', 'generate_buildings', 'open_tool_window', 'viewport_input']
 let http, stdio
 /** Parsed JSON of a successful call. */
 async function call(name, args = {}, client = http) {

@@ -76,7 +76,7 @@ fn answers_the_protocol_without_an_editor() {
 
     let tools = proxy.ask(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/list" }));
     let names: Vec<&str> = tools["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names.len(), 28);
+    assert_eq!(names.len(), 35);
     assert!(names.contains(&"create_entity") && names.contains(&"build_game"));
 
     // No settings file at all: the editor has never run.
@@ -134,7 +134,7 @@ fn answers_a_modern_client() {
     assert_eq!(found["result"]["supportedVersions"], json!(["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"]));
     assert_eq!(found["result"]["resultType"], "complete");
     let tools = proxy.ask(json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": { "_meta": meta } }));
-    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 28);
+    assert_eq!(tools["result"]["tools"].as_array().unwrap().len(), 35);
     let call = proxy.ask(json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "save_all", "arguments": {}, "_meta": meta } }));
     assert_eq!((&call["result"]["isError"], &call["result"]["resultType"]), (&json!(true), &json!("complete")), "{call}");
     // A version from the future is refused with the list of known ones, so the client can fall back.

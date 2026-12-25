@@ -9,7 +9,7 @@ import DockTab from './DockTab.vue'
 
 /** Dockview's component type is stricter than what defineComponent and defineAsyncComponent return. */
 const panel = (component: unknown): VueComponent => component as VueComponent
-const components: Record<PanelId | 'code', VueComponent> = {
+const components: Record<PanelId | 'code' | 'tool', VueComponent> = {
   viewport: panel(defineAsyncComponent(() => import('@/panels/ViewportPanel.vue'))),
   hierarchy: panel(defineAsyncComponent(() => import('@/panels/HierarchyPanel.vue'))),
   inspector: panel(defineAsyncComponent(() => import('@/panels/InspectorPanel.vue'))),
@@ -20,6 +20,7 @@ const components: Record<PanelId | 'code', VueComponent> = {
   assistant: panel(defineAsyncComponent(() => import('@/panels/AssistantPanel.vue'))),
   build: panel(defineAsyncComponent(() => import('@/panels/BuildPanel.vue'))),
   settings: panel(defineAsyncComponent(() => import('@/panels/SettingsPanel.vue'))),
+  tool: panel(defineAsyncComponent(() => import('@/panels/ToolPanel.vue'))),
   code: panel(defineAsyncComponent(() => import('@/panels/CodePanel.vue'))),
 }
 const theme: DockviewTheme = { name: 'studio', className: 'dockview-theme-studio', colorScheme: 'dark', dndTabIndicator: 'line' }

@@ -6,6 +6,7 @@ import { registerCommand } from '@/stores/commands'
 import { reportError } from '@/stores/ui'
 import { dropAsset } from '@/viewport/drop'
 import { setViewControl, type ViewPreset } from '@/viewport/view'
+import { activeTool } from '@/viewport/tools'
 import { EditorViewport } from '@/viewport/viewport'
 
 const host = ref<HTMLDivElement>()
@@ -16,6 +17,7 @@ const running = computed(() => sceneState.playState !== 'stopped')
 const views: { id: ViewPreset; label: string }[] = [
   { id: 'persp', label: 'Persp' }, { id: 'top', label: 'Top' }, { id: 'front', label: 'Front' }, { id: 'side', label: 'Side' },
 ]
+const hint = computed(() => activeTool()?.hint?.() ?? 'Left drag: orbit · Middle drag: pan · Wheel: zoom · Hold right + WASD/QE: fly · F: focus')
 const number = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 })
 
 // Not reactive: Babylon objects must stay out of Vue.
@@ -102,7 +104,7 @@ const setView = (id: ViewPreset) => viewport?.preset(id)
         <button v-for="v in views" :key="v.id" type="button" class="rounded px-1.5 py-0.5 text-neutral-200 hover:bg-white/15" @click="setView(v.id)">{{ v.label }}</button>
       </div>
       <div v-if="!running && sceneState.doc" class="pointer-events-none absolute bottom-2 left-2 rounded bg-black/50 px-2 py-1 text-[10px] text-neutral-300">
-        Left drag: orbit · Middle drag: pan · Wheel: zoom · Hold right + WASD/QE: fly · F: focus
+        {{ hint }}
       </div>
       <div v-if="!sceneState.doc" class="absolute inset-0 grid place-items-center text-neutral-400">Open a scene from the Project panel to start editing.</div>
       <div v-if="dropping" class="pointer-events-none absolute inset-0 border-2 border-sky-400 bg-sky-400/10" />

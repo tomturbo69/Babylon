@@ -2,6 +2,8 @@ import { commands, isEnabled, keyLabel, runCommand } from '@/stores/commands'
 import { layoutState } from '@/layout'
 import { sceneState } from '@/stores/scene'
 import type { MenuEntry } from '@/stores/ui'
+import { viewportTools } from '@/viewport/tools'
+import { editorTools } from '@/windows/registry'
 import { SPAWN } from './appCommands'
 
 const separator: MenuEntry = { separator: true }
@@ -29,6 +31,10 @@ export const MENUS: { title: string; entries: () => MenuEntry[] }[] = [
     item('edit.projectSettings', 'fa-solid fa-gear'),
   ] },
   { title: 'GameObject', entries: () => [...spawnEntries(), separator, item('gameObject.savePrefab', 'fa-solid fa-box-archive text-sky-400')] },
+  { title: 'Tools', entries: () => [
+    ...[...viewportTools.values()].map(t => item(`tool.${t.id}`, t.icon, sceneState.tool === t.id)), separator,
+    ...[...editorTools.values()].flatMap(t => [item(`panel.${t.id}`, t.icon, layoutState.openPanels.includes(`tool:${t.id}`)), item(`panelWindow.${t.id}`, 'fa-solid fa-up-right-from-square')]),
+  ] },
   { title: 'Window', entries: () => [
     ...(['viewport', 'hierarchy', 'inspector', 'project', 'console', 'problems', 'search', 'assistant', 'build', 'settings'] as const).map(id => item(`window.${id}`, undefined, layoutState.openPanels.includes(id))),
     separator, item('window.resetLayout', 'fa-solid fa-table-columns'),

@@ -51,7 +51,7 @@ export function strings(v: unknown, what: string): string[] {
   return v.map((item, i) => string(item, `${what}[${i}]`))
 }
 /** Applies `read` to every field that is present. */
-function fields<T extends object>(v: Args, what: string, readers: { [K in keyof T]-?: (value: unknown, what: string) => T[K] }): Partial<T> {
+export function fields<T extends object>(v: Args, what: string, readers: { [K in keyof T]-?: (value: unknown, what: string) => T[K] }): Partial<T> {
   only(v, what, Object.keys(readers))
   const out: Partial<T> = {}
   for (const key of Object.keys(readers) as (keyof T & string)[]) if (v[key] !== undefined) out[key] = readers[key](v[key], `${what}.${key}`)
@@ -78,11 +78,24 @@ const above = (min: number) => (v: unknown, what: string) => (number(v, what) > 
 
 function mesh(v: unknown, file: FileCheck): MeshComponent {
   const m = object(v, 'components.mesh')
-  const kind = oneOf(m.kind, 'components.mesh.kind', ['primitive', 'model'] as const)
+  const kind = oneOf(m.kind, 'components.mesh.kind', ['primitive', 'model', 'building', 'car'] as const)
   const shadows = { castShadows: m.castShadows === undefined ? true : boolean(m.castShadows, 'components.mesh.castShadows'), receiveShadows: m.receiveShadows === undefined ? true : boolean(m.receiveShadows, 'components.mesh.receiveShadows'), ...(m.drawDistance === undefined ? {} : { drawDistance: number(m.drawDistance, 'components.mesh.drawDistance', 0) }) }
   if (kind === 'primitive') {
     only(m, 'components.mesh', ['kind', 'shape', 'castShadows', 'receiveShadows', 'drawDistance'])
     return { kind, shape: oneOf(m.shape, 'components.mesh.shape', SHAPES), ...shadows }
+  }
+  const sized = (key: string, min: number, max: number) => (m[key] === undefined ? {} : { [key]: number(m[key], `components.mesh.${key}`, min, max) })
+  const paint = m.color === undefined ? {} : { color: colour(m.color, 'components.mesh.color') }
+  if (kind === 'building') {
+    only(m, 'components.mesh', ['kind', 'style', 'width', 'depth', 'floors', 'seed', 'color', 'base', 'castShadows', 'receiveShadows', 'drawDistance'])
+    return {
+      kind, style: m.style === undefined ? 'deco' : oneOf(m.style, 'components.mesh.style', ['office', 'apartment', 'deco', 'house', 'warehouse'] as const),
+      width: 16, depth: 14, floors: m.floors === undefined ? 4 : integer(m.floors, 'components.mesh.floors', 1, 100), ...sized('width', 4, 200), ...sized('depth', 4, 200), ...sized('seed', 0, 1e6), ...sized('base', 0, 50), ...paint, ...shadows,
+    }
+  }
+  if (kind === 'car') {
+    only(m, 'components.mesh', ['kind', 'body', 'seed', 'color', 'castShadows', 'receiveShadows', 'drawDistance'])
+    return { kind, ...(m.body === undefined ? {} : { body: oneOf(m.body, 'components.mesh.body', ['sedan', 'coupe', 'wagon', 'van'] as const) }), ...sized('seed', 0, 1e6), ...paint, ...shadows }
   }
   only(m, 'components.mesh', ['kind', 'src', 'castShadows', 'receiveShadows', 'drawDistance', 'animation', 'animationLoop'])
   return {

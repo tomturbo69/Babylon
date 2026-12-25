@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { IDockviewPanelHeaderProps } from 'dockview-vue'
-import { closePanel, codePathOf, PANELS } from '@/layout'
+import { closePanel, codePathOf, PANELS, toolIdOf } from '@/layout'
 import { documents } from '@/stores/documents'
 import { sceneState } from '@/stores/scene'
 import { showContextMenu, type PanelId } from '@/stores/ui'
+import { editorTools } from '@/windows/registry'
 import { closeCode } from './closeCode'
 
 const props = defineProps<{ params: IDockviewPanelHeaderProps }>()
@@ -17,6 +18,8 @@ const subscription = props.params.api.onDidTitleChange(e => { title.value = clea
 onBeforeUnmount(() => subscription.dispose())
 
 const icon = computed(() => {
+  const tool = toolIdOf(id)
+  if (tool) return editorTools.get(tool)?.icon
   if (!path) return PANELS[id as PanelId]?.icon
   if (/\.(ts|js)$/.test(path)) return 'fa-brands fa-js text-amber-400'
   if (path.endsWith('.glsl')) return 'fa-solid fa-palette text-pink-400'

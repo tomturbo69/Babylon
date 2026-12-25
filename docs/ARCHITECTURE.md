@@ -112,6 +112,26 @@ Panels are `src/panels/<Name>Panel.vue`, one component per PanelId, plus `CodePa
 OS file drops: Tauri's native drop handler must stay off (`dragDropEnabled: false`), because on Windows it disables HTML5 drag and drop, which docking
 and asset dragging use. `components/shell/fileDrop.ts` reads dropped files and sends bytes to `fs_import_bytes`. An element with `data-drop-folder="Assets/x"` receives into that folder.
 
+## Streets
+
+One `streets` component holds a network: nodes with a height, segments (`line`, `curve`, `bezier`) with lanes, and settings. The runtime (`packages/runtime/src/streets/`) turns it into
+geometry and traffic: `path` (curves) → `layout` (junctions, widths, heights) → `build` (meshes: surface, kerbs, markings, ramps, bridges, pillars, signals) and `lanes` → `traffic` → `driving`.
+Whatever is higher than `bridge.clearance` above the measured ground becomes a bridge. Measured heights (`node.ground`, `segment.ground`) are derived data: the editor renews them when the
+terrain changes (`src/streets/state.ts`), outside the undo history. Ground is any large flat mesh that does not move; the tags `ground` and `not-ground` override that.
+
+In the editor, `src/streets/ops.ts` has every change as a plain function; the mouse tool (`tool.ts`), the panel (`panel.ts`, `StreetsPanel.vue`) and MCP (`mcp.ts`) all go through it and
+`editStreets`. `generate.ts` places buildings as ordinary entities tagged `generated-building`.
+
+## Extending the editor
+
+**Mouse tools in the 3D view**: `registerViewportTool({ id, title, icon, key, pointerDown, pointerMove, pointerUp, click, doubleClick, keyDown, update, hint, … })` in `src/viewport/tools.ts`.
+It gets a toolbar button, a command and a shortcut. Events carry the ray, the ground point and `pick()`; returning true from `pointerDown` keeps the drag from the camera. Draw handles into
+`view.overlay`.
+
+**Tool panels and windows**: `defineEditorTool({ id, title, icon, state, actions })` in `src/windows/registry.ts`, plus one line in `src/windows/panels.ts` for its Vue component. The component
+gets the props `state` (plain JSON) and `run(action, args)` and must not import stores: the same one is docked (`tool:<id>`) or shown in a second Tauri window (label `tool-<id>`, opened by
+`tool_window_open`, permissions in `capabilities/tools.json`). The main window owns all state; the windows exchange events only.
+
 ## Look
 Template palette as Tailwind 4 theme colours: `bg-bg #1e1e1e`, `panel #282828`, `header #323232`, `input #181818`, `line #3d3d3d`, `hover #3a3a3a`, `accent #2c5d87`, `accent-bright #3b82f6`.
 Inter for UI at 12px, JetBrains Mono for code, Font Awesome Free icons, all bundled locally. No CDN use anywhere, in the editor or in games.
@@ -181,6 +201,13 @@ User guide: `docs/MCP.md`. Off by default; the user turns it on in Help > Connec
 | `set_play_state` *(UI)* | `state: 'playing' \| 'paused' \| 'stopped'` | `{ playState, errors? }` once it is reached |
 | `get_console` *(UI)* | `limit?` (default 100), `levels?`, `afterId?` | `LogEntry[]`, oldest first |
 | `screenshot` *(UI)* | `maxSize?` (default 1024, longest side) | PNG of the viewport as it is (edit or play) |
+| `get_streets` *(UI)* | `entity?` | nodes, streets with measurements, settings |
+| `create_street` *(UI)* | `points`, `curve?`, `handles?`, `height?`, `style?`, lanes…, `join?` | `{ entity, nodes, junctions, streets }` |
+| `update_streets` *(UI)* | `streets?`, `nodes?`, `settings?`, `layOnGround?` | as `get_streets` |
+| `delete_streets` *(UI)* | `streets?`, `nodes?` | what is left |
+| `generate_buildings` *(UI)* | generator settings, `streets?`, `remove?` | `{ made, group, total }` |
+| `open_tool_window` *(UI)* | `tool`, `docked?` | `{ tool, docked }` |
+| `viewport_input` *(UI)* | `tool?`, `mode?`, `events?` | `{ tool, hint, selection, … }` |
 Scene tools fail with a clear sentence while Play is running (except `set_play_state`, `get_*`, `screenshot`), when no scene is open, or for unknown ids. They go through the
 scene store's `edit`, so every change is one undo step and marks the scene dirty; nothing is saved until `save_all`. UI tools never open a dialog.
 

@@ -2,7 +2,7 @@
 import { reactive } from 'vue'
 import { redo as redoText, undo as undoText } from '@codemirror/commands'
 import type { EditorView } from '@codemirror/view'
-import { createEntity, defaultCamera, defaultLight, defaultMaterial } from '@studio/runtime/defaults'
+import { createEntity, defaultPhysics, defaultCamera, defaultLight, defaultMaterial } from '@studio/runtime/defaults'
 import type { EntityComponents, LightKind, PrimitiveShape, Vec3 } from '@studio/runtime/types'
 import { codePathOf, layoutState, PANELS, resetLayout, showPanel, fixedPanelIds } from '@/layout'
 import { backend } from '@/lib/backend'
@@ -42,6 +42,8 @@ export const SPAWN: SpawnItem[] = [
   light('spot', 'Spot Light', 'fa-solid fa-bullseye text-amber-300', at(5), { x: 90, y: 0, z: 0 }),
   light('hemispheric', 'Hemispheric Light', 'fa-solid fa-cloud-sun text-sky-300', at(5)),
   { id: 'camera', title: 'Camera', icon: 'fa-solid fa-video text-emerald-400', group: 'Other', position: at(2, 0, -8), components: () => ({ camera: { ...defaultCamera(), main: !sceneState.doc?.entities.some(e => e.components.camera?.main) } }) },
+  { id: 'building', title: 'Building', icon: 'fa-solid fa-building text-orange-200', group: 'Other', position: at(0), components: () => ({ mesh: { kind: 'building', style: 'deco', width: 16, depth: 14, floors: 4, seed: 1 }, physics: { ...defaultPhysics(), body: 'static', shape: 'box' } }) },
+  { id: 'car', title: 'Car', icon: 'fa-solid fa-car text-sky-300', group: 'Other', position: at(0), components: () => ({ mesh: { kind: 'car', body: 'sedan', seed: 1 } }) },
   { id: 'empty', title: 'Empty', icon: 'fa-regular fa-circle text-neutral-300', group: 'Other', position: at(0), components: () => ({}) },
 ]
 function uniqueName(base: string): string {

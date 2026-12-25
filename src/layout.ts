@@ -2,10 +2,12 @@
 import { reactive } from 'vue'
 import type { AddPanelOptions, DockviewApi, IDockviewPanel } from 'dockview-vue'
 import { log, registerPanelOpener, type PanelId } from '@/stores/ui'
+import { toolPanels } from '@/windows/panels'
+import { editorTools } from '@/windows/registry'
 
 const STORAGE_KEY = 'studio.layout'
 const LAYOUT_VERSION = 1
-const CODE = 'code:'
+const CODE = 'code:', TOOL = 'tool:'
 
 export const PANELS: Record<PanelId, { title: string; icon: string }> = {
   viewport: { title: 'Scene', icon: 'fa-solid fa-cube text-sky-400' },
@@ -27,6 +29,9 @@ let dock: DockviewApi | null = null
 
 /** Path of a code panel id, or null for the fixed panels. */
 export const codePathOf = (panelId: string): string | null => panelId.startsWith(CODE) ? panelId.slice(CODE.length) : null
+
+/** Id of the tool (windows/registry.ts) whose panel this is, or null. */
+export const toolIdOf = (panelId: string): string | null => panelId.startsWith(TOOL) ? panelId.slice(TOOL.length) : null
 
 type Position = AddPanelOptions['position']
 /** Preferred neighbours for reopening a closed panel; first one that is open wins. */
@@ -78,7 +83,7 @@ function restore(api: DockviewApi): boolean {
     if (!saved || saved.version !== LAYOUT_VERSION) return false
     // Panels from a newer or older editor would have no component to render.
     const ids = Object.keys(saved.layout?.panels ?? {})
-    if (!ids.includes('viewport') || ids.some(id => !isPanelId(id) && codePathOf(id) === null)) return false
+    if (!ids.includes('viewport') || ids.some(id => !isPanelId(id) && codePathOf(id) === null && !toolPanels[toolIdOf(id) ?? ''])) return false
     api.fromJSON(saved.layout)
     // Open files belong to a session, not to the layout.
     for (const panel of [...api.panels]) if (codePathOf(panel.id) !== null) api.removePanel(panel)
@@ -140,6 +145,15 @@ export function showPanel(id: PanelId): void {
   (dock.getPanel(id) ?? addFixedPanel(dock, id)).api.setActive()
 }
 registerPanelOpener(showPanel)
+
+/** Opens the panel of a tool beside the inspector. */
+export function showToolPanel(tool: string): void {
+  if (!dock) return
+  const id = TOOL + tool, open = dock.getPanel(id)
+  if (open) { open.api.setActive(); return }
+  const beside = ['inspector', 'assistant'].find(other => dock!.getPanel(other))
+  dock.addPanel({ id, component: 'tool', title: editorTools.get(tool)?.title ?? tool, renderer: 'always', ...(beside ? { position: { referencePanel: beside, direction: 'within' } } : { position: { direction: 'right' }, initialWidth: 340 }) })
+}
 
 export function showCodePanel(path: string): void {
   if (!dock) return

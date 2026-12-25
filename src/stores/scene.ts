@@ -8,7 +8,9 @@ import { onFilesChanged, project } from '@/stores/project'
 import { confirmDialog, log, promptDialog, reportError, toast } from '@/stores/ui'
 
 export type PlayState = 'stopped' | 'starting' | 'playing' | 'paused'
-export type Tool = 'select' | 'move' | 'rotate' | 'scale'
+export type TransformTool = 'select' | 'move' | 'rotate' | 'scale'
+/** One of the editor's own, or the id of a tool registered in viewport/tools.ts. */
+export type Tool = TransformTool | (string & {})
 export interface SceneStats { fps: number; drawCalls: number; meshes: number; triangles: number }
 /** Implemented by the viewport. Calls arrive in order; parents are always applied before their children. */
 export interface SceneSync {
@@ -203,6 +205,15 @@ export function edit(label: string, ids: string[], fn: () => void, coalesceKey?:
   select(sceneState.selection)
 }
 
+/**
+ * Updates values that follow from the rest of the scene, such as measured ground heights. They are no step of their own in the history,
+ * and leave the scene as saved or unsaved as it was.
+ */
+export function updateDerived(id: string, fn: (e: EntityDef) => boolean): void {
+  const e = entity(id)
+  if (!e || recording || !fn(e)) return
+  syncEntities([id])
+}
 export function editEnvironment(label: string, fn: () => void, coalesceKey?: string): void {
   const doc = sceneState.doc
   if (!doc) return

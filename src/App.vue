@@ -18,10 +18,12 @@ import ToastHost from '@/components/shell/ToastHost.vue'
 import Toolbar from '@/components/shell/Toolbar.vue'
 import WelcomeScreen from '@/components/shell/WelcomeScreen.vue'
 import Workspace from '@/components/shell/Workspace.vue'
+import { installStreets } from '@/streets/install'
+import { startToolWindows } from '@/windows/host'
 import { startMcpBridge } from '@/mcp/bridge'
 import McpDialog from '@/mcp/McpDialog.vue'
 
-const disposers = [registerAppCommands()]
+const disposers = [registerAppCommands(), installStreets()]
 
 watchEffect(() => {
   const name = project.info?.settings.name
@@ -40,6 +42,7 @@ onMounted(async () => {
   window.addEventListener('contextmenu', onContextMenu)
   window.addEventListener('beforeunload', onBeforeUnload)
   disposers.push(installFileDrop())
+  try { disposers.push(await startToolWindows()) } catch (e) { reportError('Preparing tool windows', e) }
   if (!isTauri()) return
   try { disposers.push(await startMcpBridge()) } catch (e) { reportError('Starting the MCP bridge', e) }
   try {

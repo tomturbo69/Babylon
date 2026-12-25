@@ -1,0 +1,32 @@
+import { describe, expect, it, vi } from 'vitest'
+vi.mock('@/stores/scene', () => ({ sceneState: { doc: {}, playState: 'stopped', tool: 'move' } }))
+const { defineEditorTool, editorTools, openTool, runToolAction, setToolOpeners } = await import('./registry')
+const { LABEL, toolOfLabel } = await import('./panels')
+const { registerViewportTool, viewportTools, activeTool } = await import('../viewport/tools')
+const { runCommand } = await import('../stores/commands')
+const { sceneState } = await import('../stores/scene')
+
+describe('tool windows', () => {
+  it('registers a tool with its commands, and takes it away again', async () => {
+    const double = vi.fn((n: number) => n * 2), dock = vi.fn(), open = vi.fn(async () => {})
+    const off = defineEditorTool({ id: 'demo', title: 'Demo', icon: '', state: () => ({ a: 1 }), actions: { double } })
+    await expect(openTool('demo', true)).rejects.toThrow('project')
+    setToolOpeners({ dock, window: open })
+    await openTool('demo', false); expect(dock).toHaveBeenCalledWith('demo')
+    runCommand('panelWindow.demo'); expect(open).toHaveBeenCalledOnce()
+    expect(await runToolAction('demo', 'double', 4)).toBe(8)
+    await expect(runToolAction('demo', 'nope', 0)).rejects.toThrow('nope')
+    off(); setToolOpeners(null)
+    expect(editorTools.has('demo')).toBe(false)
+    expect(() => defineEditorTool({ id: 'Bad Id', title: '', icon: '', state: () => null, actions: {} })).toThrow()
+  })
+  it('recognises its windows by their label', () => { expect(toolOfLabel(`${LABEL}streets`)).toBe('streets'); expect(toolOfLabel('main')).toBeNull() })
+  it('lets extensions add viewport tools', () => {
+    const off = registerViewportTool({ id: 'paint', title: 'Paint', icon: '' })
+    runCommand('tool.paint')
+    expect(activeTool()?.id).toBe('paint')
+    off()
+    expect([sceneState.tool, viewportTools.size]).toEqual(['move', 0])
+    expect(() => registerViewportTool({ id: 'move', title: '', icon: '' })).toThrow()
+  })
+})

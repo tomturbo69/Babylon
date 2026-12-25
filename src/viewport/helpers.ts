@@ -17,7 +17,7 @@ interface Helper { icon: Mesh; lines: Mesh | null; key: string }
 
 function iconKind(def: EntityDef): IconKind | null {
   const c = def.components
-  if (c.mesh) return null
+  if (c.mesh || c.streets) return null
   if (c.camera) return 'camera'
   if (c.light) return c.light.kind === 'directional' || c.light.kind === 'hemispheric' ? 'sun' : 'bulb'
   return c.audio ? 'audio' : 'empty'

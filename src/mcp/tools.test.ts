@@ -20,7 +20,7 @@ const refresh = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('@/stores/project', () => ({ project: state, refresh, onFilesChanged: () => () => {} }))
 vi.mock('@/stores/documents', () => ({ documents: { values: () => state.dirtyDocs.map(path => ({ path, dirty: true })) }, saveAll: async () => state.saveAll }))
 vi.mock('@/inspector/materialAsset', () => ({ flushMaterialAssets: async () => state.materials, unsavedMaterials: () => state.materials }))
-vi.mock('@/viewport/viewport', () => ({ captureViewport: () => state.capture }))
+vi.mock('@/viewport/viewport', () => ({ captureViewport: () => state.capture, toolView: () => null, onViewportChanged: () => () => {}, sendViewportInput: () => {} }))
 
 const s = await import('@/stores/scene')
 const u = await import('@/stores/ui')
@@ -371,5 +371,53 @@ describe('play mode', () => {
 
 it('has a handler for every UI tool of the contract', () => {
   expect(Object.keys(tools).sort()).toEqual(['create_entity', 'delete_entities', 'duplicate_entities', 'get_console', 'get_editor_state', 'get_entities', 'get_scene', 'instantiate_prefab', 'open_scene',
-    'redo', 'save_all', 'screenshot', 'select_entities', 'set_environment', 'set_play_state', 'undo', 'update_entity'])
+    'redo', 'save_all', 'screenshot', 'select_entities', 'set_environment', 'set_play_state', 'undo', 'update_entity',
+    'get_streets', 'create_street', 'update_streets', 'delete_streets', 'generate_buildings', 'open_tool_window', 'viewport_input'].sort())
+})
+
+describe('streets', () => {
+  type Made = { entity: string; nodes: string[]; junctions: string[]; streets: { id: string; length: number }[] }
+  type Net = { nodes: { id: string; kind: string; control?: string; position: { x: number; y: number; z: number } }[]; streets: { id: string; curve: string; speed?: number; handles?: unknown[] }[]; settings: { traffic: { count: number } } }
+  it('builds, describes, changes and deletes streets as undo steps', async () => {
+    expect(await refused('get_streets')).toContain('create_street')
+    const a = await call<Made>('create_street', { points: [{ x: -100, z: 0 }, { x: 100, z: 0 }], style: 'avenue' })
+    expect(a.streets).toMatchObject([{ length: 200 }])
+    const b = await call<Made>('create_street', { points: [{ x: 0, z: -80 }, { x: 0, z: 80 }] })
+    expect(b).toMatchObject({ entity: a.entity }); expect(b.junctions).toHaveLength(1); expect(b.streets).toHaveLength(2)
+    const over = await call<Made>('create_street', { points: [{ x: 50, z: -80, height: 7 }, { x: 50, z: 80, height: 7 }], forward: 2, backward: 0 })
+    expect(over.junctions).toEqual([])
+    const net = await call<Net>('get_streets')
+    expect(net.nodes.find(n => n.id === b.junctions[0])).toMatchObject({ kind: 'junction', position: { x: 0, y: 0.08, z: 0 } })
+    const changed = await call<Net>('update_streets', { streets: [{ id: over.streets[0]!.id, curve: 'bezier', speed: 90 }], nodes: [{ id: b.junctions[0], control: 'lights' }], settings: { traffic: { count: 5 } } })
+    expect(changed.streets.find(x => x.id === over.streets[0]!.id)).toMatchObject({ curve: 'bezier', speed: 90 })
+    expect(changed.nodes.find(n => n.id === b.junctions[0])!.control).toBe('lights')
+    expect(changed.settings.traffic.count).toBe(5)
+    s.undo()
+    expect((await call<Net>('get_streets')).settings.traffic.count).toBe(12)
+    expect(await call('delete_streets', { streets: over.streets.map(x => x.id) })).toEqual({ streets: 4, nodes: 5 })
+  })
+  it('generates buildings that can be replaced and removed', async () => {
+    await call('create_street', { points: [{ x: -100, z: 0 }, { x: 100, z: 0 }] })
+    const before = names().length, { made } = await call<{ made: number }>('generate_buildings', { style: 'deco', maxFloors: 4 })
+    expect(made).toBeGreaterThan(8)
+    expect(names().length).toBe(before + made + 1)
+    const again = await call<{ made: number; total: number }>('generate_buildings', { seed: 7 })
+    expect(again.total).toBe(again.made)
+    expect(await call('generate_buildings', { remove: true })).toEqual({ removed: again.made })
+    expect(names().length).toBe(before)
+  })
+  it('explains mistakes', async () => {
+    expect(await refused('create_street', { points: [{ x: 0, z: 0 }] })).toContain('at least two')
+    expect(await refused('create_street', { points: [{ x: 0, z: 0, y: 1, height: 1 }, { x: 9, z: 0 }] })).toContain('not both')
+    expect(await refused('create_street', { points: [{ x: 0, z: 0 }, { x: 9, z: 0 }], forward: 0, backward: 0 })).toContain('at least one lane')
+    expect(await refused('create_street', { points: [{ x: 0, z: 0 }, { x: 9, z: 0 }], curve: 'curve', handles: [] })).toContain('handles')
+    await call('create_street', { points: [{ x: 0, z: 0 }, { x: 90, z: 0 }] })
+    expect(await refused('update_streets', { streets: [{ id: 'nope' }] })).toContain('get_streets')
+    expect(await refused('delete_streets')).toContain('at least one')
+  })
+  it('accepts generated meshes', async () => {
+    expect(await call('create_entity', { name: 'House', components: { mesh: { kind: 'building', style: 'house', floors: 2 } } })).toMatchObject({ components: { mesh: { kind: 'building', style: 'house', floors: 2, width: 16 } } })
+    expect(await call('create_entity', { name: 'Car', components: { mesh: { kind: 'car', body: 'van' } } })).toMatchObject({ components: { mesh: { kind: 'car', body: 'van' } } })
+    expect(await refused('create_entity', { name: 'X', components: { mesh: { kind: 'car', body: 'boat' } } })).toContain('sedan')
+  })
 })

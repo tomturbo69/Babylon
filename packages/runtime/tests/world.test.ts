@@ -214,6 +214,10 @@ describe('generated meshes', () => {
     e.components.streets!.nodes[1]!.position.x = 90
     await world.applyEntity(e)
     expect(rt.parts[0]!.mesh.getBoundingInfo().boundingBox.maximumWorld.x).toBeCloseTo(90)
+    // The old parts hold the materials until the new ones have been drawn.
+    expect(before.every(m => !m.isDisposed() && !m.isEnabled() && !!m.material)).toBe(true)
+    for (let i = 0; i < 3; i++) world.scene.onAfterRenderObservable.notifyObservers(world.scene)
+    expect(before.every(m => m.isDisposed())).toBe(true)
     for (const kind of ['building', 'car'] as const) await world.applyEntity(createEntity({ id: kind, name: kind, components: { mesh: kind === 'building' ? { kind, style: 'deco', width: 14, depth: 12, floors: 4 } : { kind } } }))
     expect(world.entities.get('building')!.meshes.length).toBe(3)
     expect(world.entities.get('car')!.meshes.length).toBe(13)

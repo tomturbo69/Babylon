@@ -11,6 +11,8 @@ import TextField from '@/components/inputs/TextField.vue'
 import NumberField from '@/components/inputs/NumberField.vue'
 import FieldRow from '@/components/inputs/FieldRow.vue'
 import Section from '@/components/inputs/Section.vue'
+import { runCommand } from '@/stores/commands'
+import GeneratedMesh from './GeneratedMesh.vue'
 import MaterialSection from './MaterialSection.vue'
 import { editComponent, editEntities, setComponent } from './edits'
 
@@ -27,7 +29,8 @@ const reject = (m: string) => toast(m, 'warn')
 const mesh = (key: string, fn: (m: MeshComponent) => void) => editComponent(props.entity.id, 'mesh', key, fn)
 function setMeshKind(kind: string) {
   const { castShadows, receiveShadows, drawDistance } = props.entity.components.mesh!
-  setComponent(props.entity.id, 'mesh', { ...(kind === 'model' ? { kind: 'model' as const, src: '' } : { kind: 'primitive' as const, shape: 'box' as const }), castShadows, receiveShadows, ...(drawDistance ? { drawDistance } : {}) }, 'Change mesh source')
+  const made: MeshComponent = kind === 'model' ? { kind, src: '' } : kind === 'building' ? { kind, style: 'deco', width: 16, depth: 14, floors: 4, seed: 1 } : kind === 'car' ? { kind, body: 'sedan', seed: 1 } : { kind: 'primitive', shape: 'box' }
+  setComponent(props.entity.id, 'mesh', { ...made, castShadows, receiveShadows, ...(drawDistance ? { drawDistance } : {}) }, 'Change mesh source')
 }
 const light = <K extends keyof LightComponent>(key: K, value: LightComponent[K]) => editComponent(props.entity.id, 'light', key, l => { l[key] = value })
 const camera = <K extends keyof CameraComponent>(key: K, value: CameraComponent[K]) => editComponent(props.entity.id, 'camera', key, c => { c[key] = value })
@@ -40,21 +43,30 @@ function setMain(main: boolean) {
 }
 const physics = <K extends keyof PhysicsComponent>(key: K, value: PhysicsComponent[K]) => editComponent(props.entity.id, 'physics', key, p => { p[key] = value })
 const audio = <K extends keyof AudioComponent>(key: K, value: AudioComponent[K]) => editComponent(props.entity.id, 'audio', key, a => { a[key] = value })
-const remove = (name: 'mesh' | 'light' | 'camera' | 'physics' | 'audio') => setComponent(props.entity.id, name, undefined, `Remove ${name}`)
+const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'audio') => setComponent(props.entity.id, name, undefined, `Remove ${name}`)
 </script>
 
 <template>
   <Section v-if="entity.components.mesh" title="Mesh" icon="fa-solid fa-cube text-sky-400" removable @remove="remove('mesh')">
-    <SelectField label="Source" :options="[{ value: 'primitive', label: 'Primitive' }, { value: 'model', label: 'Model file' }]" :model-value="entity.components.mesh.kind" @update:model-value="setMeshKind" />
+    <SelectField label="Source" :options="[{ value: 'primitive', label: 'Primitive' }, { value: 'model', label: 'Model file' }, { value: 'building', label: 'Building' }, { value: 'car', label: 'Car' }]" :model-value="entity.components.mesh.kind" @update:model-value="setMeshKind" />
     <SelectField v-if="entity.components.mesh.kind === 'primitive'" label="Shape" :options="shapes" :model-value="entity.components.mesh.shape" @update:model-value="v => mesh('shape', m => { if (m.kind === 'primitive') m.shape = v })" />
     <template v-else-if="entity.components.mesh.kind === 'model'">
       <AssetField label="Model" :types="['model']" :model-value="entity.components.mesh.src" @update:model-value="v => mesh('src', m => { if (m.kind === 'model') m.src = v })" @reject="reject" />
       <TextField label="Animation" placeholder="Name of a clip to play" :model-value="entity.components.mesh.animation ?? ''" @update:model-value="v => mesh('animation', m => { if (m.kind === 'model') { if (v) m.animation = v; else delete m.animation } })" />
       <CheckField label="Loop Animation" :model-value="entity.components.mesh.animationLoop ?? true" @update:model-value="v => mesh('animationLoop', m => { if (m.kind === 'model') m.animationLoop = v })" />
     </template>
+    <GeneratedMesh v-else :entity="entity" :mesh="entity.components.mesh" />
     <CheckField label="Cast Shadows" :model-value="entity.components.mesh.castShadows ?? true" @update:model-value="v => mesh('castShadows', m => { m.castShadows = v })" />
     <CheckField label="Receive Shadows" :model-value="entity.components.mesh.receiveShadows ?? true" @update:model-value="v => mesh('receiveShadows', m => { m.receiveShadows = v })" />
     <FieldRow label="Draw Distance"><NumberField class="w-24" title="Metres beyond which it is not drawn while playing; 0 = always drawn" :min="0" :step="10" :model-value="entity.components.mesh.drawDistance ?? 0" @update:model-value="v => mesh('drawDistance', m => { if (v) m.drawDistance = v; else delete m.drawDistance })" /></FieldRow>
+  </Section>
+
+  <Section v-if="entity.components.streets" title="Streets" icon="fa-solid fa-road text-slate-300" removable @remove="remove('streets')">
+    <p class="text-[11px] text-neutral-400">{{ entity.components.streets.segments.length }} streets, {{ entity.components.streets.nodes.length }} points</p>
+    <div class="flex gap-1.5">
+      <button type="button" class="flex-1 rounded border border-line bg-input px-2 py-1 text-[11px] hover:bg-hover" @click="runCommand('tool.streets')">Edit in view</button>
+      <button type="button" class="flex-1 rounded border border-line bg-input px-2 py-1 text-[11px] hover:bg-hover" @click="runCommand('panel.streets')">Street panel</button>
+    </div>
   </Section>
 
   <MaterialSection v-if="entity.components.material !== undefined" :entity="entity" />

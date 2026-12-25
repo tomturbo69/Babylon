@@ -11,6 +11,7 @@ import {
   removeEntities, reparent, saveScene, sceneState, select, stop, subtree, undo, undoLabel,
 } from '@/stores/scene'
 import { nextDialog, openPanel, ui, type LogEntry, type LogLevel } from '@/stores/ui'
+import { streetTools } from '@/streets/mcp'
 import { captureViewport } from '@/viewport/viewport'
 import * as check from './validate'
 import { fail, MissingFile, ToolError, type Args } from './validate'
@@ -320,6 +321,7 @@ export const tools: Readonly<Record<string, Handler>> = {
   instantiate_prefab: instantiatePrefabTool, set_environment: setEnvironment, select_entities: selectEntities,
   open_scene: openSceneTool, save_all: saveAllTool, undo: undoTool, redo: redoTool,
   set_play_state: setPlayState, get_console: getConsole, screenshot,
+  ...streetTools,
 }
 
 /** Runs one tool. Throws ToolError for what the caller can fix, anything else for a fault in the editor. */
