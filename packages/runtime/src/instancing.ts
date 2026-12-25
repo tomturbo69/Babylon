@@ -9,6 +9,7 @@ import { Geometry } from '@babylonjs/core/Meshes/geometry'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import { SubMesh } from '@babylonjs/core/Meshes/subMesh'
 import type { Scene } from '@babylonjs/core/scene'
+import { Bundles, type Bundleable, type Part } from './bundles'
 import { getMaterial, linearColor, setMaterial, type InlineMaterial, type MaterialLibrary, type StudioMaterial } from './materials'
 import type { ShadowController } from './shadows'
 
@@ -52,25 +53,37 @@ interface Group { readonly key: string; readonly members: Set<Item>; batch: Batc
 
 const inlineOf = (item: Item): InlineMaterial | null => (item.look.material && 'key' in item.look.material ? item.look.material : null)
 
+function inView({ min, max }: { min: Vector3; max: Vector3 }, planes: readonly Plane[]): boolean {
+  for (const { normal: n, d } of planes) {
+    if (n.x * (n.x > 0 ? max.x : min.x) + n.y * (n.y > 0 ? max.y : min.y) + n.z * (n.z > 0 ? max.z : min.z) + d < 0) return false
+  }
+  return true
+}
+
 /** Draws many meshes with one call. The meshes stay in the scene for scripts, picking and physics; only their drawing moves here. */
-class Batch {
+class Batch implements Bundleable {
   readonly mesh: Mesh
   readonly items: Item[] = []
   /** Beyond the draw distance of its members. */
   far = false
   /** World bounds of all members. */
-  private readonly min = new Vector3()
-  private readonly max = new Vector3()
-  private readonly drawDistance: number
+  readonly min = new Vector3()
+  readonly max = new Vector3()
+  readonly drawDistance: number
+  readonly castShadows: boolean
+  readonly receiveShadows: boolean
+  version = 0
   private readonly index = new Map<Item, number>()
   private matrices = new Float32Array(0)
   private colors: Float32Array | null
   private moved = false
   private recolored = false
 
-  constructor(readonly group: Group, source: Item, readonly material: StudioMaterial | null, private readonly mirrored: boolean, tinted: boolean, private readonly shadows: ShadowController, private readonly changed: Set<Batch>) {
+  constructor(readonly group: Group, source: Item, readonly material: StudioMaterial | null, private readonly mirrored: boolean, tinted: boolean, private readonly shadows: ShadowController, private readonly changed: Set<Batch>, private readonly touched: (batch: Batch) => void) {
     const { mesh: from, look } = source
     this.drawDistance = look.drawDistance ?? 0
+    this.castShadows = look.castShadows
+    this.receiveShadows = look.receiveShadows
     const scene = from.getScene()
     const mesh = (this.mesh = new Mesh('__batch', scene))
     mesh.doNotSyncBoundingInfo = true
@@ -126,7 +139,7 @@ class Batch {
       this.colors?.copyWithin(i * 4, n * 4, n * 4 + 4)
     }
     this.moved = this.recolored = true
-    this.changed.add(this)
+    this.touch()
     this.resize()
   }
   move(item: Item): void { const i = this.index.get(item); if (i !== undefined) this.write(i, item.mesh.getWorldMatrix()) }
@@ -136,14 +149,23 @@ class Batch {
     const c = linearColor(inline.def.color)
     this.colors.set([c.r, c.g, c.b, 1], i * 4)
     this.recolored = true
-    this.changed.add(this)
+    this.touch()
+  }
+
+  /** Something about it is different now. */
+  touch(): void { this.version++; this.changed.add(this); this.touched(this) }
+  isAtRest(): boolean {
+    return !this.waiting && !this.blends && !this.changed.has(this) && this.items.length > 0 && this.items.every(i => i.look.static && !i.previous && !i.hidden && i.batch === this && !i.mesh.renderOutline)
+  }
+  parts(): Part[] {
+    return this.items.map(item => { const inline = this.colors && inlineOf(item); return { mesh: item.mesh, world: item.mesh.getWorldMatrix(), color: inline ? linearColor(inline.def.color) : null } })
   }
 
   private write(i: number, world: Matrix): void {
     this.matrices.set(world.m, i * 16)
     if (this.mirrored) for (let k = i * 16; k < i * 16 + 16; k += 4) this.matrices[k]! *= -1
     this.moved = true
-    this.changed.add(this)
+    this.touch()
   }
   private grow(capacity: number): void {
     const matrices = new Float32Array(capacity * 16)
@@ -174,13 +196,7 @@ class Batch {
   }
 
   /** Whether any of it may be in view. Far cheaper than what Babylon does with a mesh before it finds out. */
-  inView(planes: readonly Plane[]): boolean {
-    const { min, max } = this
-    for (const { normal: n, d } of planes) {
-      if (n.x * (n.x > 0 ? max.x : min.x) + n.y * (n.y > 0 ? max.y : min.y) + n.z * (n.z > 0 ? max.z : min.z) + d < 0) return false
-    }
-    return true
-  }
+  inView(planes: readonly Plane[]): boolean { return inView(this, planes) }
 
   upload(): void {
     if (!this.items.length) return
@@ -252,6 +268,7 @@ export class Batcher {
   /** Meshes without anything to draw, such as the root of every model file. Babylon need not see them until that changes. */
   private hollow: AbstractMesh[] = []
   private readonly byMesh = new Map<AbstractMesh, Batch>()
+  private readonly bundles: Bundles
   private readonly stale = new Set<Group>()
   private flushing: Promise<void> | null = null
   /** Set while Babylon itself inspects meshes; then reading a material must not detach it. */
@@ -261,6 +278,7 @@ export class Batcher {
   private turn = 0
 
   constructor(private readonly scene: Scene, private readonly mode: 'edit' | 'play', private readonly materials: MaterialLibrary, private readonly shadows: ShadowController) {
+    this.bundles = new Bundles(scene, shadows)
     const changed = () => { this.candidatesDirty = true }
     scene.onNewMeshAddedObservable.add(changed)
     scene.onMeshRemovedObservable.add(changed)
@@ -294,7 +312,11 @@ export class Batcher {
   /** Entity meshes drawn in the last frame, counting every member of a visible batch. */
   countVisible(active: { data: AbstractMesh[]; length: number }): number {
     let n = active.length
-    for (let i = 0; i < active.length; i++) { const batch = this.byMesh.get(active.data[i]!); if (batch) n += batch.items.length - 1 }
+    for (let i = 0; i < active.length; i++) { 
+      const batch = this.byMesh.get(active.data[i]!)
+      if (batch) n += batch.items.length - 1
+      else for (const b of this.bundles.drawnBy(active.data[i]!)) n += (b as Batch).items.length
+    }
     return n
   }
 
@@ -381,8 +403,11 @@ export class Batcher {
       this.wake(item)
     }
     n = 0
+    let h = 0
     for (const item of this.awake) {
       const { mesh } = item
+      // Pools of things that wait for their turn are large. They appear a few frames later at most.
+      if (item.hidden && !item.previous && h++ % turns !== turn) continue
       const hidden = !mesh.isEnabled() || !mesh.isVisible || mesh.visibility === 0
       // Whatever has changed in the meantime is found when it appears again.
       if (hidden && item.hidden && !item.previous) continue
@@ -390,7 +415,8 @@ export class Batcher {
         const world = mesh.computeWorldMatrix()
         if (world.updateFlag !== item.matrixVersion) { item.matrixVersion = world.updateFlag; this.inspectMatrix(item, world) }
       }
-      if (!item.batch || item.hidden || n++ % turns === turn) {
+      // What stands by itself for good need not be asked every frame whether it could join others.
+      if ((!item.batch && !(item.look.static && item.geometry)) || item.hidden || n++ % turns === turn) {
         const eligible = this.canShare(item) && !lit?.has(mesh)
         if (eligible !== (item.group !== null) || mesh.geometry !== item.geometry || mesh.sideOrientation !== item.sideOrientation || mesh.layerMask !== item.layerMask) {
           item.geometry = mesh.geometry
@@ -415,7 +441,7 @@ export class Batcher {
       }
       if (item.hidden) { item.hidden = false; item.batch?.add(item) }
       else if (item.look.static && item.batch && !item.previous && !mesh.renderOutline) { this.awake.delete(item); this.resting.add(item); item.material = getMaterial(mesh) }
-      if (mesh.renderOutline && item.batch && item.previous !== 'self') item.batch.outlined.push(mesh)
+      if (mesh.renderOutline && item.batch && item.previous !== 'self') { this.bundles.release(item.batch); item.batch.outlined.push(mesh) }
     }
     for (const group of this.stale) this.fill(group)
     this.stale.clear()
@@ -429,10 +455,14 @@ export class Batcher {
     this.changed.clear()
     n = 0
     for (const batch of this.byMesh.values()) if (n++ % turns === turn && batch.cull(eye)) this.nearDirty = true
+    // In the editor anything may change at any time.
+    if (this.mode === 'play') this.bundles.update(this.byMesh.values(), eye)
+    if (this.bundles.dirty) { this.bundles.dirty = false; this.nearDirty = true }
   }
 
   dispose(): void {
     this.disposed = true
+    this.bundles.clear()
     for (const mesh of [...this.items.keys()]) this.delete(mesh)
   }
 
@@ -524,6 +554,7 @@ export class Batcher {
     if (!batch) return
     this.byMesh.delete(batch.mesh)
     this.nearDirty = true
+    this.bundles.release(batch, true)
     batch.dispose()
     if (batch.material) this.materials.releaseIfUnused(batch.material)
   }
@@ -539,7 +570,7 @@ export class Batcher {
     }
     if (!group.batch) {
       const material = inline ? this.materials.createInline('batch', inline.tinted ? { ...inline.def, color: '#ffffff' } : inline.def) : (first.look.material as StudioMaterial | null)
-      group.batch = new Batch(group, first, material, first.mirrored, !!inline?.tinted, this.shadows, this.changed)
+      group.batch = new Batch(group, first, material, first.mirrored, !!inline?.tinted, this.shadows, this.changed, b => this.bundles.release(b))
       this.nearDirty = true
       this.byMesh.set(group.batch.mesh, group.batch)
     }
@@ -650,16 +681,22 @@ export class Batcher {
       this.candidatesDirty = false
       const loners: AbstractMesh[] = this.loners = [], hollow: AbstractMesh[] = this.hollow = []
       for (const m of this.scene.meshes) {
-        if (this.batched.has(m) || this.byMesh.has(m)) continue
+        if (this.batched.has(m) || this.byMesh.has(m) || m.name === '__bundle') continue
         // Clones and lines have sub-meshes of their own; an instance or a mesh with triggers has to be evaluated in any case.
         if (m.subMeshes?.length || m.isAnInstance || m.actionManager) loners.push(m); else hollow.push(m)
       }
       this.candidates.data = loners.slice()
     }
     const { data } = this.candidates, planes = this.scene.skipFrustumClipping ? [] : this.scene.frustumPlanes ?? []
-    if (this.nearDirty) { this.nearDirty = false; this.near = [...this.byMesh.values()].filter(batch => !batch.far) }
-    let n = this.loners.length
+    if (this.nearDirty) { this.nearDirty = false; this.near = [...this.byMesh.values()].filter(batch => !batch.far && !this.bundles.draws(batch)) }
+    // Babylon would examine each of these thoroughly before it notices that there is nothing to draw.
+    let n = 0
+    for (const m of this.loners) {
+      if (this.mode === 'play' && (!m.isEnabled() || (this.items.get(m)?.look.static && !m.alwaysSelectAsActiveMesh && !m.infiniteDistance && planes.length && !m.isInFrustum(planes)))) continue
+      data[n++] = m
+    }
     for (const batch of this.near) if (!batch.waiting && batch.items.length && batch.inView(planes)) data[n++] = batch.mesh
+    for (const bundle of this.bundles.near()) if (inView(bundle, planes)) data[n++] = bundle.mesh
     this.candidates.length = data.length = n
     return this.candidates
   }

@@ -1,0 +1,260 @@
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
+import type { Material } from '@babylonjs/core/Materials/material'
+import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
+import { Color3 } from '@babylonjs/core/Maths/math.color'
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
+import { Geometry } from '@babylonjs/core/Meshes/geometry'
+import { Mesh } from '@babylonjs/core/Meshes/mesh'
+import type { Scene } from '@babylonjs/core/scene'
+import { setMaterial } from './materials'
+import type { ShadowController } from './shadows'
+
+/** Metres. Bundles are larger than the cells of batches: they exist to save draw calls, not triangles. */
+const CELL = 160
+/** Vertices. Whatever has more is drawn faster as instances and would only take memory here. */
+const LARGE = 12000
+const FULL = 400000
+/** Frames a batch has to stay the same before it is worth copying, and between two searches for such batches. */
+const QUIET = 90, SEARCH = 45
+/** Milliseconds of copying per frame. */
+const BUDGET = 2.5
+/** A batch that has come back this often stays by itself. */
+const RESTLESS = 3
+/** Draw distances that may share a bundle, which then uses the largest of them. */
+const DISTANCES = [130, 200, 300, 450]
+
+export interface Part { readonly mesh: Mesh; readonly world: Matrix; /** Linear colour of the instance. */ readonly color: Color3 | null }
+/** What Bundles need to know about a batch. */
+export interface Bundleable {
+  readonly mesh: Mesh; readonly shared: Material | null
+  readonly castShadows: boolean; readonly receiveShadows: boolean; readonly drawDistance: number
+  /** Grows with every change. */
+  readonly version: number
+  /** Everything in it rests and has its final look. */
+  isAtRest(): boolean
+  parts(): Part[]
+}
+interface Member { batch: Bundleable; version: number; start: number; count: number; look: string; albedo: Color3; since: number; left: number; bundle: Bundle | null }
+
+/** The parts of a material that have to be equal. The colour is not one of them, because it goes into the vertices. Null when it cannot be bundled. */
+function lookOf(material: Material | null): string | null {
+  if (!(material instanceof PBRMaterial) || material.needAlphaBlending() || material.needAlphaTesting() || material.alpha !== 1 || material.wireframe || material.isFrozen) return null
+  const m = material as PBRMaterial & { _disableLighting?: boolean }
+  if (m.clearCoat.isEnabled || m.sheen.isEnabled || m.anisotropy.isEnabled || m.iridescence.isEnabled || m.subSurface.isRefractionEnabled || m.subSurface.isTranslucencyEnabled || m.detailMap.isEnabled) return null
+  if (m.pluginManager && (m.pluginManager as unknown as { _plugins: { name: string }[] })._plugins.some(p => !BUILT_IN.has(p.name))) return null
+  // A property that a script replaced by an observer or function of its own could do anything.
+  if (m.onBindObservable.hasObservers() || Object.hasOwn(m, 'bindForSubMesh') || !!m.customShaderNameResolve) return null
+  if (m.albedoTexture || m.bumpTexture || m.metallicTexture || m.emissiveTexture || m.ambientTexture || m.opacityTexture || m.reflectivityTexture || m.lightmapTexture || m.reflectionTexture || m.microSurfaceTexture) return null
+  const { r, g, b } = m.emissiveColor
+  return [m.metallic, m.roughness, r, g, b, m.emissiveIntensity, m.directIntensity, m.environmentIntensity, m.specularIntensity, m.indexOfRefraction, m.metallicF0Factor, +m.backFaceCulling, +m.twoSidedLighting,
+    +m.unlit, +!!m._disableLighting, m.maxSimultaneousLights, +m.fogEnabled, +m.enableSpecularAntiAliasing, m.sideOrientation, m.zOffset].join()
+}
+const BUILT_IN = new Set(['PBRBRDF', 'PBRClearCoat', 'PBRIridescence', 'PBRAnisotropic', 'Sheen', 'PBRSubSurface', 'DetailMap', 'PrePass', 'MRT'])
+
+/** Copies of many small static things, as one mesh. */
+class Bundle {
+  readonly mesh: Mesh
+  readonly members: Member[] = []
+  readonly min = new Vector3(Infinity, Infinity, Infinity)
+  readonly max = new Vector3(-Infinity, -Infinity, -Infinity)
+  far = false
+  /** It has taken over from its members. */
+  live = false
+  private readonly indices: Uint32Array
+
+  constructor(scene: Scene, members: Member[], material: PBRMaterial, readonly drawDistance: number) {
+    const parts = members.map(m => m.batch.parts())
+    let vertices = 0, length = 0
+    members.forEach(({ batch: { mesh } }, i) => { vertices += mesh.getTotalVertices() * parts[i]!.length; length += mesh.getTotalIndices() * parts[i]!.length })
+    const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), colors = new Uint16Array(vertices * 4), indices = this.indices = new Uint32Array(length)
+    let v = 0, i = 0
+    members.forEach((member, k) => {
+      const { mesh } = member.batch, p = mesh.getVerticesData(VertexBuffer.PositionKind)!, n = mesh.getVerticesData(VertexBuffer.NormalKind)!, c = mesh.getVerticesData(VertexBuffer.ColorKind), from = mesh.getIndices()!
+      const total = p.length / 3, wide = c ? c.length / total : 0
+      member.start = i
+      for (const { world: { m }, color } of parts[k]!) {
+        const x = 1 / (m[0]! ** 2 + m[1]! ** 2 + m[2]! ** 2 || 1), y = 1 / (m[4]! ** 2 + m[5]! ** 2 + m[6]! ** 2 || 1), z = 1 / (m[8]! ** 2 + m[9]! ** 2 + m[10]! ** 2 || 1)
+        const r = 65535 * member.albedo.r * (color?.r ?? 1), g = 65535 * member.albedo.g * (color?.g ?? 1), b = 65535 * member.albedo.b * (color?.b ?? 1)
+        for (let s = 0; s < total; s++) {
+          const px = p[s * 3]!, py = p[s * 3 + 1]!, pz = p[s * 3 + 2]!, nx = n[s * 3]! * x, ny = n[s * 3 + 1]! * y, nz = n[s * 3 + 2]! * z, o = (v + s) * 3, q = (v + s) * 4
+          const ox = positions[o] = px * m[0]! + py * m[4]! + pz * m[8]! + m[12]!, oy = positions[o + 1] = px * m[1]! + py * m[5]! + pz * m[9]! + m[13]!, oz = positions[o + 2] = px * m[2]! + py * m[6]! + pz * m[10]! + m[14]!
+          if (ox < this.min.x) this.min.x = ox; if (oy < this.min.y) this.min.y = oy; if (oz < this.min.z) this.min.z = oz
+          if (ox > this.max.x) this.max.x = ox; if (oy > this.max.y) this.max.y = oy; if (oz > this.max.z) this.max.z = oz
+          const ax = nx * m[0]! + ny * m[4]! + nz * m[8]!, ay = nx * m[1]! + ny * m[5]! + nz * m[9]!, az = nx * m[2]! + ny * m[6]! + nz * m[10]!, l = 1 / (Math.hypot(ax, ay, az) || 1)
+          normals[o] = ax * l; normals[o + 1] = ay * l; normals[o + 2] = az * l
+          colors[q] = Math.min(65535, r * (c ? c[s * wide]! : 1)); colors[q + 1] = Math.min(65535, g * (c ? c[s * wide + 1]! : 1)); colors[q + 2] = Math.min(65535, b * (c ? c[s * wide + 2]! : 1)); colors[q + 3] = 65535
+        }
+        // A mirrored copy shows its triangles from the other side.
+        const flip = m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[1]! * (m[4]! * m[10]! - m[6]! * m[8]!) + m[2]! * (m[4]! * m[9]! - m[5]! * m[8]!) < 0
+        for (let t = 0; t < from.length; t += 3) { indices[i++] = v + from[t]!; indices[i++] = v + from[t + (flip ? 2 : 1)]!; indices[i++] = v + from[t + (flip ? 1 : 2)]! }
+        v += total
+      }
+      member.count = i - member.start
+    })
+    const first = members[0]!.batch, engine = scene.getEngine(), mesh = this.mesh = new Mesh('__bundle', scene), geometry = new Geometry(`__bundle${mesh.uniqueId}`, scene)
+    geometry.setVerticesData(VertexBuffer.PositionKind, positions, false)
+    geometry.setVerticesData(VertexBuffer.NormalKind, normals, false)
+    geometry.setVerticesBuffer(new VertexBuffer(engine, colors, VertexBuffer.ColorKind, { size: 4, type: VertexBuffer.UNSIGNED_SHORT, normalized: true, updatable: false }))
+    geometry.setIndices(indices, vertices, true)
+    geometry.applyToMesh(mesh)
+    mesh.isPickable = false
+    mesh.doNotSerialize = true
+    mesh.doNotSyncBoundingInfo = true
+    mesh.hasVertexAlpha = false
+    mesh.sideOrientation = first.mesh.sideOrientation
+    mesh.layerMask = first.mesh.layerMask
+    mesh.receiveShadows = first.receiveShadows
+    mesh.freezeWorldMatrix()
+    mesh.buildBoundingInfo(this.min, this.max, mesh.getWorldMatrix())
+    setMaterial(mesh, material)
+    this.members.push(...members)
+  }
+  remove(member: Member): void {
+    this.members.splice(this.members.indexOf(member), 1)
+    this.indices.fill(0, member.start, member.start + member.count)
+    if (this.members.length) this.mesh.updateIndices(this.indices)
+  }
+}
+
+/**
+ * Copies small static batches of one neighbourhood into one mesh. A city has many kinds of small things, each with a batch of its own in
+ * every cell, and each batch costs a draw call in the picture and in every shadow cascade.
+ *
+ * The batches stay as they are and only stop being drawn. When anything about one changes, its copy is taken out and it draws itself again.
+ */
+export class Bundles {
+  /** Set when other meshes have to be drawn than before. */
+  dirty = false
+  private readonly members = new Map<Bundleable, Member>()
+  private readonly bundles = new Set<Bundle>()
+  private readonly byMesh = new Map<AbstractMesh, Bundle>()
+  private readonly materials = new Map<string, { material: PBRMaterial; users: number }>()
+  private queue: Member[][] = []
+  private frame = 0
+
+  constructor(private readonly scene: Scene, private readonly shadows: ShadowController) {}
+
+  /** Whether something else draws the batch. */
+  draws(batch: Bundleable): boolean { return !!this.members.get(batch)?.bundle?.live }
+  /** Batches drawn by this mesh. */
+  drawnBy(mesh: AbstractMesh): Bundleable[] { return this.byMesh.get(mesh)?.members.map(m => m.batch) ?? [] }
+  get size(): number { return this.bundles.size }
+
+  /** The batch is about to change or to go. */
+  release(batch: Bundleable, gone = false): void {
+    const member = this.members.get(batch)
+    if (!member) return
+    if (gone) this.members.delete(batch)
+    member.since = this.frame
+    const { bundle } = member
+    if (!bundle) return
+    member.bundle = null
+    member.left++
+    if (bundle.live && !gone) this.shadows.setCaster(batch.mesh, batch.castShadows)
+    bundle.remove(member)
+    if (!bundle.members.length) this.dispose(bundle)
+    this.dirty = true
+  }
+
+  update(batches: Iterable<Bundleable>, eye: Vector3 | undefined): void {
+    this.frame++
+    if (this.frame % SEARCH === 0 && !this.queue.length) this.search(batches)
+    const start = performance.now()
+    while (this.queue.length && performance.now() - start < BUDGET) this.build(this.queue.pop()!)
+    let n = 0
+    for (const bundle of this.bundles) {
+      if (!bundle.live) { this.activate(bundle); continue }
+      if (n++ % 8 !== this.frame % 8) continue
+      for (const member of [...bundle.members]) if (!this.fits(member)) this.release(member.batch)
+      if (!bundle.drawDistance || !eye) continue
+      const { min: a, max: b } = bundle, x = Math.max(a.x - eye.x, 0, eye.x - b.x), y = Math.max(a.y - eye.y, 0, eye.y - b.y), z = Math.max(a.z - eye.z, 0, eye.z - b.z)
+      const far = x * x + y * y + z * z > bundle.drawDistance ** 2
+      if (far !== bundle.far) { bundle.far = far; bundle.mesh.isVisible = !far; this.dirty = true }
+    }
+  }
+  /** Live bundles within their draw distance. */
+  near(): Bundle[] { return [...this.bundles].filter(b => b.live && !b.far) }
+
+  private fits({ batch, version, look, albedo }: Member): boolean {
+    const m = batch.shared as PBRMaterial | null
+    return batch.version === version && !!m && lookOf(m) === look && m.albedoColor.equals(albedo)
+  }
+
+  private search(batches: Iterable<Bundleable>): void {
+    const groups = new Map<string, Member[]>()
+    for (const batch of batches) {
+      let member = this.members.get(batch)
+      if (!member) this.members.set(batch, member = { batch, version: -1, start: 0, count: 0, look: '', albedo: Color3.White(), since: this.frame, left: 0, bundle: null })
+      if (member.bundle || member.left >= RESTLESS) continue
+      if (batch.version !== member.version) { member.version = batch.version; member.since = this.frame; continue }
+      if (this.frame - member.since < QUIET || !batch.isAtRest()) continue
+      const { mesh } = batch, look = lookOf(batch.shared)
+      if (!look || mesh.getTotalVertices() * mesh.thinInstanceCount > LARGE || !mesh.isVerticesDataPresent(VertexBuffer.NormalKind) || !mesh.getIndices()?.length) continue
+      member.look = look
+      member.albedo = (batch.shared as PBRMaterial).albedoColor.clone()
+      const { m } = batch.parts()[0]!.world, distance = batch.drawDistance ? DISTANCES.find(d => d >= batch.drawDistance) ?? batch.drawDistance : 0
+      const key = [Math.floor(m[12]! / CELL), Math.floor(m[14]! / CELL), +batch.castShadows, +batch.receiveShadows, mesh.sideOrientation, mesh.layerMask, distance, look].join('|')
+      const group = groups.get(key)
+      if (group) group.push(member); else groups.set(key, [member])
+    }
+    for (const group of groups.values()) {
+      let some: Member[] = [], vertices = 0
+      for (const member of group) {
+        const size = member.batch.mesh.getTotalVertices() * member.batch.mesh.thinInstanceCount
+        if (vertices + size > FULL) { this.queue.push(some); some = []; vertices = 0 }
+        some.push(member); vertices += size
+      }
+      this.queue.push(some)
+    }
+    this.queue = this.queue.filter(g => g.length > 1)
+  }
+
+  private build(group: Member[]): void {
+    const members = group.filter(m => this.members.get(m.batch) === m && !m.bundle && this.fits(m) && m.batch.isAtRest())
+    if (members.length < 2) return
+    const bundle = new Bundle(this.scene, members, this.material(members[0]!), Math.max(...members.map(m => m.batch.drawDistance)))
+    for (const m of members) m.bundle = bundle
+    bundle.mesh.isVisible = false
+    this.bundles.add(bundle)
+    this.byMesh.set(bundle.mesh, bundle)
+  }
+  /** Its shader compiles in the background; until then the batches go on. */
+  private activate(bundle: Bundle): void {
+    if (!bundle.mesh.isReady(true)) return
+    bundle.live = true
+    bundle.mesh.isVisible = true
+    for (const { batch } of bundle.members) this.shadows.setCaster(batch.mesh, false)
+    this.shadows.setCaster(bundle.mesh, bundle.members[0]!.batch.castShadows)
+    this.dirty = true
+  }
+
+  private material(member: Member): PBRMaterial {
+    let entry = this.materials.get(member.look)
+    if (!entry) {
+      const scene = this.scene as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = scene._blockMaterialDirtyMechanism
+      // Nothing uses it yet.
+      scene._blockMaterialDirtyMechanism = true
+      try {
+        const material = (member.batch.shared as PBRMaterial).clone('__bundle')
+        material.albedoColor = Color3.White()
+        material.doNotSerialize = true
+        this.materials.set(member.look, entry = { material, users: 0 })
+      } finally { scene._blockMaterialDirtyMechanism = blocked }
+    }
+    entry.users++
+    return entry.material
+  }
+  private dispose(bundle: Bundle): void {
+    this.bundles.delete(bundle)
+    this.byMesh.delete(bundle.mesh)
+    this.shadows.setCaster(bundle.mesh, false)
+    for (const [look, entry] of this.materials) if (entry.material === bundle.mesh.material && !--entry.users) { this.materials.delete(look); entry.material.dispose(false, false) }
+    bundle.mesh.dispose(false, false)
+  }
+  clear(): void {
+    for (const bundle of [...this.bundles]) this.dispose(bundle)
+    this.members.clear()
+    this.queue = []
+  }
+}
