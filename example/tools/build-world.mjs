@@ -50,8 +50,8 @@ const M = {
     facade('Lemon', { wall: '#f3dd9c', trim: '#c08a3e', glass: '#2b4450', bay: 3.6, storey: 3.4, fill: 0.6, shops: true }),
   ],
   shed: [
-    facade('ShedBlue', { wall: '#5f7f96', trim: '#39505f', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false }),
-    facade('ShedRust', { wall: '#97664a', trim: '#5a4134', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false }),
+    facade('ShedBlue', { wall: '#5f7f96', trim: '#39505f', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false, corrugated: true }),
+    facade('ShedRust', { wall: '#97664a', trim: '#5a4134', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false, corrugated: true }),
   ],
   steel: material('Steel', { color: '#ffffff', roughness: 0.6, shader: 'Assets/Shaders/Steel.pbr.glsl', shaderParams: {} }),
   containers: ['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178', '#8d3f5b'].map((color, line) => material(`Container_${line + 1}`, { color, roughness: 0.6, shader: 'Assets/Shaders/Container.pbr.glsl', shaderParams: { line, lettering: 'Assets/Textures/Containers.jpg' } })),

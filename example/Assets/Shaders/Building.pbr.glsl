@@ -12,6 +12,7 @@
 // @uniform float bands = 0.0 [0, 1] "Coloured bands"
 // @uniform bool shops = true "Shop fronts"
 // @uniform bool mirror = false "Mirrored curtain wall"
+// @uniform bool corrugated = false "Corrugated metal with roller doors"
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -201,8 +202,38 @@ void surface(inout Surface s) {
   float streak = smoothstep(0.35, 0.95, valueNoise(vec2(u * 3.1, p.y * 0.16))) * smoothstep(-0.05, -0.5, c0.y);
   vec3 wallColor = paint * grain * mix(0.8, 1.08, large) * (1.0 - 0.28 * streak);
   wallColor *= mix(vec3(0.55, 0.52, 0.48), vec3(1.0), smoothstep(0.0, 1.6, y + 0.5 * valueNoise(vec2(u * 0.8, 3.0))));
+  // Warehouses: corrugated sheets, two metres high and four wide, screwed on over the years, and a roller door in every other bay.
+  float gate = 0.0, rusty = 0.0;
+  vec2 ribs = vec2(0.0);
+  if (corrugated) {
+    float near = clamp(1.4 - fwidth(u) * 11.0, 0.0, 1.0), phase = u / 0.22 * 6.2832, level = p.y / 2.05;
+    float other = hash21(vec2(floor(u / 4.0 + 0.5 * step(0.5, fract(level * 0.5))), floor(level) + side * 0.1));
+    float dirt = valueNoise(vec2(u * 5.0, p.y * 0.4)) * 0.6 + valueNoise(vec2(u * 19.0, p.y * 1.7)) * 0.4;
+    float patches = valueNoise(vec2(u, p.y) * 1.1) * 0.5 + valueNoise(vec2(u, p.y) * 4.3) * 0.3 + valueNoise(vec2(u, p.y) * 15.0) * 0.2;
+    float lap = smoothstep(0.03, 0.0, fract(level) * 2.05) * near;
+    wallColor = paint * (0.86 + 0.24 * other) * mix(1.0, 0.80 + 0.22 * sin(phase), near) * (1.0 - 0.35 * smoothstep(0.4, 0.95, dirt)) * (1.0 - 0.5 * lap);
+    ribs = vec2(0.75 * cos(phase) * near, -0.4 * lap);
+    rusty = smoothstep(0.60, 0.70, patches * 0.82 + 0.20 * smoothstep(0.5, 0.0, fract(level) * 2.05) + 0.22 * smoothstep(1.3, 0.0, y) + 0.10 * (other - 0.5));
+    vec2 g = vec2(q.x * cellSize.x, y);
+    if (cell.y < 0.5 && hash21(vec2(cell.x, floor(side * 0.09) + 5.0)) > 0.45 && abs(g.x) < 2.35 && g.y < 4.75) {
+      gate = 1.0;
+      opening = pane = 0.0;
+      float slat = fract(g.y / 0.115), rim = max(abs(g.x) - 2.15, g.y - 4.55);
+      wallColor = mix(vec3(0.52, 0.53, 0.52), trim, 0.35) * (0.72 + 0.35 * mix(0.5, slat, near)) * (0.75 + 0.35 * patches) * (1.0 - 0.3 * smoothstep(0.4, 0.95, dirt));
+      wallColor *= 1.0 - 0.5 * smoothstep(1.0, 0.0, g.y) * dirt;
+      ribs = vec2(0.0, (slat - 0.5) * 0.9 * near);
+      rusty *= 0.6;
+      if (rim > 0.0) {
+        // Black and yellow on the posts, as far up as lorries reach.
+        vec3 stripes = mix(vec3(0.02), vec3(0.62, 0.42, 0.04), step(0.5, fract((g.x + g.y) / 0.42)));
+        wallColor = g.y < 2.4 ? stripes * (0.6 + 0.5 * patches) : trim * 0.7;
+        ribs = vec2(0.0);
+      }
+    }
+    wallColor = mix(wallColor, mix(vec3(0.080, 0.028, 0.012), vec3(0.26, 0.095, 0.030), valueNoise(vec2(u, p.y) * 31.0)), rusty * 0.9);
+  }
   // The sill and the shade the window head throws give the opening its depth.
-  float sill = inBand(c0.x, halfPane.x + 0.03, w.x) * inBand(c0.y + halfPane.y + 0.02, 0.018, w.y) * (1.0 - blur);
+  float sill = inBand(c0.x, halfPane.x + 0.03, w.x) * inBand(c0.y + halfPane.y + 0.02, 0.018, w.y) * (1.0 - blur) * (1.0 - gate);
   wallColor = mix(wallColor, trim * 1.15, sill * (ground ? 0.0 : 1.0));
   // Shops: a painted board above the window with a chrome edge, tiles below it and a door in every other window.
   float shop = hash21(vec2(floor(cell.x * 0.5), floor(side * 0.09) + 11.0)), wood = 0.0;
@@ -242,11 +273,11 @@ void surface(inout Surface s) {
   vec3 dayPane = glass * (ground ? 0.12 : 0.22) + inside * (ground ? mix(0.42, 0.70, shown) : mix(0.15, 0.42, cover));
   s.albedo = mix(wallColor, mix(frameColor, dayPane, mix(pane, 0.85, blur)), opening) * mix(1.0, shade, opening);
   float isGlass = opening * mix(pane, 0.85, blur);
-  s.roughness = mix(clamp(det.z, 0.6, 1.0), 0.04, isGlass);
+  s.roughness = mix(corrugated ? 0.48 + 0.45 * rusty : clamp(det.z, 0.6, 1.0), 0.04, isGlass);
   s.metallic = 0.0;
   // No two panes hang quite straight, which breaks up what they reflect.
   vec2 tilt = (vec2(rnd, fract(rnd * 23.0)) - 0.5) * 0.035 + 0.004 * vec2(sin(u * 2.1 + rnd * 9.0), cos(p.y * 1.7));
-  vec2 bump = mix((det.xy * 2.0 - 1.0) * 0.55, tilt, isGlass) * (1.0 - blur * 0.8);
+  vec2 bump = mix(corrugated ? ribs : (det.xy * 2.0 - 1.0) * 0.55, tilt, isGlass) * (1.0 - blur * 0.8);
   bump.y += (inBand(c0.y - halfPane.y, 0.012, w.y) - inBand(c0.y + halfPane.y, 0.012, w.y)) * 0.6 * opening * (1.0 - blur);
   s.normal = normalize(n + tangent * bump.x + vec3(0.0, bump.y, 0.0));
   // Glass mirrors more of the sky than plain paint would; metallic with a bright tint does that.

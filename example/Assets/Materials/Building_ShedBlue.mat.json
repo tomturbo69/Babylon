@@ -15,6 +15,7 @@
     "bay": 7.5,
     "storey": 5.5,
     "fill": 0.24,
-    "shops": false
+    "shops": false,
+    "corrugated": true
   }
 }
