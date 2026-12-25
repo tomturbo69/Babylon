@@ -7,13 +7,14 @@ import type { SpotLight } from '@babylonjs/core/Lights/spotLight'
 import { Matrix } from '@babylonjs/core/Maths/math.vector'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { Scene } from '@babylonjs/core/scene'
+import { bindCascadesOnce } from './drawcost'
 import type { LogFn } from './log'
 
 type ShadowCastingLight = DirectionalLight | PointLight | SpotLight
 /** Each map takes one or two of the 16 texture units a WebGL2 fragment shader has. */
 const MAX_SHADOW_LIGHTS = 4
-/** Radius of the smallest shadow worth drawing, where 1 is half the width of a cascade. */
-const SPECK = 0.0025
+/** Radius of the smallest shadow worth drawing, where 1 is half the width of a cascade, from the nearest to the farthest. */
+const SPECK = [0.0025, 0.005, 0.011]
 
 /**
  * Babylon draws every caster into every cascade. The cascades look along the light, so a caster matters only if it lies within the
@@ -21,8 +22,9 @@ const SPECK = 0.0025
  */
 function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
   const map = csm.getShadowMap()!, visible: AbstractMesh[] = []
-  map.getCustomRenderList = (_cascade, list, length) => {
+  map.getCustomRenderList = (cascade, list, length) => {
     if (!list) return null
+    const speck = SPECK[Math.min(cascade, SPECK.length - 1)]!
     // At this point the scene looks through the cascade.
     const { m } = scene.getTransformMatrix()
     const w = Math.hypot(m[0]!, m[4]!, m[8]!), h = Math.hypot(m[1]!, m[5]!, m[9]!)
@@ -31,7 +33,7 @@ function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
       const mesh = list[i]!, { centerWorld: c, radiusWorld: r } = mesh.getBoundingInfo().boundingSphere
       const x = c.x * m[0]! + c.y * m[4]! + c.z * m[8]! + m[12]!, y = c.x * m[1]! + c.y * m[5]! + c.z * m[9]! + m[13]!
       // Smaller than two or three texels: its shadow would only shimmer.
-      if (r * Math.max(w, h) < SPECK) continue
+      if (r * Math.max(w, h) < speck) continue
       if (Math.abs(x) <= 1 + r * w && Math.abs(y) <= 1 + r * h) visible.push(mesh)
     }
     return visible
@@ -43,27 +45,37 @@ interface CascadeInternals {
   _viewMatrices: Matrix[]; _projectionMatrices: Matrix[]; _transformMatrices: Matrix[]; _transformMatricesAsArray: Float32Array
 }
 interface MapInternals { _renderToTarget(face: number, postProcess: boolean, dump: boolean, layer?: number, pass?: number): void }
-/** How far the last cascade may slide between two of its pictures, where 1 is half its width. */
+/** How far a cascade may slide between two of its pictures, where 1 is half its width. */
 const DRIFT = 0.05
+/** Milliseconds a cascade lasts, from the nearest to the farthest. Half a frame less than what is wanted, because frames are not exact. */
+const LAST = [0, 12, 28]
 
 /**
- * The last cascade holds most of the casters and is too far away for anyone to see it lag one frame. It is drawn every other frame
- * and keeps the matrices it was drawn with, so that its shadows stay in place. When the view turns fast it is drawn at once.
+ * The farther a cascade, the more casters it holds and the less anyone sees it lag a moment. So the nearest one is drawn in every frame,
+ * the others when their time has come, never two of them in the same frame, and never one in two frames in a row. A resting cascade
+ * keeps the matrices it was drawn with, so that its shadows stay in place. When the view turns fast it is drawn at once.
  */
-export function restLastCascade(csm: CascadedShadowGenerator): void {
-  const c = csm as unknown as CascadeInternals, map = csm.getShadowMap() as unknown as MapInternals, last = csm.numCascades - 1
+export function restCascades(csm: CascadedShadowGenerator, clock: () => number = () => performance.now()): void {
+  const c = csm as unknown as CascadeInternals, map = csm.getShadowMap() as unknown as MapInternals
   const compute = c._computeMatrices.bind(csm), render = map._renderToTarget.bind(map)
-  const lists = [c._viewMatrices, c._projectionMatrices, c._transformMatrices], held = lists.map(() => new Matrix())
-  let rested = true, draw = true
+  const lists = () => [c._viewMatrices, c._projectionMatrices, c._transformMatrices]
+  const layers = Array.from({ length: csm.numCascades }, () => ({ held: [new Matrix(), new Matrix(), new Matrix()], drawn: -Infinity, rested: true, draw: true }))
   c._computeMatrices = () => {
     compute()
-    const now = c._transformMatrices[last]!.m, then = held[2]!.m
-    draw = rested || Math.abs(now[12]! - then[12]!) > DRIFT || Math.abs(now[13]! - then[13]!) > DRIFT
-    rested = !draw
-    lists.forEach((list, k) => { if (draw) held[k]!.copyFrom(list[last]!); else list[last]!.copyFrom(held[k]!) })
-    if (!draw) held[2]!.copyToArray(c._transformMatricesAsArray, last * 16)
+    const now = clock()
+    let busy = false
+    // The farthest first: it waits longest, so its turn must not be lost.
+    for (let k = layers.length - 1; k >= 0; k--) {
+      const l = layers[k]!, m = c._transformMatrices[k]!.m, then = l.held[2]!.m
+      const jumped = l.drawn === -Infinity || Math.abs(m[12]! - then[12]!) > DRIFT || Math.abs(m[13]! - then[13]!) > DRIFT
+      l.draw = k === 0 || jumped || (!busy && l.rested && now - l.drawn >= LAST[Math.min(k, LAST.length - 1)]!)
+      l.rested = !l.draw
+      if (l.draw) { if (k) busy = true; l.drawn = now }
+      lists().forEach((list, i) => { if (l.draw) l.held[i]!.copyFrom(list[k]!); else list[k]!.copyFrom(l.held[i]!) })
+      if (!l.draw) l.held[2]!.copyToArray(c._transformMatricesAsArray, k * 16)
+    }
   }
-  map._renderToTarget = (face, postProcess, dump, layer = 0, ...rest) => { if (draw || layer !== last) render(face, postProcess, dump, layer, ...rest) }
+  map._renderToTarget = (face, postProcess, dump, layer = 0, ...rest) => { if (layers[layer]?.draw ?? true) render(face, postProcess, dump, layer, ...rest) }
 }
 
 /** Keeps the set of casters in sync across all shadow-casting lights. */
@@ -94,7 +106,8 @@ export class ShadowController {
       csm.normalBias = 0.015
       cullCascades(csm, light.getScene())
       // The editor may stop drawing after any frame, so there every frame has to be complete.
-      if (this.playing) restLastCascade(csm)
+      if (this.playing) restCascades(csm)
+      bindCascadesOnce(csm)
       return csm
     }
     const generator = new ShadowGenerator(light instanceof PointLight ? 512 : 1024, light)

@@ -12,6 +12,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Scene } from '@babylonjs/core/scene'
 import type { AssetSource } from './assets'
 import { completeEntity, defaultEnvironment, defaultPostFx } from './defaults'
+import { speedUpDrawing } from './drawcost'
 import { EntityRuntime, type EntityServices } from './entity'
 import { EnvironmentController } from './environment'
 import { GeometryLibrary } from './geometry'
@@ -81,6 +82,7 @@ export class World {
 
   private createStage(): Stage {
     const { engine, assets, mode } = this.options, { log } = this
+    speedUpDrawing()
     // The map lets Babylon find the meshes of a material without asking every mesh.
     const scene = new Scene(engine, { useMaterialMeshMap: true })
     scene.skipPointerMovePicking = true

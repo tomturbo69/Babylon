@@ -224,6 +224,15 @@ class Batch implements Bundleable {
   }
 }
 
+/** Sorted by shader and material, so that the graphics card has to change either as seldom as possible. */
+function inOrder<T>(list: T[], meshOf: (item: T) => AbstractMesh): T[] {
+  const keys = new Map(list.map(item => {
+    const mesh = meshOf(item)
+    return [item, (mesh.subMeshes?.[0]?.effect?.uniqueId ?? 0) * 1e6 + (getMaterial(mesh as Mesh)?.uniqueId ?? 0)] as const
+  }))
+  return list.sort((a, b) => keys.get(a)! - keys.get(b)!)
+}
+
 /** Same GPU buffers, but its own Geometry: instance buffers are stored there and must not reach other users of the shape. */
 function shareGeometry(from: Geometry, mesh: Mesh): void {
   const scene = mesh.getScene()
@@ -685,10 +694,11 @@ export class Batcher {
         // Clones and lines have sub-meshes of their own; an instance or a mesh with triggers has to be evaluated in any case.
         if (m.subMeshes?.length || m.isAnInstance || m.actionManager) loners.push(m); else hollow.push(m)
       }
+      inOrder(loners, m => m)
       this.candidates.data = loners.slice()
     }
     const { data } = this.candidates, planes = this.scene.skipFrustumClipping ? [] : this.scene.frustumPlanes ?? []
-    if (this.nearDirty) { this.nearDirty = false; this.near = [...this.byMesh.values()].filter(batch => !batch.far && !this.bundles.draws(batch)) }
+    if (this.nearDirty) { this.nearDirty = false; this.near = inOrder([...this.byMesh.values()].filter(batch => !batch.far && !this.bundles.draws(batch)), batch => batch.mesh) }
     // Babylon would examine each of these thoroughly before it notices that there is nothing to draw.
     let n = 0
     for (const m of this.loners) {
