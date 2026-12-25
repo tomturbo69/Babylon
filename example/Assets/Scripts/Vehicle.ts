@@ -309,6 +309,8 @@ export default class Vehicle extends Behaviour implements Target {
       this.body?.setLinearVelocity(Vector3.Zero())
       this.body?.setAngularVelocity(Vector3.Zero())
     }
+    // What sank or was put away must not fall for ever.
+    if (p.y < -60 && this.driver !== 'player') { p.y = -40; this.body?.setLinearVelocity(Vector3.Zero()); this.body?.setAngularVelocity(Vector3.Zero()) }
     if (this.spec.mode === 'car' && p.y < -2 && !this.wrecked && this.driver !== 'player') { this.wrecked = true; this.driver = 'none' }
     this.updateSound()
   }
