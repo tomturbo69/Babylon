@@ -182,7 +182,7 @@ export default class Vehicle extends Behaviour implements Target {
     const zone = PARTS[part]!.zone
     r.wound(at.subtractFromFloats(...r.seat), zone === 'head' ? 0.05 : 0.09)
     if (r.dead) return
-    r.health -= damage * HARM[zone]
+    r.health = zone === 'head' ? 0 : r.health - damage * HARM[zone]
     const cop = r.figure.cop, voice = FEMALE.has(r.figure.look) ? 215 : 112, loud = G.effects?.loudAt(this.node.position, 45) ?? 0
     if (by === 'player') { this.lastHitBy = by; G.wanted?.crime(cop ? 22 : 6) }
     if (r.health > 0) { Sound.scream(loud * 0.5, voice); return }

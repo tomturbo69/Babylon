@@ -378,6 +378,8 @@ export default class Npc extends Behaviour implements Target {
   private dyingFor = 1
   /** A bullet arrives. The body gives way where it was hit, and what happens next depends on where that is. */
   shot(hit: BodyHit, way: Vector3, damage: number, by: Attacker) {
+    // One bullet in the head is enough, whatever it was fired from. Only those the story needs live on.
+    if (hit.zone === 'head' && this.health < 1e5) damage = Math.max(damage, this.health + 1)
     const { rig, body } = this, { zone } = hit, loud = loudness(this.node.position), voice = FEMALE.has(this.look)
     this.wounds.pierce(HumanRig.nameOf(hit.joint), hit.at, zone === 'head' ? 0.034 : zone === 'chest' || zone === 'belly' ? rand(0.055, 0.085) : rand(0.035, 0.05))
     this.sore.joint = hit.joint; this.sore.at.copyFrom(hit.at)

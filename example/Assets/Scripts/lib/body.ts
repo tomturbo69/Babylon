@@ -21,9 +21,9 @@ export const HARM: Record<Zone, number> = { head: 7, chest: 1.3, belly: 1.1, arm
 /** How deep the body is there, in metres: that far behind the entry the bullet leaves again. */
 export const DEPTH: Record<Zone, number> = { head: 0.17, chest: 0.24, belly: 0.24, armL: 0.09, armR: 0.09, legL: 0.13, legR: 0.13 }
 
-/** Which segment a ray enters first, and how far along; -1 if none. */
-export function enter(s: Segments, from: Vector3, way: Vector3, range: number, out: { distance: number }, slack = 0): number {
-  let best = -1
+/** Which segment a ray enters first, and how far along; -1 if none. `slack` forgives a near miss: at the head always, elsewhere only if nothing is hit without it. */
+export function enter(s: Segments, from: Vector3, way: Vector3, range: number, out: { distance: number }, slack = 0, others = 0): number {
+  let best = -1, head = -1, headAt = range
   out.distance = range
   for (let k = 0; k * 7 < s.length; k++) {
     const i = k * 7, ux = s[i + 3]! - s[i]!, uy = s[i + 4]! - s[i + 1]!, uz = s[i + 5]! - s[i + 2]!
@@ -34,10 +34,13 @@ export function enter(s: Segments, from: Vector3, way: Vector3, range: number, o
     u = a < 1e-9 ? 0 : Math.min(1, Math.max(0, u))
     const t = Math.max(0, u * b - e)
     if (a > 1e-9) u = Math.min(1, Math.max(0, (d + t * b) / a))
-    const x = wx + way.x * t - ux * u, y = wy + way.y * t - uy * u, z = wz + way.z * t - uz * u, r = s[i + 6]! + slack, gap = x * x + y * y + z * z
+    const x = wx + way.x * t - ux * u, y = wy + way.y * t - uy * u, z = wz + way.z * t - uz * u, r = s[i + 6]! + (PARTS[k]!.zone === 'head' ? slack : others), gap = x * x + y * y + z * z
     if (gap > r * r) continue
     const at = Math.max(0, t - Math.sqrt(r * r - gap))
+    if (at < headAt && PARTS[k]!.zone === 'head') { headAt = at; head = k }
     if (at < out.distance) { out.distance = at; best = k }
   }
-  return best
+  // An arm held up in front of the face does not stop a bullet.
+  if (head >= 0 && best >= 0 && PARTS[best]!.zone.startsWith('arm')) { out.distance = headAt; return head }
+  return best < 0 && others < slack ? enter(s, from, way, range, out, slack, slack) : best
 }
