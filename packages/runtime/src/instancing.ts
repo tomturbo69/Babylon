@@ -22,6 +22,10 @@ const CELL = 160
 const MIN_CELL = 50
 /** More meshes than this are looked at in turns while they rest. */
 const MANY = 1000, TURNS = 4
+/** The same for static meshes in their final batch, and for the batches, in a really large scene. */
+const REST_TURNS = 12
+/** Metres. What moves out of view and farther away than this is only followed in every few frames: just its shadow could be seen. */
+const BEHIND = 60, BEHIND_TURNS = 4
 /** The same for meshes without geometry, which hardly ever get one. */
 const HOLLOW_TURNS = 16
 /** Relative; below it the axes count as perpendicular. */
@@ -48,6 +52,8 @@ interface Item {
   mirrored: boolean
   sheared: boolean
   material: Material | null
+  /** Where it was last seen, and how far it reaches from there. */
+  x: number; y: number; z: number; reach: number
 }
 interface Group { readonly key: string; readonly members: Set<Item>; batch: Batch | null }
 
@@ -58,6 +64,26 @@ function inView({ min, max }: { min: Vector3; max: Vector3 }, planes: readonly P
     if (n.x * (n.x > 0 ? max.x : min.x) + n.y * (n.y > 0 ? max.y : min.y) + n.z * (n.z > 0 ? max.z : min.z) + d < 0) return false
   }
   return true
+}
+/** Whether a ball lies completely outside. */
+function outside(x: number, y: number, z: number, radius: number, planes: readonly Plane[]): boolean {
+  for (const { normal: n, d } of planes) if (n.x * x + n.y * y + n.z * z + d < -radius) return true
+  return false
+}
+
+/** Visits a part of a collection at a time, and all of it over and over again. Things may come and go meanwhile. */
+class Round<T> {
+  private at: Iterator<T> | null = null
+  constructor(private readonly all: { readonly size: number; values(): Iterator<T> }) {}
+  /** Visits about one in `turns`; with 1, everything. */
+  visit(turns: number, each: (item: T) => void): void {
+    if (turns === 1) this.at = null
+    for (let left = turns === 1 ? Infinity : Math.ceil(this.all.size / turns); left > 0; left--) {
+      const { value, done } = (this.at ??= this.all.values()).next()
+      if (done) { this.at = null; return }
+      each(value)
+    }
+  }
 }
 
 /** Draws many meshes with one call. The meshes stay in the scene for scripts, picking and physics; only their drawing moves here. */
@@ -184,11 +210,11 @@ class Batch implements Bundleable {
     this.mesh.isVisible = this.items.length > 0 && !this.far
   }
   /** Leaves the batch out while the nearest side of its bounding box is too far from the camera. True when that has changed. */
-  cull(eye: Vector3 | undefined): boolean {
+  cull(eye: Vector3 | undefined, reach: number): boolean {
     if (!this.drawDistance || !eye || !this.items.length) return false
     const { min: a, max: b } = this
     const x = Math.max(a.x - eye.x, 0, eye.x - b.x), y = Math.max(a.y - eye.y, 0, eye.y - b.y), z = Math.max(a.z - eye.z, 0, eye.z - b.z)
-    const far = x * x + y * y + z * z > this.drawDistance * this.drawDistance
+    const far = x * x + y * y + z * z > (this.drawDistance * reach) ** 2
     if (far === this.far) return false
     this.far = far
     this.mesh.isVisible = !far
@@ -198,7 +224,7 @@ class Batch implements Bundleable {
   /** Whether any of it may be in view. Far cheaper than what Babylon does with a mesh before it finds out. */
   inView(planes: readonly Plane[]): boolean { return inView(this, planes) }
 
-  upload(): void {
+  upload(roughly = false): void {
     if (!this.items.length) return
     if (this.recolored && this.colors) this.mesh.thinInstanceBufferUpdated(COLOR)
     this.recolored = false
@@ -206,7 +232,15 @@ class Batch implements Bundleable {
     this.moved = false
     this.mesh.thinInstanceBufferUpdated('matrix')
     this.min.setAll(Infinity); this.max.setAll(-Infinity)
-    for (const { mesh } of this.items) {
+    for (const item of this.items) {
+      const { mesh } = item
+      if (roughly && !item.look.static && item.reach) {
+        // Roughly is enough for what moves, and costs far less than having Babylon turn every box.
+        const { x, y, z, reach } = item, { min, max } = this
+        if (x - reach < min.x) min.x = x - reach; if (y - reach < min.y) min.y = y - reach; if (z - reach < min.z) min.z = z - reach
+        if (x + reach > max.x) max.x = x + reach; if (y + reach > max.y) max.y = y + reach; if (z + reach > max.z) max.z = z + reach
+        continue
+      }
       const { minimumWorld, maximumWorld } = mesh.getBoundingInfo().boundingBox
       this.min.minimizeInPlace(minimumWorld); this.max.maximizeInPlace(maximumWorld)
     }
@@ -277,6 +311,11 @@ export class Batcher {
   /** Meshes without anything to draw, such as the root of every model file. Babylon need not see them until that changes. */
   private hollow: AbstractMesh[] = []
   private readonly byMesh = new Map<AbstractMesh, Batch>()
+  private readonly restingRound = new Round(this.resting)
+  private readonly batchRound = new Round(this.byMesh)
+  /** Batches whose surface has not loaded yet, and those with outlined members. */
+  private readonly waiting = new Set<Batch>()
+  private readonly outlined = new Set<Batch>()
   private readonly bundles: Bundles
   private readonly stale = new Set<Group>()
   private flushing: Promise<void> | null = null
@@ -285,10 +324,12 @@ export class Batcher {
   private readonly subMeshMaterial: SubMesh['getMaterial']
   private disposed = false
   private turn = 0
+  private share = 1
 
   constructor(private readonly scene: Scene, private readonly mode: 'edit' | 'play', private readonly materials: MaterialLibrary, private readonly shadows: ShadowController) {
     this.bundles = new Bundles(scene, shadows)
-    const changed = () => { this.candidatesDirty = true }
+    // Batches and bundles have lists of their own.
+    const changed = (mesh: AbstractMesh) => { if (mesh.name !== '__batch' && mesh.name !== '__bundle') this.candidatesDirty = true }
     scene.onNewMeshAddedObservable.add(changed)
     scene.onMeshRemovedObservable.add(changed)
     scene.onBeforeActiveMeshesEvaluationObservable.add(() => this.sync())
@@ -312,6 +353,9 @@ export class Batcher {
     try { return read() } finally { this.inspecting = outer }
   }
 
+  /** Multiplies every draw distance. */
+  get reach(): number { return this.share }
+  set reach(value: number) { this.share = this.bundles.reach = value }
   /** Meshes drawn by a batch and the batches doing it. */
   get counts(): { meshes: number; batches: number } {
     let batches = 0
@@ -333,7 +377,7 @@ export class Batcher {
   set(mesh: Mesh, look: MeshLook): void {
     let item = this.items.get(mesh)
     if (!item) {
-      item = { mesh, look, group: null, batch: null, previous: null, hidden: false, geometry: null, sideOrientation: null, layerMask: mesh.layerMask, matrixVersion: -1, mirrored: false, sheared: false, material: null }
+      item = { mesh, look, group: null, batch: null, previous: null, hidden: false, geometry: null, sideOrientation: null, layerMask: mesh.layerMask, matrixVersion: -1, mirrored: false, sheared: false, material: null, x: 0, y: 0, z: 0, reach: 0 }
       this.items.set(mesh, item)
       this.candidatesDirty = true
     }
@@ -395,24 +439,23 @@ export class Batcher {
     if (this.disposed) return
     // In a large scene meshes take turns, so a change made to one behind the engine's back shows a few frames later.
     const turns = this.items.size > MANY ? TURNS : 1, turn = this.turn++ % turns
-    let n = 0
-    for (const batch of this.byMesh.values()) {
-      if (batch.outlined.length) batch.outlined.length = 0
-      const { waiting } = batch
-      if (!waiting && n++ % turns !== turn) continue
+    const eye = this.scene.activeCamera?.globalPosition, rests = this.items.size > MANY * 4 ? REST_TURNS : turns
+    for (const batch of this.outlined) batch.outlined.length = 0
+    this.outlined.clear()
+    for (const batch of this.waiting) { batch.refresh(); if (!batch.waiting) { this.waiting.delete(batch); this.candidatesDirty = true } }
+    this.batchRound.visit(rests, batch => {
       batch.refresh()
-      if (batch.waiting !== waiting) this.candidatesDirty = true
-    }
+      if (batch.waiting && !this.waiting.has(batch)) { this.waiting.add(batch); this.candidatesDirty = true }
+      if (!this.changed.has(batch) && batch.cull(eye, this.share)) this.nearDirty = true
+    })
     const lit = this.selectivelyLit()
-    n = 0
-    for (const item of this.resting) {
-      if (n++ % turns !== turn) continue
+    this.restingRound.visit(rests, item => {
       const { mesh, batch } = item
-      if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && mesh.layerMask === item.layerMask && getMaterial(mesh) === item.material && !lit?.has(mesh)) continue
+      if (batch && item.group === batch.group && mesh.isEnabled() && mesh.isVisible && mesh.visibility === 1 && !mesh.renderOutline && mesh.layerMask === item.layerMask && getMaterial(mesh) === item.material && !lit?.has(mesh)) return
       this.wake(item)
-    }
-    n = 0
-    let h = 0
+    })
+    const planes = this.mode === 'play' && eye && !this.scene.skipFrustumClipping ? this.scene.frustumPlanes : undefined
+    let n = 0, h = 0
     for (const item of this.awake) {
       const { mesh } = item
       // Pools of things that wait for their turn are large. They appear a few frames later at most.
@@ -425,7 +468,7 @@ export class Batcher {
         if (world.updateFlag !== item.matrixVersion) { item.matrixVersion = world.updateFlag; this.inspectMatrix(item, world) }
       }
       // What stands by itself for good need not be asked every frame whether it could join others.
-      if ((!item.batch && !(item.look.static && item.geometry)) || item.hidden || n++ % turns === turn) {
+      if ((!item.batch && !(item.look.static && item.geometry)) || item.hidden || n++ % (turns * 2) === this.turn % (turns * 2)) {
         const eligible = this.canShare(item) && !lit?.has(mesh)
         if (eligible !== (item.group !== null) || mesh.geometry !== item.geometry || mesh.sideOrientation !== item.sideOrientation || mesh.layerMask !== item.layerMask) {
           item.geometry = mesh.geometry
@@ -439,18 +482,21 @@ export class Batcher {
         if (!item.hidden) { item.hidden = true; item.batch?.remove(item); this.drop(item, 'previous') }
         continue
       }
+      if (planes && item.batch && !item.previous && !item.hidden && item.matrixVersion >= 0 && (mesh.uniqueId + this.turn) % BEHIND_TURNS
+        && (item.x - eye!.x) ** 2 + (item.z - eye!.z) ** 2 > BEHIND ** 2 && outside(item.x, item.y, item.z, 12, planes)) continue
       // A matrix computed earlier in the same frame may predate the parent; that matters only the first time.
       const world = mesh.computeWorldMatrix(item.matrixVersion < 0)
       if (world.updateFlag !== item.matrixVersion) {
         item.matrixVersion = world.updateFlag
         // A static mesh learns its cell only now, because its parents may have been added after it.
         if ((this.inspectMatrix(item, world) || item.look.static) && item.group) this.regroup(item)
+        item.x = world.m[12]!; item.y = world.m[13]!; item.z = world.m[14]!
         item.batch?.move(item)
         if (item.previous !== 'self') item.previous?.move(item)
       }
       if (item.hidden) { item.hidden = false; item.batch?.add(item) }
       else if (item.look.static && item.batch && !item.previous && !mesh.renderOutline) { this.awake.delete(item); this.resting.add(item); item.material = getMaterial(mesh) }
-      if (mesh.renderOutline && item.batch && item.previous !== 'self') { this.bundles.release(item.batch); item.batch.outlined.push(mesh) }
+      if (mesh.renderOutline && item.batch && item.previous !== 'self') { this.bundles.release(item.batch); item.batch.outlined.push(mesh); this.outlined.add(item.batch) }
     }
     for (const group of this.stale) this.fill(group)
     this.stale.clear()
@@ -459,11 +505,8 @@ export class Batcher {
       const ready = item.batch ? item.batch.isReady() : inlineOf(item)?.own?.settled !== false && this.inspect(() => item.mesh.isReady(true))
       if (ready) this.drop(item, 'previous')
     }
-    const eye = this.scene.activeCamera?.globalPosition
-    for (const batch of this.changed) { batch.upload(); if (batch.cull(eye)) this.nearDirty = true }
+    for (const batch of this.changed) { batch.upload(turns > 1 && this.mode === 'play'); if (batch.cull(eye, this.share)) this.nearDirty = true }
     this.changed.clear()
-    n = 0
-    for (const batch of this.byMesh.values()) if (n++ % turns === turn && batch.cull(eye)) this.nearDirty = true
     // In the editor anything may change at any time.
     if (this.mode === 'play') this.bundles.update(this.byMesh.values(), eye)
     if (this.bundles.dirty) { this.bundles.dirty = false; this.nearDirty = true }
@@ -519,6 +562,8 @@ export class Batcher {
     const xy = a * d + b * e + c * f, xz = a * g + b * h + c * i, yz = d * g + e * h + f * i
     // Instanced normals are only right for perpendicular axes.
     const limit = SHEAR * SHEAR
+    const { center, radius } = item.mesh.getRawBoundingInfo().boundingSphere
+    item.reach = (center.length() + radius) * Math.sqrt(Math.max(x, y, z))
     item.sheared = xy * xy > limit * x * y || xz * xz > limit * x * z || yz * yz > limit * y * z
     const changed = mirrored !== item.mirrored || item.sheared
     item.mirrored = mirrored
@@ -562,6 +607,7 @@ export class Batcher {
     group.batch = null
     if (!batch) return
     this.byMesh.delete(batch.mesh)
+    this.waiting.delete(batch); this.outlined.delete(batch)
     this.nearDirty = true
     this.bundles.release(batch, true)
     batch.dispose()
@@ -582,6 +628,7 @@ export class Batcher {
       group.batch = new Batch(group, first, material, first.mirrored, !!inline?.tinted, this.shadows, this.changed, b => this.bundles.release(b))
       this.nearDirty = true
       this.byMesh.set(group.batch.mesh, group.batch)
+      if (group.batch.waiting) this.waiting.add(group.batch)
     }
     for (const item of group.members) if (item.batch !== group.batch) this.join(item, group.batch)
   }
@@ -682,6 +729,16 @@ export class Batcher {
     for (const sub of mesh.subMeshes ?? []) delete (sub as { getMaterial?: unknown }).getMaterial
   }
 
+  private isAway(m: AbstractMesh, planes: readonly Plane[]): boolean {
+    // Asking Babylon for the bounds would bring the place of the mesh up to date, and that is what takes long. So it is done now and then.
+    if (!((m.uniqueId + this.turn) % BEHIND_TURNS)) return false
+    const item = this.items.get(m)
+    // What scripts make may come and go within a moment, but an instance stands for something that is often there.
+    if (!item && !m.isAnInstance) return false
+    if (item?.look.static) return !m.getRawBoundingInfo().isInFrustum(planes as Plane[])
+    const { centerWorld: c, radiusWorld } = m.getRawBoundingInfo().boundingSphere
+    return outside(c.x, c.y, c.z, radiusWorld + 4, planes)
+  }
   private listCandidates(): { data: AbstractMesh[]; length: number } {
     // A large scene has thousands of them, so they take turns as well.
     const step = this.hollow.length > MANY ? HOLLOW_TURNS : 1
@@ -702,7 +759,7 @@ export class Batcher {
     // Babylon would examine each of these thoroughly before it notices that there is nothing to draw.
     let n = 0
     for (const m of this.loners) {
-      if (this.mode === 'play' && (!m.isEnabled() || (this.items.get(m)?.look.static && !m.alwaysSelectAsActiveMesh && !m.infiniteDistance && planes.length && !m.isInFrustum(planes)))) continue
+      if (this.mode === 'play' && (!m.isEnabled() || !m.isVisible || (planes.length && !m.alwaysSelectAsActiveMesh && !m.infiniteDistance && this.isAway(m, planes)))) continue
       data[n++] = m
     }
     for (const batch of this.near) if (!batch.waiting && batch.items.length && batch.inView(planes)) data[n++] = batch.mesh

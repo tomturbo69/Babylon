@@ -78,6 +78,16 @@ export function restCascades(csm: CascadedShadowGenerator, clock: () => number =
   map._renderToTarget = (face, postProcess, dump, layer = 0, ...rest) => { if (layers[layer]?.draw ?? true) render(face, postProcess, dump, layer, ...rest) }
 }
 
+/** The bounds of all casters only tell how deep the maps have to be, so they need not be collected from thousands of casters in every frame. */
+function boundSeldom(csm: CascadedShadowGenerator): void {
+  const c = csm as unknown as { _computeShadowCastersBoundingInfo(): void }, compute = c._computeShadowCastersBoundingInfo.bind(csm)
+  let n = 0
+  c._computeShadowCastersBoundingInfo = () => { if (n++ % 16 === 0) compute() }
+}
+
+/** Metres from the camera. */
+const SHADOWS = 120
+
 /** Keeps the set of casters in sync across all shadow-casting lights. */
 export class ShadowController {
   private readonly generators = new Map<ShadowCastingLight, ShadowGenerator>()
@@ -99,7 +109,7 @@ export class ShadowController {
       csm.numCascades = 3
       csm.lambda = 0.85
       csm.stabilizeCascades = true
-      csm.shadowMaxZ = 120
+      csm.shadowMaxZ = SHADOWS * this.reach
       csm.cascadeBlendPercentage = 0.08
       csm.filter = ShadowGenerator.FILTER_PCF
       csm.bias = 0.004
@@ -108,6 +118,7 @@ export class ShadowController {
       // The editor may stop drawing after any frame, so there every frame has to be complete.
       if (this.playing) restCascades(csm)
       bindCascadesOnce(csm)
+      if (this.playing) boundSeldom(csm)
       return csm
     }
     const generator = new ShadowGenerator(light instanceof PointLight ? 512 : 1024, light)
@@ -116,6 +127,12 @@ export class ShadowController {
     generator.bias = light instanceof PointLight ? 0.01 : 0.0005
     generator.normalBias = 0.01
     return generator
+  }
+  private reach = 1
+  /** Shortens the distance up to which the sun casts shadows; 1 = all of it. */
+  setReach(share: number): void {
+    this.reach = share
+    for (const g of this.generators.values()) if (g instanceof CascadedShadowGenerator) g.shadowMaxZ = SHADOWS * share
   }
   removeLight(light: ShadowCastingLight): void { this.generators.get(light)?.dispose(); this.generators.delete(light) }
   setCaster(mesh: AbstractMesh, casts: boolean): void {

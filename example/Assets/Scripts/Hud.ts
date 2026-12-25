@@ -5,6 +5,7 @@ import { BRIDGE, length, route, type Point } from './lib/route'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
+import { Quality } from './lib/graphics'
 import { WEAPONS, WEAPON_KEYS, WEAPON_ORDER, type WeaponId } from './lib/weapons'
 
 const CSS = `
@@ -46,7 +47,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Gun shop, taxi shift'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
 /** Colours of the blocks on the map. */
 const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
 /** The big map shows this part of the world. */
@@ -88,13 +89,14 @@ export default class Hud extends Behaviour {
       <div class="nb-big" data-k="big"></div>
       <div class="nb-shop" data-k="shop"></div>
       <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
-      <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small></div></div>
+      <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small><small data-k="graphics"></small></div></div>
       <div class="nb-title" data-k="title"><div><h1>Neon Bay</h1><h2>Miami, summer of 1980</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.el[e.dataset.k!] = e
     this.map = (this.el.map as HTMLCanvasElement).getContext('2d')!
     this.city = (this.el.cityMap as HTMLCanvasElement).getContext('2d')!
     host.append(style, this.root)
     this.onCleanup(() => { style.remove(); this.root.remove() })
+    Quality.apply(this.world)
     G.hud = this
   }
   onDestroy() { if (G.hud === this) G.hud = null }
@@ -137,7 +139,13 @@ export default class Hud extends Behaviour {
     this.hadLock = true
     this.time.scale = on ? 0 : 1
     Sound.quiet(on)
+    if (on) this.showGraphics()
     this.el.pause!.style.display = on ? 'grid' : 'none'
+  }
+  private showGraphics(changed = false) {
+    const fast = Quality.choice === 'fast'
+    this.el.graphics!.textContent = `P: graphics ${fast ? 'fast' : 'best'}${changed ? '. The number of cars and people changes at the next start.' : ''}`
+    if (changed && !this.paused) this.toast(`Graphics: ${fast ? 'fast' : 'best'}. The number of cars and people changes at the next start.`)
   }
   private hadLock = false
   /** A click goes on with the game, even where the browser refuses to lock the mouse. */
@@ -176,6 +184,7 @@ export default class Hud extends Behaviour {
   onUpdate(dt: number) {
     const player = G.player
     if (!this.root || !player) return
+    if (this.input.pressed('KeyP')) { Quality.change(this.world); this.showGraphics(true) }
     if (this.shopOpen) this.updateShop()
     this.updateCity()
     this.el.title!.style.opacity = G.started ? '0' : '1'

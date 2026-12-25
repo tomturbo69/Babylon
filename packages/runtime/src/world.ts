@@ -12,7 +12,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Scene } from '@babylonjs/core/scene'
 import type { AssetSource } from './assets'
 import { completeEntity, defaultEnvironment, defaultPostFx } from './defaults'
-import { speedUpDrawing } from './drawcost'
+import { markMaterialsAtOnce, speedUpDrawing } from './drawcost'
 import { EntityRuntime, type EntityServices } from './entity'
 import { EnvironmentController } from './environment'
 import { GeometryLibrary } from './geometry'
@@ -86,6 +86,7 @@ export class World {
     // The map lets Babylon find the meshes of a material without asking every mesh.
     const scene = new Scene(engine, { useMaterialMeshMap: true })
     scene.skipPointerMovePicking = true
+    markMaterialsAtOnce(scene)
     // The null engine used by tests and headless checks has no render targets.
     const gpu = !!(engine as { _gl?: unknown })._gl
     const materials = new MaterialLibrary(scene, assets, log, () => this.clock)
@@ -124,6 +125,7 @@ export class World {
       // Scripts may have left meshes, observers, textures or changed settings behind; only a new scene is certain to have none.
       this.disposeStage(this.stage)
       this.stage = this.createStage()
+      this.share = 1
     }
     const { scene, environment, models } = this.stage
     // Every new material and light would otherwise make Babylon visit all meshes again.
@@ -188,6 +190,20 @@ export class World {
 
   /** Loads an environment texture before it is needed. `setEnvironment` with the same `iblTexture` then takes effect without a pause. */
   prepareEnvironment(iblTexture: string): Promise<BaseTexture | null> { return this.stage.environment.prepare(iblTexture) }
+
+  /**
+   * How much is drawn while playing, from 0.1 to 1. Less shortens draw distances and the reach of the sun's shadows, and below 0.75 leaves
+   * out ambient occlusion and sun shafts. For a graphics setting of the game.
+   */
+  get detail(): number { return this.share }
+  set detail(value: number) {
+    const share = Math.min(1, Math.max(0.1, value))
+    if (!(share !== this.share)) return
+    this.share = share
+    this.applyDetail()
+  }
+  private share = 1
+  private applyDetail(): void { this.stage.batcher.reach = this.share; this.stage.shadows.setReach(this.share) }
 
   getNode(id: string): TransformNode | undefined { return this.entities.get(id)?.node }
   /** The entity a Babylon node belongs to, e.g. a mesh deep inside a model. */
@@ -262,7 +278,8 @@ export class World {
     if (filling && performance.now() - this.drawn < 2000) return
     try {
       this.cameraFx ??= this.findPostFx()
-      postFx.update(scene.activeCamera, this.cameraFx.fx, this.cameraFx.key)
+      const { fx, key } = this.cameraFx, plain = this.share < 0.75
+      postFx.update(scene.activeCamera, plain ? { ...fx, ssao: false, sunShafts: 0 } : fx, plain ? `${key}|plain` : key)
       scene.render()
     } catch (e) { this.report(e) }
     if (filling) this.drawn = performance.now()

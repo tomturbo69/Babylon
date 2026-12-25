@@ -42,6 +42,8 @@ interface BodyRecord {
   prevPos: Vector3; prevRot: Quaternion; curPos: Vector3; curRot: Quaternion
   /** What the node held when we last wrote it; any difference means a script moved it. */
   seenPos: Vector3; seenRot: Quaternion; moved: boolean
+  /** Kept here because Havok takes long to answer. */
+  motion: PhysicsMotionType
 }
 
 /** Contact between two bodies. Havok reports every contact point; scripts hear about the pair. */
@@ -110,9 +112,11 @@ export class PhysicsWorld {
     body.setCollisionEndedCallbackEnabled(true)
     const rot = node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation)
     const record: BodyRecord = {
-      id, body, shapes: built.all, node, dynamic: cfg.body === 'dynamic', def: entity.def, moved: false,
+      id, body, shapes: built.all, node, dynamic: cfg.body === 'dynamic', def: entity.def, moved: false, motion,
       prevPos: node.position.clone(), prevRot: rot.clone(), curPos: node.position.clone(), curRot: rot.clone(), seenPos: node.position.clone(), seenRot: rot.clone(),
     }
+    const setMotionType = body.setMotionType.bind(body)
+    body.setMotionType = (type, instance) => { setMotionType(type, instance); record.motion = type }
     this.records.set(id, record)
     this.byBody.set(body, id)
     if (cfg.trigger && motion === PhysicsMotionType.STATIC) this.freshTriggers.add(record)
@@ -223,7 +227,7 @@ export class PhysicsWorld {
     const zones = [...this.freshTriggers].map(box)
     this.freshTriggers.clear()
     for (const r of this.records.values()) {
-      if (r.body.motionType === PhysicsMotionType.STATIC) continue
+      if (r.motion === PhysicsMotionType.STATIC) continue
       const [min, max] = box(r)
       if (zones.some(([from, to]) => [0, 1, 2].every(i => min[i]! <= to[i]! && max[i]! >= from[i]!))) havok.HP_Body_SetActivationState(id(r), havok.ActivationState.ACTIVE)
     }
@@ -234,12 +238,12 @@ export class PhysicsWorld {
     this.parents.forEach(p => { p.moved = false })
     const checked = new Set<TransformNode>()
     for (const r of this.records.values()) {
-      if (r.def.static && !r.dynamic && r.body.motionType === PhysicsMotionType.STATIC) continue
+      if (r.def.static && !r.dynamic && r.motion === PhysicsMotionType.STATIC) continue
       const parent = r.node.parent as TransformNode | null
       // A simulated body is not carried along by its parent.
       const carried = parent !== null && !r.dynamic && this.parentMoved(parent, checked)
       // Kinematic bodies aim for the node's world position, which Babylon would otherwise refresh once per frame, not per step.
-      if (r.body.motionType === PhysicsMotionType.ANIMATED) { r.node.computeWorldMatrix(true); continue }
+      if (r.motion === PhysicsMotionType.ANIMATED) { r.node.computeWorldMatrix(true); continue }
       const q = r.node.rotationQuaternion ??= Quaternion.FromEulerVector(r.node.rotation)
       if (carried || !r.node.position.equals(r.seenPos) || !q.equals(r.seenRot)) {
         r.moved = true

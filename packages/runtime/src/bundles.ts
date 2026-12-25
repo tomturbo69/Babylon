@@ -126,6 +126,8 @@ class Bundle {
 export class Bundles {
   /** Set when other meshes have to be drawn than before. */
   dirty = false
+  /** Multiplies every draw distance. */
+  reach = 1
   private readonly members = new Map<Bundleable, Member>()
   private readonly bundles = new Set<Bundle>()
   private readonly byMesh = new Map<AbstractMesh, Bundle>()
@@ -163,13 +165,15 @@ export class Bundles {
     const start = performance.now()
     while (this.queue.length && performance.now() - start < BUDGET) this.build(this.queue.pop()!)
     let n = 0
+    const looks = this.bundles.size > 16 ? 32 : 8
     for (const bundle of this.bundles) {
       if (!bundle.live) { this.activate(bundle); continue }
-      if (n++ % 8 !== this.frame % 8) continue
-      for (const member of [...bundle.members]) if (!this.fits(member)) this.release(member.batch)
+      const turn = n++
+      if (turn % 8 !== this.frame % 8) continue
+      if (turn % looks === this.frame % looks) for (const member of [...bundle.members]) if (!this.fits(member)) this.release(member.batch)
       if (!bundle.drawDistance || !eye) continue
       const { min: a, max: b } = bundle, x = Math.max(a.x - eye.x, 0, eye.x - b.x), y = Math.max(a.y - eye.y, 0, eye.y - b.y), z = Math.max(a.z - eye.z, 0, eye.z - b.z)
-      const far = x * x + y * y + z * z > bundle.drawDistance ** 2
+      const far = x * x + y * y + z * z > (bundle.drawDistance * this.reach) ** 2
       if (far !== bundle.far) { bundle.far = far; bundle.mesh.isVisible = !far; this.dirty = true }
     }
   }

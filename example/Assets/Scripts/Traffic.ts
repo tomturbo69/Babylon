@@ -1,6 +1,7 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { BLOCKS, CURB, LANES, PITCH, blockCenter, roadLine } from './lib/layout'
+import { Quality } from './lib/graphics'
 import { G } from './lib/state'
 import { CAST, anyone, personFile, type Part } from './lib/people'
 import { Figure, Rider } from './lib/riders'
@@ -50,11 +51,12 @@ export default class Traffic extends Behaviour {
       return n
     }
     // All at once, behind the loading screen, so the models load side by side.
+    const share = Quality.crowd, few = (n: number) => Math.round(n * share)
     const count = <T>(n: number, make: (n: number) => Promise<T>) => Array.from({ length: n }, (_, k) => make(k))
     await Promise.all([
-      ...count(this.cars, async n => { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
-      ...count(this.parked, async n => { const c = await this.create(['Coupe', 'Stiletto', 'Sedan', 'Hatch', 'Muscle', 'Suv', 'Spider', 'Pickup', 'Sedan'][n % 9]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
-      ...count(this.people, async n => { const p = await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); if (p) this.placePerson(p, 8) }),
+      ...count(few(this.cars), async n => { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
+      ...count(few(this.parked), async n => { const c = await this.create(['Coupe', 'Stiletto', 'Sedan', 'Hatch', 'Muscle', 'Suv', 'Spider', 'Pickup', 'Sedan'][n % 9]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
+      ...count(few(this.people), async n => { const p = await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); if (p) this.placePerson(p, 8) }),
       ...RESERVE.map(part => person(this.pool, part, anyone(part))),
     ])
   }

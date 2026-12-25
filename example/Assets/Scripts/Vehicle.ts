@@ -1,5 +1,5 @@
-import { PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Vector3 } from '@babylonjs/core'
-import type { AbstractMesh, Mesh, TransformNode } from '@babylonjs/core'
+import { Mesh, PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Vector3 } from '@babylonjs/core'
+import type { AbstractMesh, TransformNode } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { HARM, PARTS } from './lib/body'
 import { glaze, paneCount, paneOf } from './lib/bodywork'
@@ -10,9 +10,10 @@ import type { Trail } from './lib/skids'
 import { G, type Attacker, type Target } from './lib/state'
 import { lampLit } from './lib/lamplight'
 import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
-import { CAR, cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn } from './lib/util'
+import { CAR, cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn, type Hit } from './lib/util'
 import { specOf, type Spec } from './lib/vehicles'
 
+const guess: Hit = { point: new Vector3(), normal: new Vector3(), distance: 0, id: undefined }
 export type Driver = 'none' | 'player' | 'traffic' | 'cop'
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const
 /** Suspension rays start this far above the ground line and reach this far below it. */
@@ -61,7 +62,7 @@ export default class Vehicle extends Behaviour implements Target {
   private nod = 0
   private lastSpeed = 0
 
-  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number; trail?: Trail | null }[] = []
+  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number; trail?: Trail | null; /** The ground it touched last. */ ground?: { point: Vector3; normal: Vector3 } | null }[] = []
   private lights: TransformNode[] = []
   private lamps: Lamps = {}
   private beam: AbstractMesh | null = null
@@ -97,6 +98,7 @@ export default class Vehicle extends Behaviour implements Target {
       // glTF X is mirrored.
       this.wheels.push({ node, rest: new Vector3(-node.position.x, node.position.y, node.position.z), radius: node.position.y, drop: 0 })
     }
+    this.shareWheels()
     for (const [x, z] of this.spec.feet ?? []) this.wheels.push({ node: null, rest: new Vector3(x, 0.4, z), radius: 0.4, drop: 0 })
     this.lights = ['SirenL', 'SirenR'].flatMap(n => nodes.find(x => x.name === n) ?? [])
     const parts = this.meshes.find(m => m.material?.name.startsWith('Parts') && m.getTotalVertices() > 0 && !WHEELS.some(w => m.name.startsWith(w) || m.parent?.name === w))
@@ -107,6 +109,23 @@ export default class Vehicle extends Behaviour implements Target {
     this.reset()
     G.cars.add(this)
     G.targets.set(this.entity.id, this)
+  }
+  private step = 0
+  /** Where the ray between `from` and `to` meets the ground of the last look. */
+  private recall(ground: { point: Vector3; normal: Vector3 } | null): Hit | null {
+    if (!ground) return null
+    to.subtractToRef(from, guess.point)
+    const { point, normal } = ground, length = guess.point.length(), slope = Vector3.Dot(guess.point, normal), t = ((point.x - from.x) * normal.x + (point.y - from.y) * normal.y + (point.z - from.z) * normal.z) / slope
+    if (!(t >= 0 && t <= 1)) return null
+    guess.point.scaleInPlace(t).addInPlace(from)
+    guess.normal.copyFrom(normal)
+    guess.distance = t * length
+    return guess
+  }
+  /** One shape for all four wheels, so that they are drawn together. Those on the right are the same, turned round. */
+  private shareWheels() {
+    const [first, ...others] = this.wheels.map(w => w.node && [w.node, ...w.node.getChildMeshes(false)].find((m): m is Mesh => m instanceof Mesh && m.getTotalVertices() > 0))
+    if (first?.geometry) for (const m of others) if (m && m.geometry !== first.geometry) first.geometry.applyToMesh(m)
   }
   private readonly home = new Vector3()
   private readonly homeTurn = new Quaternion()
@@ -267,13 +286,17 @@ export default class Vehicle extends Behaviour implements Target {
 
     this.grounded = 0
     let slide = 0
+    // Traffic far away feels for the road less often. In between the road is taken to go on as it was.
+    const roughly = this.driver === 'traffic' && this.runaway <= 0 && !!G.camera && Vector3.DistanceSquared(G.camera.node.position, this.node.position) > 55 ** 2
+    this.step++
     // Only on the roads of the city, and not for everyone who stops at a light.
     const marks = spec.mode === 'car' && (this.driver === 'player' || this.driver === 'cop') ? G.effects?.skids : null
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!, front = i < 2
       turn(q, w.rest.x, RAY_TOP, w.rest.z, from).addInPlace(this.node.position)
       turn(q, w.rest.x, -DROOP, w.rest.z, to).addInPlace(this.node.position)
-      const hit = cast(scene, from, to, body)
+      const hit = roughly && (this.step + i) % 3 ? this.recall(w.ground ?? null) : cast(scene, from, to, body)
+      if (roughly) { if (!hit) w.ground = null; else if (w.ground) { w.ground.point.copyFrom(hit.point); w.ground.normal.copyFrom(hit.normal) } else w.ground = { point: hit.point.clone(), normal: hit.normal.clone() } }
       if (!hit) { w.drop = damp(w.drop, DROOP, 12, dt); w.trail = null; continue }
       this.grounded++
       const squeeze = RAY_TOP + DROOP - hit.distance
@@ -358,7 +381,7 @@ export default class Vehicle extends Behaviour implements Target {
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!
       if (!w.node) continue
-      w.node.rotation.set(this.roll, i < 2 ? -this.angle : 0, 0)
+      w.node.rotation.set(i % 2 ? -this.roll : this.roll, (i < 2 ? -this.angle : 0) + (i % 2 ? Math.PI : 0), 0)
       w.node.position.y = damp(w.node.position.y, w.rest.y - clamp(w.drop, -0.12, DROOP), 25, dt)
     }
     const p = this.node.position, fx = G.effects

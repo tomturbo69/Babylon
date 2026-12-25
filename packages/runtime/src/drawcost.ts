@@ -2,6 +2,8 @@ import type { Matrix } from '@babylonjs/core/Maths/math.vector'
 import type { Effect } from '@babylonjs/core/Materials/effect'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
 import type { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cascadedShadowGenerator'
+import type { Material } from '@babylonjs/core/Materials/material'
+import type { Scene } from '@babylonjs/core/scene'
 import type { Light } from '@babylonjs/core/Lights/light'
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import type { Mesh } from '@babylonjs/core/Meshes/mesh'
@@ -66,5 +68,33 @@ export function bindCascadesOnce(csm: CascadedShadowGenerator): void {
     if (k && k.version === version && k.index === index && k.frame === frame && scene.shadowsEnabled && csm.getLight().shadowEnabled) { effect.setDepthStencilTexture(`shadowTexture${index}`, csm.getShadowMap()); return }
     if (k) { k.version = version; k.index = index; k.frame = frame } else known.set(effect, { version, index, frame })
     bind(index, effect)
+  }
+}
+
+/**
+ * When something about the surroundings changes, such as the reflections, Babylon searches all meshes once for each material. In a city
+ * that takes a third of a second. Here the meshes are sorted by material once, and each material only looks at its own.
+ */
+export function markMaterialsAtOnce(scene: Scene): void {
+  const mark = scene.markAllMaterialsAsDirty.bind(scene)
+  scene.markAllMaterialsAsDirty = (flag, predicate) => {
+    if (scene.blockMaterialDirtyMechanism) return
+    const all = scene.meshes, users = new Map<Material, Set<AbstractMesh>>()
+    for (const mesh of all) for (const subMesh of mesh.subMeshes ?? []) {
+      const wrappers = (subMesh as unknown as { _drawWrappers: unknown[] })._drawWrappers
+      for (let pass = 0; pass < wrappers.length; pass++) {
+        const material = wrappers[pass] ? subMesh.getMaterial(true, pass) : null
+        if (!material) continue
+        const own = users.get(material)
+        if (own) own.add(mesh); else users.set(material, new Set([mesh]))
+      }
+    }
+    try {
+      mark(flag, material => {
+        if (predicate && !predicate(material)) return false
+        scene.meshes = [...users.get(material) ?? []]
+        return true
+      })
+    } finally { scene.meshes = all }
   }
 }
