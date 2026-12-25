@@ -159,7 +159,7 @@ void surface(inout Surface s) {
     vec2 size = mix(vec2(1.2, 0.6), vec2(0.4), step(3.2, edge)), q = p / size;
     q.x += 0.5 * mod(floor(q.y), 2.0) * (1.0 - step(3.2, edge));
     vec2 id = floor(q), rim = (0.5 - abs(fract(q) - 0.5)) * size;
-    float own = hash21(id + 17.0), soft_ = max(w.x, w.y), gap = smoothstep(0.012 + soft_, 0.004, min(rim.x, rim.y)) * min(1.0, 0.016 / (0.008 + soft_)) * near;
+    float own = hash21(id + 17.0), soft_ = max(w.x, w.y), gap = smoothstep(0.010 + 0.6 * soft_, 0.004, min(rim.x, rim.y)) * min(1.0, 0.016 / (0.008 + 0.7 * soft_)) * near;
     // Crystals: each slab is cut from another part of the block.
     vec3 fleck = texture(walkColor, p * 1.9 + own * 7.0).rgb, coarse = texture(walkColor, p * 0.55 + own * 3.0).rgb;
     float speck = (valueNoise(p * 160.0) - 0.5) * clamp(1.0 - w.x * 120.0, 0.0, 1.0);

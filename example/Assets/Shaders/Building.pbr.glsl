@@ -104,21 +104,82 @@ vec4 display(vec2 at, vec3 ray, vec2 size, float rnd, float w) {
     return cloth > 0.02 ? vec4(c, cloth) : vec4(plaster, skin);
   }
   if (kind < 0.80) {
-    // Three shelves with boxes, records or bottles.
-    float y = h.y - base, shelf = floor(y / 0.62), v = fract(y / 0.62) * 0.62, wide = 0.13 + 0.17 * fract(rnd * 37.0 + shelf * 0.37), k = floor(h.x / wide), own = hash21(vec2(k, shelf + rnd * 60.0));
+    // Shelves in front of a panel. Every bay of 1.3 m holds one sort of goods: record sleeves, bottles or boxes.
+    float y = h.y - base, shelf = floor(y / 0.62), v = fract(y / 0.62) * 0.62, bay_ = floor(h.x / 1.3), bx = h.x - bay_ * 1.3;
     if (shelf > 2.5) return vec4(0.0);
-    if (v > 0.585) return vec4(0.70, 0.66, 0.60, 1.0);
-    float x = fract(h.x / wide) - 0.5, thing = step(v, 0.20 + 0.30 * own) * (1.0 - smoothstep(0.40, 0.40 + soft / wide, abs(x))) * step(0.12, own);
-    vec3 c = gaudy(own * 13.0) * (0.75 + 0.25 * step(0.10, abs(v - 0.13)));
-    return vec4(mix(c, vec3(0.45, 0.42, 0.40), clamp(soft * 5.0 - 0.3, 0.0, 0.7)), thing);
+    float sort = hash21(vec2(bay_ + 5.0, shelf * 0.5 + rnd * 60.0)), far = clamp(soft * 5.0 - 0.3, 0.0, 0.8);
+    // The lamp sits above: each board shades what is right below it, and goods shade the panel behind them.
+    float under = mix(0.42, 1.0, smoothstep(0.585, 0.30, v)), post = smoothstep(0.022 + soft, 0.022, min(bx, 1.3 - bx));
+    if (v > 0.585) return vec4(vec3(0.62, 0.55, 0.46) * (0.75 + 0.35 * smoothstep(0.585, 0.62, v)), 1.0);
+    vec3 back = mix(vec3(0.34, 0.27, 0.22), vec3(0.42, 0.40, 0.38), step(0.5, fract(rnd * 23.0))) * under;
+    back *= 1.0 - 0.08 * step(0.5, fract(h.x * 6.0)) * (1.0 - far);
+    back = mix(back, vec3(0.50, 0.44, 0.37) * under, post);
+    float wide = sort < 0.36 ? 0.325 : sort < 0.68 ? 0.108 : 0.1625 + 0.0542 * step(0.84, sort), k = floor(bx / wide), x = bx - (k + 0.5) * wide;
+    float own = hash21(vec2(k + bay_ * 17.0, shelf + rnd * 60.0)), own2 = fract(own * 57.0), thing = 0.0;
+    vec3 c = gaudy(own * 13.0);
+    if (sort < 0.36) {
+      // Sleeves lean against the panel; the art is a sun, stripes or a portrait-like blot, with a line of lettering.
+      vec2 q = vec2(x, v - 0.165);
+      thing = (1.0 - smoothstep(0.148, 0.148 + soft, abs(q.x))) * (1.0 - smoothstep(0.150, 0.150 + soft, abs(q.y)));
+      vec3 second = gaudy(own * 13.0 + 0.37 + 0.3 * own2);
+      float art = own2 < 0.34 ? 1.0 - smoothstep(0.075, 0.075 + soft, length(q - vec2(0.0, 0.02))) : own2 < 0.67 ? smoothstep(0.45, 0.55, fract((q.x + q.y) * 11.0)) : 1.0 - smoothstep(0.05, 0.05 + soft, length(q * vec2(1.0, 0.72) - vec2(0.02, 0.01)));
+      c = mix(mix(c, c * 0.45, smoothstep(0.12, -0.15, q.y)), second, art * 0.9);
+      c = mix(c, vec3(0.92, 0.88, 0.80), inBand(q.y - 0.118, 0.011, soft) * step(abs(q.x), 0.05 + 0.08 * own) * (1.0 - far));
+      c *= 0.82 + 0.25 * smoothstep(-0.15, 0.15, q.y);
+    } else if (sort < 0.68) {
+      // Bottles: shoulders, a neck, a cap, a paper label and the glare of the lamp along one side.
+      float tall = 0.27 + 0.10 * fract(own * 7.0 + sort * 3.0), r = mix(0.041, 0.014, smoothstep(tall * 0.60, tall * 0.76, v));
+      thing = (1.0 - smoothstep(r, r + soft * 0.6, abs(x))) * step(v, tall) * step(0.07, own);
+      vec3 liquor = own2 < 0.3 ? vec3(0.05, 0.16, 0.07) : own2 < 0.6 ? vec3(0.42, 0.17, 0.035) : own2 < 0.8 ? vec3(0.50, 0.52, 0.50) : vec3(0.30, 0.04, 0.05);
+      float round_ = cos(clamp(x / r, -1.0, 1.0) * 1.4);
+      c = liquor * (0.45 + 0.75 * round_);
+      float label = inBand(v - tall * 0.30, tall * 0.15, soft);
+      c = mix(c, mix(vec3(0.80, 0.75, 0.62), gaudy(own * 5.0), step(abs(v - tall * 0.30), tall * 0.05)) * (0.35 + 0.65 * round_), label);
+      c = mix(c, gaudy(own * 9.0) * (0.4 + 0.6 * round_), step(tall * 0.91, v));
+      c += vec3(0.55) * (1.0 - smoothstep(0.0025, 0.006 + soft * 0.4, abs(x + r * 0.45))) * (1.0 - label) * (1.0 - far);
+    } else {
+      // Boxes show their front and, off to the side, one flank.
+      float tall = 0.17 + 0.26 * fract(own * 7.0), half_ = wide * (0.36 + 0.10 * own2), turn = clamp(-ray.x / max(ray.z, 0.3), -0.8, 0.8) * 0.05, front = 1.0 - smoothstep(half_, half_ + soft, abs(x));
+      float flank = step(abs(x - sign(turn) * half_), abs(turn)) * step(0.0, (x - sign(turn) * half_) * turn);
+      thing = max(front, flank) * step(v, tall) * step(0.09, own);
+      float line = v / tall;
+      c = mix(c, vec3(0.90, 0.86, 0.78), step(0.62, line) * step(line, 0.84) * step(abs(x), half_ * 0.8) * step(0.35, own2));
+      c = mix(c, gaudy(own * 13.0 + 0.4), max(step(line, 0.16), (1.0 - smoothstep(0.0, soft, length(vec2(x, v - tall * 0.40)) - 0.032)) * step(own2, 0.6)));
+      c = mix(c, vec3(0.10, 0.09, 0.12), inBand(line - 0.73, 0.03, soft * 4.0) * step(abs(x), half_ * 0.55) * step(0.35, own2) * (1.0 - far));
+      c *= mix(0.42, 0.85 + 0.2 * line, front);
+    }
+    // A soft shadow on the panel around whatever stands in front of it.
+    back *= 1.0 - 0.35 * smoothstep(0.34, 0.05, v);
+    c = mix(c, vec3(0.42, 0.36, 0.33), far * 0.8) * mix(0.62, 1.0, under);
+    return vec4(mix(back, c, thing * (1.0 - post)), 1.0);
   }
   // Posters on a board.
   float k = floor(h.x / 1.3), own = hash21(vec2(k, rnd * 90.0));
   vec2 q = vec2((fract(h.x / 1.3) - 0.5) * 1.3, h.y + 0.25);
   float sheet = (1.0 - smoothstep(0.48, 0.48 + soft, abs(q.x))) * (1.0 - smoothstep(0.70, 0.70 + soft, abs(q.y)));
-  vec3 c = mix(gaudy(own * 5.0), gaudy(own * 5.0 + 0.4), smoothstep(-0.5, 0.6, q.y));
-  c = mix(c, vec3(0.95, 0.88, 0.55), 1.0 - smoothstep(0.24, 0.24 + soft, length(q - vec2(0.0, 0.18))));
-  c = mix(c, vec3(0.08, 0.07, 0.12), step(q.y, -0.42) * step(abs(q.x), 0.36) * step(0.35, fract(q.y * 9.0)));
+  float seedling = fract(own * 41.0), rise = q.y - 0.12, wash = smoothstep(-0.5, 0.6, q.y);
+  vec3 c = mix(gaudy(own * 5.0), gaudy(own * 5.0 + 0.4), wash);
+  if (seedling < 0.5) {
+    // A sun sinking in bands behind the sea, and a palm in front of it.
+    c = mix(vec3(0.95, 0.42, 0.24), vec3(0.24, 0.10, 0.40), smoothstep(-0.25, 0.65, q.y));
+    float sun = 1.0 - smoothstep(0.25, 0.25 + soft, length(vec2(q.x, rise)));
+    sun *= step(0.30 * clamp(0.6 - rise * 4.0, 0.0, 1.0), fract(rise * 16.0));
+    c = mix(c, mix(vec3(1.0, 0.36, 0.42), vec3(1.0, 0.84, 0.36), smoothstep(-0.2, 0.25, rise)), sun);
+    c = mix(c, vec3(0.05, 0.20, 0.32) + vec3(0.7, 0.35, 0.2) * step(0.82, fract(q.y * 23.0)) * step(abs(q.x), 0.22), step(q.y, -0.10));
+    vec2 t = q - vec2(-0.20 + 0.10 * (q.y + 0.1) * (q.y + 0.1), 0.24);
+    float leaf = atan(t.y, t.x), frond = 0.20 * (0.45 + 0.55 * abs(sin(leaf * 3.5 + own * 6.0))) * (1.0 - 0.35 * smoothstep(0.0, -1.5, leaf));
+    float palm = max(1.0 - smoothstep(frond, frond + soft, length(t)), (1.0 - smoothstep(0.012, 0.012 + soft, abs(t.x))) * step(t.y, 0.0) * step(-0.42, q.y));
+    c = mix(c, vec3(0.03, 0.02, 0.06), palm);
+  } else if (seedling < 0.8) {
+    // Slanting stripes and a big disc, as every record company printed them.
+    c = mix(vec3(0.92, 0.86, 0.72), gaudy(own * 5.0 + floor(clamp((q.x + q.y * 0.6) * 9.0, -3.0, 3.0)) * 0.17), step(abs(q.x + q.y * 0.6), 0.33));
+    c = mix(c, vec3(0.06, 0.06, 0.08), 1.0 - smoothstep(0.19, 0.19 + soft, length(q - vec2(0.05, 0.16))));
+    c = mix(c, gaudy(own * 9.0), 1.0 - smoothstep(0.06, 0.06 + soft, length(q - vec2(0.05, 0.16))));
+  } else c = mix(c, vec3(0.95, 0.88, 0.55), 1.0 - smoothstep(0.24, 0.24 + soft, length(q - vec2(0.0, 0.18))));
+  // Lettering of different lengths, and the white edge of the paper.
+  float row_ = floor(q.y * 9.0), word = 0.18 + 0.2 * hash21(vec2(row_, own * 30.0));
+  c = mix(c, seedling < 0.5 ? vec3(0.96, 0.90, 0.78) : vec3(0.08, 0.07, 0.12), step(q.y, -0.44) * step(-0.64, q.y) * step(abs(q.x), word) * step(0.35, fract(q.y * 9.0)) * (0.35 + 0.65 * step(0.25, fract(q.x * 13.0 + row_ * 0.3))));
+  c = mix(c, vec3(0.90, 0.87, 0.80), max(step(0.455, abs(q.x)), step(0.675, abs(q.y))));
   return vec4(c, sheet);
 }
 
@@ -306,7 +367,7 @@ void surface(inout Surface s) {
   float lit = step(ground ? 0.2 : 0.58, fract(rnd * 3.7));
   vec3 bulb = mix(vec3(1.0, 0.60, 0.26), vec3(0.72, 0.86, 1.0), step(0.84, fract(rnd * 17.0)));
   if (ground) bulb = mix(vec3(1.0, 0.42, 0.62), vec3(0.45, 0.85, 1.0), fract(rnd * 9.0));
-  s.emissive = inside * bulb * mix(lit, 0.42, blur) * isGlass * night * (ground ? 2.4 : 1.5) * (0.4 + 0.8 * fract(rnd * 31.0));
+  s.emissive = inside * bulb * mix(lit, 0.42, blur) * isGlass * night * (ground ? 1.75 : 1.5) * (0.4 + 0.8 * fract(rnd * 31.0));
   // By day the lamps in the shops still count in the shade.
   if (ground) s.emissive += inside * vec3(1.0, 0.88, 0.72) * isGlass * (1.0 - night) * mix(0.26, 0.20, shown);
   s.emissive += s.albedo * lampLight(p, n) * night * (1.0 - isGlass);
