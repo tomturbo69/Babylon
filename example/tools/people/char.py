@@ -20,6 +20,8 @@ else:
     if len(meshes) > 1:
         only(meshes[0]); [m.select_set(True) for m in meshes]; bpy.ops.object.join()
     mesh = view.objects.active if len(meshes) > 1 else meshes[0]; only(mesh)
+    if os.path.exists(mode + '.shape.json'): # Another head, other features: see face.py, thai.py
+        sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import face; mesh = face.shape(arm, mesh, json.load(open(mode + '.shape.json'))); only(mesh)
     # A loose grip, baked into the shape because the finger bones go away.
     for b in arm.pose.bones:
         n = b.name.replace('Bip01 ', '')

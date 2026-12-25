@@ -1,0 +1,55 @@
+{
+  "formatVersion": 1,
+  "name": "ThaiPickup",
+  "entities": [
+    {
+      "id": "thaipickup",
+      "name": "ThaiPickup",
+      "parent": null,
+      "enabled": true,
+      "transform": {
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      "components": {
+        "mesh": {
+          "kind": "model",
+          "src": "Assets/Models/Vehicles/ThaiPickup.glb",
+          "castShadows": true,
+          "receiveShadows": true
+        },
+        "physics": {
+          "body": "dynamic",
+          "shape": "box",
+          "mass": 2000,
+          "friction": 0.3,
+          "restitution": 0.1,
+          "linearDamping": 0.02,
+          "angularDamping": 0.4
+        },
+        "scripts": [
+          {
+            "src": "Assets/Scripts/Vehicle.ts",
+            "enabled": true,
+            "props": {
+              "kind": "ThaiPickup"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

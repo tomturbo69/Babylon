@@ -244,7 +244,7 @@ for (const [x, z, yaw, length, height] of [[roadLine(3), blockCenter(0) - 5, 0, 
 }
 
 // --- Airport island, army base and marina ------------------------------------------------------------------------------
-const MASS = { Superbike: 235, Chopper: 290, Enduro: 140, Limo: 2100, Stiletto: 1250, Spider: 1150, Hatch: 900, Suv: 1900, Pickup: 1900, Van: 2100, Ambulance: 2400, Swatvan: 4200, Tank: 24000, Helicopter: 1500, PoliceHeli: 1500, Skyhopper: 1100, Caribe: 4800, Speedboat: 2600 }
+const MASS = { Superbike: 235, Chopper: 290, Enduro: 140, Limo: 2100, Stiletto: 1250, Spider: 1150, Hatch: 900, Suv: 1900, Pickup: 1900, Van: 2100, Ambulance: 2400, Swatvan: 4200, Tank: 24000, Helicopter: 1500, PoliceHeli: 1500, Skyhopper: 1100, Caribe: 4800, Speedboat: 2600, ThaiTaxi: 1320, ThaiTaxiDuo: 1320, Altis: 1300, ThaiPickup: 2000, ThaiSuv: 2100, TukTuk: 420, WinBike: 105, DeliveryBike: 130, CityBus: 9500, ThaiPolice: 1380 }
 const FLIES = { heli: 'Aircraft', plane: 'Aircraft', tank: 'Tank', boat: 'Boat', car: 'Vehicle' }
 function vehicle(name, props = {}) {
   return { mesh: model(`Vehicles/${name}`), physics: { body: 'dynamic', shape: 'box', mass: MASS[name] ?? 1500, friction: 0.3, restitution: 0.1, linearDamping: 0.02, angularDamping: 0.4 }, ...scripts({ src: FLIES[SPECS[name].mode], props: { kind: name, ...props } }) }

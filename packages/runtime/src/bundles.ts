@@ -8,6 +8,7 @@ import { Geometry } from '@babylonjs/core/Meshes/geometry'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { Scene } from '@babylonjs/core/scene'
 import { setMaterial } from './materials'
+import { SurfaceShaderPlugin } from './shaderPlugin'
 import type { ShadowController } from './shadows'
 
 /** Metres. Bundles are larger than the cells of batches: they exist to save draw calls, not triangles. */
@@ -40,12 +41,17 @@ export interface Bundleable {
 /** Textures a bundle can take over, because they lie on the first set of texture coordinates. */
 const TEXTURES = ['albedoTexture', 'bumpTexture', 'metallicTexture'] as const
 const isTextured = (m: PBRMaterial) => TEXTURES.some(t => m[t])
+const surfaceOf = (m: PBRMaterial) => (m.pluginManager as unknown as { _plugins: object[] } | null)?._plugins.find((p): p is SurfaceShaderPlugin => p instanceof SurfaceShaderPlugin)
+const SURFACE = 'surface:'
 interface Member { batch: Bundleable; version: number; start: number; count: number; look: string; albedo: Color3; since: number; left: number; bundle: Bundle | null }
 
 /** The parts of a material that have to be equal. The colour is not one of them, because it goes into the vertices. Null when it cannot be bundled. */
 function lookOf(material: Material | null): string | null {
   if (!(material instanceof PBRMaterial) || material.needAlphaBlending() || material.needAlphaTesting() || material.alpha !== 1 || material.wireframe || material.isFrozen) return null
   const m = material as PBRMaterial & { _disableLighting?: boolean }
+  // A surface shader knows the world position and the texture coordinates, so its material itself can draw a bundle. One that moves vertices cannot: it sees them before the transform.
+  const surface = surfaceOf(m)
+  if (surface) return surface.shader.vertex.trim() || Object.hasOwn(m, 'bindForSubMesh') ? null : `${SURFACE}${m.uniqueId}`
   const coat = m.clearCoat
   if (coat.isEnabled && (coat.texture || coat.textureRoughness || coat.bumpTexture || coat.isTintEnabled)) return null
   if (m.sheen.isEnabled || m.anisotropy.isEnabled || m.iridescence.isEnabled || m.subSurface.isRefractionEnabled || m.subSurface.isTranslucencyEnabled || m.detailMap.isEnabled) return null
@@ -76,7 +82,7 @@ class Bundle {
     const parts = members.map(m => m.batch.parts())
     let vertices = 0, length = 0
     members.forEach(({ batch: { mesh } }, i) => { vertices += mesh.getTotalVertices() * parts[i]!.length; length += mesh.getTotalIndices() * parts[i]!.length })
-    const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), colors = new Uint16Array(vertices * 4), indices = this.indices = new Uint32Array(length), uvs = isTextured(material) ? new Float32Array(vertices * 2) : null
+    const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), colors = new Uint16Array(vertices * 4), indices = this.indices = new Uint32Array(length), uvs = isTextured(material) || surfaceOf(material) ? new Float32Array(vertices * 2) : null
     let v = 0, i = 0
     members.forEach((member, k) => {
       const { mesh } = member.batch, p = mesh.getVerticesData(VertexBuffer.PositionKind)!, n = mesh.getVerticesData(VertexBuffer.NormalKind)!, c = mesh.getVerticesData(VertexBuffer.ColorKind), from = mesh.getIndices()!, uv = uvs && mesh.getVerticesData(VertexBuffer.UVKind)!
@@ -193,7 +199,7 @@ export class Bundles {
 
   private fits({ batch, version, look, albedo }: Member): boolean {
     const m = batch.shared as PBRMaterial | null
-    return batch.version === version && !!m && lookOf(m) === look && m.albedoColor.equals(albedo)
+    return batch.version === version && !!m && lookOf(m) === look && (look.startsWith(SURFACE) || m.albedoColor.equals(albedo))
   }
 
   private search(batches: Iterable<Bundleable>): void {
@@ -207,9 +213,10 @@ export class Bundles {
       const { mesh } = batch, look = lookOf(batch.shared), single = mesh.thinInstanceCount === 1
       if (!look || mesh.getTotalVertices() * mesh.thinInstanceCount > (single ? LARGE_SINGLE : LARGE) || !mesh.isVerticesDataPresent(VertexBuffer.NormalKind) || !mesh.getIndices()?.length) continue
       // Many copies of something with textures are drawn best as they are.
+      if (look.startsWith(SURFACE) && !mesh.isVerticesDataPresent(VertexBuffer.UVKind)) continue
       if (isTextured(batch.shared as PBRMaterial) && (!single || !mesh.isVerticesDataPresent(VertexBuffer.UVKind) || mesh.isVerticesDataPresent(VertexBuffer.TangentKind))) continue
       member.look = look
-      member.albedo = (batch.shared as PBRMaterial).albedoColor.clone()
+      member.albedo = look.startsWith(SURFACE) ? Color3.White() : (batch.shared as PBRMaterial).albedoColor.clone()
       const { m } = batch.parts()[0]!.world, distance = batch.drawDistance ? DISTANCES.find(d => d >= batch.drawDistance) ?? batch.drawDistance : 0
       const key = [Math.floor(m[12]! / CELL), Math.floor(m[14]! / CELL), +batch.castShadows, +batch.receiveShadows, mesh.sideOrientation, mesh.layerMask, distance, look].join('|')
       const group = groups.get(key)
@@ -247,6 +254,7 @@ export class Bundles {
   }
 
   private material(member: Member): PBRMaterial {
+    if (member.look.startsWith(SURFACE)) return member.batch.shared as PBRMaterial
     let entry = this.materials.get(member.look)
     if (!entry) {
       const scene = this.scene as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = scene._blockMaterialDirtyMechanism

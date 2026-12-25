@@ -177,7 +177,8 @@ export default class Vehicle extends Behaviour implements Target {
     lampLit(this.meshes)
     const nodes = this.node.getChildTransformNodes(false)
     if (this.spec.bike) this.mountBike(nodes)
-    else for (const name of WHEELS) {
+    else this.mountThree(nodes)
+    if (!this.spec.bike) for (const name of WHEELS) {
       const node = nodes.find(n => n.name === name)
       if (!node) continue
       node.rotationQuaternion = null
@@ -213,6 +214,15 @@ export default class Vehicle extends Behaviour implements Target {
     guess.normal.copyFrom(normal)
     guess.distance = t * length
     return guess
+  }
+  /** Three wheels: the front one stands on two springs close together, and the handlebar turns with it. */
+  private mountThree(nodes: TransformNode[]) {
+    const node = nodes.find(n => n.name === 'Wheel_F'), fork = nodes.find(n => n.name === 'Fork')
+    if (!node) return
+    const { y, z } = node.position
+    node.rotationQuaternion = null
+    this.wheels.push({ node, rest: new Vector3(-OUTRIGGER, y, z), radius: y, drop: 0 }, { node: null, rest: new Vector3(OUTRIGGER, y, z), radius: y, drop: 0 })
+    if (fork) this.fork = { node: fork, axis: fork.position.subtract(node.position).multiplyByFloats(0, 1, 1).normalize() }
   }
   /** One shape for all four wheels, so that they are drawn together. Those on the right are the same, turned round. */
   private shareWheels() {
@@ -478,6 +488,7 @@ export default class Vehicle extends Behaviour implements Target {
   onUpdate(dt: number) {
     if (dt <= 0) return
     this.roll += this.speed * dt / 0.36
+    if (this.fork && !this.tilt) Quaternion.RotationAxisToRef(this.fork.axis, -this.angle, this.fork.node.rotationQuaternion ??= new Quaternion())
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!
       if (!w.node) continue
