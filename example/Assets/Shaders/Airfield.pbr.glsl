@@ -7,6 +7,7 @@
 // @uniform float runway = -530.0 "Runway x"
 // @uniform float taxiway = -470.0 "Taxiway x"
 // @uniform float apron = -440.0 "Apron starts at x"
+// @uniform float shift = 0.0 "Metres to the east"
 // @uniform float halfLength = 310.0 "Half runway length"
 
 float hash21(vec2 p) {
@@ -37,7 +38,7 @@ void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0);
   s.emissive = vec3(0.0);
   s.metallic = 0.0;
-  vec2 p = s.worldPosition.xz;
+  vec2 p = s.worldPosition.xz - vec2(shift, 0.0);
   if (s.normal.y < 0.5) { s.albedo = vec3(0.25, 0.23, 0.2); s.roughness = 0.95; return; }
   float x = p.x - runway, t = p.x - taxiway, onRunway = band(x, 15.0) * band(p.y, halfLength);
   float links = max(max(band(p.y - 270.0, 7.0), band(p.y, 7.0)), band(p.y + 270.0, 7.0)) * step(runway, p.x) * step(p.x, apron + 4.0);
@@ -78,5 +79,5 @@ void surface(inout Surface s) {
   float ends = exp(-dot(last, last) * 6.0) * band(x, 14.0);
   vec2 blue = vec2(abs(t) - 7.0, mod(p.y, 20.0) - 10.0);
   s.emissive = night * (vec3(3.0, 2.1, 1.0) * lamp + vec3(0.2, 3.0, 0.8) * ends + vec3(0.1, 0.4, 3.0) * exp(-dot(blue, blue) * 9.0) * band(p.y, 277.0));
-  s.emissive += night * s.albedo * floodLight(s.worldPosition);
+  s.emissive += night * s.albedo * floodLight(s.worldPosition - vec3(shift, 0.0, 0.0));
 }

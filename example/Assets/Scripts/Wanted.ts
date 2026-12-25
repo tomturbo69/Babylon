@@ -1,16 +1,16 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
-import { roadLine } from './lib/layout'
+import type { Point } from './lib/net'
 import { G } from './lib/state'
+import { town } from './lib/town'
 import { angleDelta, cast, clamp, flatDistance } from './lib/util'
 import Aircraft from './Aircraft'
 import type Npc from './Npc'
-import type { Route } from './Traffic'
 import type Vehicle from './Vehicle'
 
 /** Heat needed for each star. */
 const STARS = [0, 14, 60, 140, 260, 430]
-interface Patrol { car: Vehicle; route: Route | null; crew: number; officers: Npc[]; stuck: number; back: number; look: number; sees: boolean }
+interface Patrol { car: Vehicle; /** The way to the hero, the point of it that is next, and seconds until it is worked out again. */ route: { way: Point[]; k: number; rest: number } | null; crew: number; officers: Npc[]; stuck: number; back: number; look: number; sees: boolean }
 const a = new Vector3(), b = new Vector3()
 
 /** Crimes raise the heat, heat brings police, and staying out of sight cools it down. */
@@ -88,7 +88,7 @@ export default class Wanted extends Behaviour {
     this.building = true
     this.dispatch = 2.5
     try {
-      const car = await G.traffic?.create(this.stars >= 5 && !this.patrols.some(q => q.car.kind === 'Tank') ? 'Tank' : this.stars >= 4 && !this.patrols.some(q => q.car.kind === 'Swatvan') ? 'Swatvan' : 'Police')
+      const car = await G.traffic?.create(this.stars >= 5 && !this.patrols.some(q => q.car.kind === 'Tank') ? 'Tank' : this.stars >= 4 && !this.patrols.some(q => q.car.kind === 'Swatvan') ? 'Swatvan' : town().police)
       if (!car) return
       const p: Patrol = { car, route: null, crew: 0, officers: [], stuck: 0, back: 0, look: 0, sees: false }
       this.patrols.push(p)
@@ -101,7 +101,7 @@ export default class Wanted extends Behaviour {
     for (const o of p.officers) if (!o.down) o.remove()
     p.officers.length = 0
     p.car.reset()
-    p.car.place(at.x, 0.15, at.z, at.yaw)
+    p.car.place(at.x, at.y + 0.15, at.z, at.yaw)
     p.car.driver = 'cop'
     p.car.handbrake = false
     p.car.siren = true
@@ -194,10 +194,12 @@ export default class Wanted extends Behaviour {
     let tx = target.x, tz = target.z, speed = 30
     if (!p.sees || far > 60) {
       const q = car.node.position
-      p.route ??= G.traffic!.chaseRoute(q, target)
-      const r = p.route, x = roadLine(r.i), z = roadLine(r.j)
-      if (Math.hypot(x - q.x, z - q.z) < 13) { r.way = G.traffic!.towards(r.i, r.j, target); r.i += r.way[0]; r.j += r.way[1] }
-      tx = roadLine(r.i); tz = roadLine(r.j)
+      if (!p.route || (p.route.rest -= dt) < 0) p.route = { way: town().net.route(q, target, false, q.y), k: 1, rest: 3.5 }
+      const { way } = p.route
+      while (p.route.k < way.length - 1 && Math.hypot(way[p.route.k]!.x - q.x, way[p.route.k]!.z - q.z) < 9 + car.speed * 0.25) p.route.k++
+      const next = way[p.route.k]!, after = way[p.route.k + 1] ?? next
+      tx = next.x; tz = next.z
+      if (Math.abs(angleDelta(Math.atan2(tx - q.x, tz - q.z), Math.atan2(after.x - tx, after.z - tz))) > 0.6 && after !== next) speed = Math.min(speed, 9 + Math.hypot(tx - q.x, tz - q.z) * 0.35)
     } else {
       p.route = null
       const v = player.car?.body?.getLinearVelocity()

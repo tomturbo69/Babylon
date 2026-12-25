@@ -3,18 +3,20 @@ import { Behaviour } from '@studio/runtime'
 import type { Blip } from './Hud'
 import Npc from './Npc'
 import type Vehicle from './Vehicle'
-import { EXTRAS, driveTaxi } from './lib/extras'
+import { BKK_EXTRAS, BKK_STORY } from './lib/bangkok-story'
+import { NEON_EXTRAS, driveTaxi, type Extra } from './lib/extras'
 import { Failed, Job, beacon, beaconMaterial, blip } from './lib/job'
 import { CURB } from './lib/layout'
 import { personFile } from './lib/people'
 import { Sound } from './lib/sound'
 import { G, type Attacker } from './lib/state'
-import { STORY } from './lib/story'
+import { NEON_BAY, type Mission } from './lib/story'
+import { town } from './lib/town'
 import { flatDistance } from './lib/util'
 import type { WeaponId } from './lib/weapons'
 
 const NAMES = { car: 'car', heli: 'helicopter', boat: 'boat' }
-const SAVE = 'neon-bay-1'
+let STORY: readonly Mission[] = NEON_BAY, EXTRAS: readonly Extra[] = NEON_EXTRAS, SAVE = 'neon-bay-1'
 interface Saved { done: number; money: number; ammo: [WeaponId, { spare: number; loaded: number }][] }
 
 /** Runs the story: shows where the next mission starts, plays it, pays for it and remembers it. */
@@ -37,6 +39,8 @@ export default class Missions extends Behaviour {
 
   async onStart() {
     G.missions = this
+    const { bangkok } = town()
+    STORY = bangkok ? BKK_STORY() : NEON_BAY; EXTRAS = bangkok ? BKK_EXTRAS() : NEON_EXTRAS; SAVE = bangkok ? 'neon-bay-bangkok-1' : 'neon-bay-1'
     this.glow = beaconMaterial(this.scene)
     this.marker = beacon(this.scene, this.glow)
     this.marker.setEnabled(false)
@@ -48,7 +52,7 @@ export default class Missions extends Behaviour {
       mesh.scaling.set(1.6, 1, 1.6)
       return { mesh, rest: 0 }
     })
-    for (const [name, look] of [['Carmen', 'Violet'], ['Duke', 'Denim']] as const) {
+    for (const [name, look] of bangkok ? [['Ploy', 'ThPloy'], ['Uncle Lek', 'ThLung']] as const : [['Carmen', 'Violet'], ['Duke', 'Denim']] as const) {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
       if (n) this.givers.set(name, n)
     }
@@ -57,7 +61,7 @@ export default class Missions extends Behaviour {
 
   get busy(): boolean { return !!this.job }
   fail(reason: string) { this.job?.fail(reason) }
-  enteredCar(car: Vehicle) { if (car.kind === 'Taxi' && !this.job) G.hud?.toast('Press E to pick up passengers.') }
+  enteredCar(car: Vehicle) { if (town().taxis.includes(car.kind) && !this.job) G.hud?.toast('Press E to pick up passengers.') }
   carDestroyed(_car: Vehicle, _by: Attacker) {}
 
   // --- Saved game -------------------------------------------------------------------------------------------------------
@@ -128,8 +132,8 @@ export default class Missions extends Behaviour {
   /** E at the wheel of a taxi. */
   taxi(): boolean {
     const car = G.player?.car
-    if (this.job || car?.kind !== 'Taxi') return false
-    void this.playExtra('Neon Cab', 'Get out to end the shift', 0, job => driveTaxi(job, car))
+    if (this.job || !car || !town().taxis.includes(car.kind)) return false
+    void this.playExtra(town().bangkok ? 'Taxi-Meter' : 'Neon Cab', 'Get out to end the shift', 0, job => driveTaxi(job, car))
     return true
   }
   private async playExtra(title: string, about: string, reward: number, run: (job: Job) => Promise<void>) {
@@ -171,7 +175,7 @@ export default class Missions extends Behaviour {
       this.save()
       Sound.passed()
       const end = this.done === STORY.length
-      G.hud?.big(end ? 'NEON BAY IS YOURS' : 'MISSION PASSED', '#8dffb0', end ? 9 : 5, `+$${mission.reward.toLocaleString('en-US')}`)
+      G.hud?.big(end ? town().bangkok ? 'BANGKOK IS YOURS' : 'NEON BAY IS YOURS' : 'MISSION PASSED', '#8dffb0', end ? 9 : 5, `+$${mission.reward.toLocaleString('en-US')}`)
     } else {
       this.rest = 4
       if (reason && G.player?.state === 'alive') { Sound.failed(); G.hud?.big('MISSION FAILED', '#ff4058', 4, reason) }

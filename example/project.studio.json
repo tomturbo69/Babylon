@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "name": "Neon Bay",
   "version": "1.0.0",
-  "startScene": "Assets/Scenes/City.scene.json",
+  "startScene": "Assets/Scenes/Bangkok.scene.json",
   "window": {
     "title": "Neon Bay",
     "width": 1280,

@@ -7,7 +7,7 @@ import { AIRFIELD, LAND, PLACES, SEA, blockCenter, roadLine } from './layout'
 import { G } from './state'
 import { flatDistance } from './util'
 
-export interface Mission { title: string; /** Where it starts, and who waits there. */ at: Spot; giver: 'Carmen' | 'Duke'; reward: number; run(job: Job): Promise<void> }
+export interface Mission { title: string; /** Where it starts, and who waits there. */ at: Spot; giver: string; reward: number; run(job: Job): Promise<void> }
 
 const block = (i: number, j: number, dx = 0, dz = 0): Spot => ({ x: blockCenter(i) + dx, z: blockCenter(j) + dz })
 const cross = (i: number, j: number): Spot => ({ x: roadLine(i), z: roadLine(j) })
@@ -19,7 +19,7 @@ const EAST = Math.PI / 2, WEST = -EAST
  * Neon Bay, 1980. Rico comes home after eight years inside. Victor Salazar owns the docks, the airstrip and half the police,
  * and he is the one who put Rico there.
  */
-export const STORY: readonly Mission[] = [
+export const NEON_BAY: readonly Mission[] = [
   {
     title: 'Home Again', at: { x: start.x + 6, z: start.z }, giver: 'Carmen', reward: 300,
     async run(job) {
@@ -89,7 +89,7 @@ export const STORY: readonly Mission[] = [
     async run(job) {
       const limo = await job.car('Limo', cross(4, 4), 0, '#0e0f11')
       limo.health = 1500
-      G.traffic!.roam(limo, 4, 4, 0)
+      G.traffic!.roam(limo, cross(4, 4))
       job.chat(C('Salazar’s accountant is out in the limousine, on the way to a judge with a briefcase.'), C('Stop that car before it gets there.'))
       await job.wreck([limo], 'Destroy the limousine', { seconds: 300, late: 'The judge has the briefcase.' })
       job.chat(R('The judge will have to buy his own boat.'))

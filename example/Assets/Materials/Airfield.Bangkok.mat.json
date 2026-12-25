@@ -1,0 +1,19 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.85,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Airfield.pbr.glsl",
+  "shaderParams": {
+    "asphaltColor": "Assets/Textures/Asphalt_c.jpg",
+    "asphaltDetail": "Assets/Textures/Asphalt_n.jpg",
+    "grassColor": "Assets/Textures/Grass_c.jpg",
+    "grassDetail": "Assets/Textures/Grass_n.jpg",
+    "runway": -530,
+    "taxiway": -485,
+    "apron": -475,
+    "shift": -1690
+  }
+}

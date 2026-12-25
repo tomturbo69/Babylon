@@ -2,7 +2,8 @@ import { Color3, DynamicTexture, Mesh, MeshBuilder, PBRMaterial, Quaternion, Vec
 import type { Scene, TransformNode } from '@babylonjs/core'
 import { Behaviour, type Entity } from '@studio/runtime'
 import { lampLit } from './lib/lamplight'
-import { CURB, PLACES } from './lib/layout'
+import { CURB } from './lib/layout'
+import { town } from './lib/town'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { flatDistance, rand } from './lib/util'
@@ -57,12 +58,7 @@ export default class Game extends Behaviour {
       }
     }
 
-    const at = (goods: Goods, x: number, z: number, amount = 0) => this.drop(goods, new Vector3(x, CURB, z), amount, 90)
-    const near = (p: { x: number; z: number }, dx: number) => [p.x + dx, p.z] as const
-    at('health', ...near(PLACES.hospital, 4)); at('armor', ...near(PLACES.police, 5)); at('pistol', ...near(PLACES.start, -5))
-    at('smg', PLACES.docks.x - 34, PLACES.docks.z); at('shotgun', PLACES.start.x + 34, PLACES.start.z + 96); at('rifle', PLACES.docks.x, PLACES.docks.z - 90)
-    at('magnum', PLACES.police.x + 12, PLACES.police.z); at('sniper', PLACES.airport.x + 6, 40); at('grenade', PLACES.base.x, PLACES.base.z - 12); at('c4', PLACES.docks.x + 20, PLACES.docks.z - 180); at('molotov', PLACES.marina.x + 14, PLACES.marina.z + 20); at('launcher', PLACES.base.x + 16, PLACES.base.z + 20)
-    at('launcher', 0, PLACES.start.z + 226); at('health', -270, 270); at('armor', 90, 270); at('health', 34, -270); at('armor', -180, -124)
+    for (const [goods, x, z] of town().goods) this.drop(goods as Goods, new Vector3(x, CURB, z), 0, 90)
   }
 
   // --- Pickups and shops ------------------------------------------------------------------------------------------------
@@ -103,14 +99,14 @@ export default class Game extends Behaviour {
     const player = G.player
     if (!player) return false
     if (player.car) return talk && (G.missions?.taxi() ?? false)
-    if (flatDistance(player.position, PLACES.guns) < 4) { G.hud?.openShop(); return true }
+    if (flatDistance(player.position, town().places.guns) < 4) { G.hud?.openShop(); return true }
     return false
   }
   private garageWait = 0
   private updateGarage(dt: number) {
     const player = G.player, car = player?.car
     this.garageWait -= dt
-    if (!player || !car || this.garageWait > 0 || flatDistance(player.position, PLACES.garage) > 7 || Math.abs(car.speed) > 3) return
+    if (!player || !car || this.garageWait > 0 || flatDistance(player.position, town().places.garage) > 7 || Math.abs(car.speed) > 3) return
     this.garageWait = 12
     if (player.money < 200) { G.hud?.toast('A respray costs $200.'); return }
     player.pay(-200)

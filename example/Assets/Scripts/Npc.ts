@@ -2,13 +2,14 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity } from '@studio/runtime'
 import { TURNS, along, attract, impact, loudness, type Blow, type Outcome } from './lib/fists'
 import { HumanRig, type BodyHit } from './lib/human'
-import { BLOCKS, CURB, WALK, blockCenter } from './lib/layout'
+import { CURB } from './lib/layout'
 import type { MoveId } from './lib/moves'
 import { FEMALE, type Part } from './lib/people'
 import { Ragdoll } from './lib/ragdoll'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
-import { angleDelta, cast, clamp, damp, flatDistance, ghost, inCity, personBody, pick, rand } from './lib/util'
+import { angleDelta, cast, clamp, damp, flatDistance, ghost, personBody, pick, rand } from './lib/util'
+import { inCity, town } from './lib/town'
 import type { Saddle } from './lib/vehicles'
 import { WEAPONS, type WeaponId } from './lib/weapons'
 import { Wounds } from './lib/wounds'
@@ -22,7 +23,6 @@ const STRINGS: Record<'plain' | 'hard', readonly (readonly MoveId[])[]> = {
   hard: [['jab', 'cross'], ['jab', 'jab', 'cross'], ['cross', 'hook'], ['jab', 'cross', 'hook', 'uppercut'], ['low', 'cross'], ['front'], ['jab', 'low', 'roundhouse'], ['haymaker']],
 }
 const pelvis = new Vector3()
-const CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const
 
 /** Everyone who is not the hero: strollers, police officers and gang members. Traffic, Wanted and Missions place them. */
 export default class Npc extends Behaviour implements Target {
@@ -49,8 +49,13 @@ export default class Npc extends Behaviour implements Target {
   readonly bleeds = true
 
   private rig!: HumanRig
-  private block: [number, number] = [0, 0]
-  private corner = 0
+  /** The line on the pavement and the step on it, see Walks. */
+  private walk = 0
+  private step = 0
+  /** Steps aside from that line. */
+  private aside = 0
+  /** Stands where it was put and waits, turned this way. */
+  private post: number | null = null
   private way = 1
   private readonly goal = new Vector3()
   private pace = 1.4
@@ -115,6 +120,7 @@ export default class Npc extends Behaviour implements Target {
 
   /** Puts this person into the world. */
   spawn(role: Role, x: number, y: number, z: number, weapon: WeaponId = 'fists') {
+    this.post = null
     this.role = role
     this.health = this.full = role === 'gang' ? 110 : role === 'cop' ? 100 : 60
     this.dying = this.lame = this.bleeding = 0
@@ -141,19 +147,26 @@ export default class Npc extends Behaviour implements Target {
     this.rig.visible = true
     this.rig.yaw = rand(-3, 3)
   }
-  /** A stroller somewhere on the pavement around a block. */
-  stroll(i: number, j: number) {
-    this.block = [i, j]
-    this.corner = Math.floor(rand(0, 4))
-    this.way = pick([-1, 1])
-    const from = CORNERS[this.corner]!, to = CORNERS[(this.corner + this.way + 4) % 4]!, t = Math.random(), w = WALK + rand(-0.9, 1.1)
-    this.corner = (this.corner + this.way + 4) % 4
-    this.spawn('citizen', blockCenter(i) + (from[0] + (to[0] - from[0]) * t) * w, CURB + 0.05, blockCenter(j) + (from[1] + (to[1] - from[1]) * t) * w)
-    this.aimAtCorner()
+  /** A stroller at a step of a line on the pavement. */
+  stroll(walk: number, step: number) {
+    const w = town().walks, p = w.point(walk, step)
+    this.walk = walk; this.step = step; this.way = pick([-1, 1]); this.aside = rand(-0.75, 0.75)
+    this.spawn('citizen', p.x + rand(-0.6, 0.6), CURB + 0.05, p.z + rand(-0.6, 0.6))
+    this.onwards()
   }
-  private aimAtCorner() {
-    const c = CORNERS[this.corner]!, w = WALK + rand(-0.9, 1.1)
-    this.goal.set(blockCenter(this.block[0]) + c[0] * w, 0, blockCenter(this.block[1]) + c[1] * w)
+  /** Somebody who waits in one place for customers. */
+  wait(x: number, z: number, yaw: number) { this.spawn('citizen', x, CURB + 0.05, z); this.post = yaw; this.goal.set(x, 0, z); this.rig.yaw = yaw }
+  /** Heads for the next step, now and then on the other side of the street. */
+  private onwards() {
+    const { walks } = town(), over = Math.random() < 0.03 ? walks.across(this.walk, this.step) : null
+    if (over) { [this.walk, this.step] = over; this.way = pick([-1, 1]) }
+    else {
+      let next = walks.next(this.walk, this.step, this.way)
+      if (next === null) { this.way = -this.way; next = walks.next(this.walk, this.step, this.way) ?? this.step }
+      this.step = next
+    }
+    const p = walks.point(this.walk, this.step)
+    this.goal.set(p.x + this.aside, 0, p.z + this.aside)
   }
   statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number]) { return this.rig.statue(ride, slump, saddle, seat) }
   meets(from: Vector3, way: Vector3, range: number): BodyHit | null { return this.entity.enabled ? this.rig.hit(from, way, range, 0.02) : null }
@@ -224,16 +237,12 @@ export default class Npc extends Behaviour implements Target {
 
   private wander(dt: number) {
     const p = this.node.position
-    if (flatDistance(p, this.goal) < 1.2) {
-      const [i, j] = this.block, c = CORNERS[this.corner]!
-      // Now and then cross the street to the neighbouring block.
-      const across = Math.random() < 0.3 ? pick([[c[0], 0], [0, c[1]]] as const) : null
-      if (across && i + across[0] >= 0 && i + across[0] < BLOCKS && j + across[1] >= 0 && j + across[1] < BLOCKS) {
-        this.block = [i + across[0], j + across[1]]
-        this.corner = CORNERS.findIndex(k => (across[0] ? k[0] === -c[0] && k[1] === c[1] : k[0] === c[0] && k[1] === -c[1]))
-      } else this.corner = (this.corner + this.way + 4) % 4
-      this.aimAtCorner()
+    if (this.post !== null) {
+      if (flatDistance(p, this.goal) > 1.5) this.walkTo(this.goal, this.pace, dt)
+      else this.rig.yaw += angleDelta(this.rig.yaw, this.post) * (1 - Math.exp(-4 * dt))
+      return
     }
+    if (flatDistance(p, this.goal) < 1.3) this.onwards()
     this.walkTo(this.goal, this.pace, dt)
   }
   /** Heads for a point and slides around walls that are in the way. */

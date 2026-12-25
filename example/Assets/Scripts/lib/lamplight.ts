@@ -1,12 +1,11 @@
 import { Color3, PointLight, Vector3, type AbstractMesh, type Scene } from '@babylonjs/core'
-import { BLOCKS, CURB, FLOODS, PIER_LAMPS, blockCenter } from './layout'
+import { town } from './town'
 
 /** Streets, houses and the airfield work out the light of all lamps in their shaders. Meshes on this layer get it from the light below. */
 const LAYER = 0x10000000
 export function lampLit(meshes: readonly AbstractMesh[]): void { for (const m of meshes) m.layerMask |= LAYER }
 
 interface Lamp { x: number; y: number; z: number; flood: boolean; /** To the player. */ far: number }
-const CORNERS = [38.4, -38.4].flatMap(a => [20, -20].flatMap(b => [[a, b], [b, a]] as const))
 const SODIUM = new Color3(1, 0.56, 0.235), FLOOD = new Color3(0.86, 1, 0.9)
 const lamp = (): Lamp => ({ x: 0, y: 0, z: 0, flood: false, far: Infinity })
 
@@ -33,15 +32,7 @@ export class LampLight {
   }
   update(at: Vector3, night: number): void {
     for (const l of this.nearest) l.far = Infinity
-    if (night > 0) {
-      const i = Math.round((at.x - blockCenter(0)) / 90), j = Math.round((at.z - blockCenter(0)) / 90)
-      for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) {
-        if (a < 0 || b < 0 || a >= BLOCKS || b >= BLOCKS) continue
-        for (const [x, z] of CORNERS) this.consider(at, blockCenter(a) + x, CURB + 6.1, blockCenter(b) + z, false)
-      }
-      for (const [x, z] of FLOODS) this.consider(at, x, 13.6, z, true)
-      for (const [x, z] of PIER_LAMPS) this.consider(at, x, 6.1, z, false)
-    }
+    if (night > 0) for (const l of town().lampsNear(at)) this.consider(at, l.x, l.y, l.z, !!l.flood)
     const limit = Math.min(60, this.nearest[2]!.far)
     this.lights.forEach((light, k) => {
       const { x, y, z, flood, far } = this.nearest[k]!

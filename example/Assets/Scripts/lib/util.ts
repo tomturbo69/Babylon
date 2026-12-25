@@ -1,6 +1,5 @@
 import { Color3, PBRMaterial, PhysicsRaycastResult, PhysicsShapeCapsule, Quaternion, Vector3 } from '@babylonjs/core'
 import type { AbstractMesh, PhysicsBody, Scene } from '@babylonjs/core'
-import { AIRFIELD, HALF, LAND } from './layout'
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v))
 export const rand = (a: number, b: number): number => a + Math.random() * (b - a)
@@ -9,8 +8,6 @@ export const pick = <T>(list: readonly T[]): T => list[Math.floor(Math.random() 
 export const damp = (from: number, to: number, rate: number, dt: number): number => from + (to - from) * (1 - Math.exp(-rate * dt))
 export const angleDelta = (from: number, to: number): number => Math.atan2(Math.sin(to - from), Math.cos(to - from))
 export const flatDistance = (a: Vector3, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z)
-export const inCity = (p: Vector3): boolean => Math.abs(p.x) < HALF + 8 && Math.abs(p.z) < HALF + 8
-export const onLand = (p: Vector3): boolean => (Math.abs(p.x) < LAND && Math.abs(p.z) < LAND) || (Math.abs(p.x - AIRFIELD.x) < AIRFIELD.w / 2 && Math.abs(p.z) < AIRFIELD.l / 2)
 
 /** Turns a direction by a rotation without allocating. */
 export function turn(q: Quaternion, x: number, y: number, z: number, out: Vector3): Vector3 {

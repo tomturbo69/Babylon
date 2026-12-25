@@ -270,6 +270,25 @@ export const Sound = {
     }
   },
 
+  /** Wheels on rails and the motors, which sing higher the faster they turn. `pitch` is the share of the top speed. */
+  train(): Loop {
+    const c = ready()
+    if (!c) return SILENT
+    const source = c.createBufferSource(), low = c.createBiquadFilter(), rolling = c.createGain(), a = c.createOscillator(), b = c.createOscillator(), song = c.createGain(), gain = c.createGain()
+    source.buffer = noise; source.loop = true; a.type = 'triangle'; b.type = 'sine'
+    low.type = 'lowpass'; low.frequency.value = 300; rolling.gain.value = song.gain.value = gain.gain.value = 0
+    source.connect(low).connect(rolling).connect(gain); a.connect(song); b.connect(song); song.connect(gain); gain.connect(master)
+    source.start(); a.start(); b.start()
+    return {
+      set(volume, pitch) {
+        const t = c.currentTime
+        low.frequency.setTargetAtTime(180 + 900 * pitch, t, 0.1); rolling.gain.setTargetAtTime(pitch * 0.8, t, 0.1); song.gain.setTargetAtTime(pitch > 0.01 ? 0.05 * (1 - pitch * 0.6) : 0, t, 0.1)
+        a.frequency.setTargetAtTime(180 + 720 * pitch, t, 0.1); b.frequency.setTargetAtTime(362 + 1430 * pitch, t, 0.1); gain.gain.setTargetAtTime(volume * 0.5, t, 0.1)
+      },
+      stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.1); for (const n of [source, a, b]) n.stop(c.currentTime + 0.5) },
+    }
+  },
+
   rain(): Loop {
     const c = ready()
     if (!c) return SILENT

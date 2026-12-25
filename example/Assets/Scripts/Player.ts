@@ -2,7 +2,8 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { along, attract, impact, type Blow, type Outcome } from './lib/fists'
 import { HumanRig, type BodyHit } from './lib/human'
-import { AIRFIELD, CURB, PLACES } from './lib/layout'
+import { CURB } from './lib/layout'
+import { town } from './lib/town'
 import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
 import { Ragdoll } from './lib/ragdoll'
@@ -269,7 +270,7 @@ export default class Player extends Behaviour implements Target {
     if (best.driver === 'traffic') G.wanted?.crime(9)
     if (best.riders.length) G.traffic?.ejectDriver(best)
     best.runaway = 0
-    if (/^(Police|PoliceHeli|Swatvan|Tank)$/.test(best.kind)) G.wanted?.crime(best.kind === 'Tank' ? 150 : 26)
+    if (/^(Police|ThaiPolice|PoliceHeli|Swatvan|Tank)$/.test(best.kind)) G.wanted?.crime(best.kind === 'Tank' ? 150 : 26)
     this.car = best
     if (best.driver === 'none') Sound.starter()
     best.driver = 'player'
@@ -600,7 +601,7 @@ export default class Player extends Behaviour implements Target {
   }
   private *recover(how: 'dead' | 'busted') {
     yield how === 'dead' ? 1.6 : 3.6
-    const place = how === 'dead' ? PLACES.hospital : PLACES.police
+    const place = how === 'dead' ? town().places.hospital : town().places.police
     this.time.scale = 1
     this.pay(-Math.min(this.money * 0.12, 5000))
     G.wanted?.clear()
@@ -625,9 +626,8 @@ export default class Player extends Behaviour implements Target {
     if (this.state !== 'alive') return
     const p = this.node.position, car = this.car
     if (car) { this.leaveCar(); car.wrecked = true }
-    const edge = 318
-    const field = p.x < AIRFIELD.x + AIRFIELD.w / 2 + 25
-    this.warp(field ? clamp(p.x, AIRFIELD.x - AIRFIELD.w / 2 + 8, AIRFIELD.x + AIRFIELD.w / 2) : clamp(p.x, -edge, edge), clamp(p.z, -edge, edge), Math.atan2(-p.x, -p.z))
+    const dry = town().ashore(p)
+    this.warp(dry.x, dry.z, Math.atan2(-p.x, -p.z))
     this.damage(15, 'world')
     G.hud?.toast('You swam ashore.')
   }

@@ -1,3 +1,4 @@
+import { town } from './town'
 import { pick } from './util'
 
 /** Who may appear in which part. Files are Assets/Prefabs/People/<name>.prefab.json, made by tools/build-world.mjs. */
@@ -21,4 +22,4 @@ export const THAI = {
 export type Part = keyof typeof CAST
 export const FEMALE: ReadonlySet<string> = new Set(['Rose', 'Violet', 'Blonde', 'Disco', 'Trainer', 'ThMalee', 'ThPloy', 'ThPaa', 'ThNok', 'ThFah', 'ThDao', 'ThKan'])
 export const personFile = (name: string): string => 'Assets/Prefabs/People/' + name + '.prefab.json' // The export takes along every folder it finds written out.
-export const anyone = (part: Part): string => pick(CAST[part])
+export const anyone = (part: Part): string => pick(town().cast[part])

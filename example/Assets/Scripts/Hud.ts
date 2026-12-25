@@ -1,7 +1,7 @@
 import { Behaviour } from '@studio/runtime'
-import { TAPES } from './Explore'
-import { AIRFIELD, blockKind, BLOCKS, LAND, PITCH, PLACES, ROAD, roadLine, type BlockKind, type Place } from './lib/layout'
-import { BRIDGE, length, route, type Point } from './lib/route'
+import { AIRFIELD, blockKind, BLOCKS, LAND, PITCH, ROAD, roadLine, type BlockKind } from './lib/layout'
+import { length, type Point } from './lib/net'
+import { BKK, EDGE, RAIL, town } from './lib/town'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
@@ -21,6 +21,7 @@ const CSS = `
 .nb-gun{margin-top:6px;font-size:16px}.nb-gun b{font-size:23px;font-variant-numeric:tabular-nums}
 .nb-map{left:28px;bottom:30px;width:232px}
 .nb-map canvas{position:static;display:block;width:232px;height:168px;border-radius:6px;box-shadow:0 2px 14px rgba(0,0,0,.45)}
+.nb-street{position:absolute;left:0;bottom:22px;width:220px;padding-left:10px;font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .nb-bars{display:flex;gap:5px;margin-top:6px}.nb-bars i{flex:1;height:8px;border-radius:2px;background:rgba(0,0,0,.5);overflow:hidden}
 .nb-bars u{display:block;height:100%;width:100%;transform-origin:left;background:#ff5fa2}.nb-bars i+i u{background:#4fdcff}
 .nb-speed{right:32px;bottom:30px;text-align:right;font-variant-numeric:tabular-nums}.nb-speed b{font:italic 800 48px/1 "Segoe UI",system-ui}.nb-speed small{display:block;font-size:14px;opacity:.85}
@@ -53,6 +54,9 @@ const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', '
 const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
 /** The big map shows this part of the world. */
 const CITY = { x: -115, z: -12, w: 1040, h: 1040 / 1.36, pixels: 1632 }
+/** Colour and extra width of the streets on the map of Bangkok, by class. */
+const STREETS = [['#9a958f', 0], ['#a8a39c', 1], ['#f2eee4', 3], ['#f7e3a2', 5], ['#f2c46a', 6], ['#e08e4a', 2]] as const
+const SQUARE = 250
 export interface Blip { x: number; z: number; color: string; letter?: string; big?: boolean }
 
 /** Everything drawn over the picture: health, money, stars, minimap, messages, shop and title. */
@@ -84,7 +88,7 @@ export default class Hud extends Behaviour {
     this.root.innerHTML = `
       <div class="nb-scope" data-k="scope"></div><div class="nb-hurt" data-k="hurt"></div>
       <div class="nb-top"><div class="nb-fps" data-k="fps"></div><div class="nb-clock" data-k="clock"></div><div class="nb-money" data-k="money"></div><div class="nb-stars" data-k="stars"></div><div class="nb-gun" data-k="gun"></div></div>
-      <div class="nb-map"><canvas width="464" height="336" data-k="map"></canvas><div class="nb-bars"><i><u data-k="health"></u></i><i><u data-k="armor"></u></i></div></div>
+      <div class="nb-map"><canvas width="464" height="336" data-k="map"></canvas><div class="nb-street" data-k="street"></div><div class="nb-bars"><i><u data-k="health"></u></i><i><u data-k="armor"></u></i></div></div>
       <div class="nb-speed" data-k="speed"></div><div class="nb-goal" data-k="goal"></div><div class="nb-say" data-k="say" role="status"></div>
       <div class="nb-toast" data-k="toasts"></div><div class="nb-cross" data-k="cross"></div><div class="nb-hit" data-k="hit"></div>
       <div class="nb-foe" data-k="foe"><span data-k="foeName"></span><i><u data-k="foeHealth"></u></i></div><div class="nb-combo" data-k="combo"></div>
@@ -92,7 +96,7 @@ export default class Hud extends Behaviour {
       <div class="nb-shop" data-k="shop"></div>
       <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
       <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small><small data-k="graphics"></small></div></div>
-      <div class="nb-title" data-k="title"><div><h1>Neon Bay</h1><h2>Miami, summer of 1980</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
+      <div class="nb-title" data-k="title"><div><h1>${town().bangkok ? 'Neon Bay: Bangkok' : 'Neon Bay'}</h1><h2>${town().bangkok ? 'Silom and Sathorn, between the river and the park' : 'Miami, summer of 1980'}</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.el[e.dataset.k!] = e
     this.map = (this.el.map as HTMLCanvasElement).getContext('2d')!
     this.city = (this.el.cityMap as HTMLCanvasElement).getContext('2d')!
@@ -223,6 +227,14 @@ export default class Hud extends Behaviour {
     this.html('speed', car ? `<b>${Math.round(Math.abs(car.speed) * 2.237)}</b> mph<small>${car.spec.mode === 'heli' || car.spec.mode === 'plane' ? `${Math.max(0, Math.round(car.node.position.y * 3.281))} ft, ` : ''}${car.title}</small>` : '')
     this.el.cross!.style.display = !scoped && ((!car && player.weapon !== 'fists') || (car && (gun.driveBy || car.spec.armed || car.spec.mode === 'tank'))) ? '' : 'none'
     this.drawMap()
+    this.nameStreet()
+  }
+  private streetWait = 0
+  private nameStreet() {
+    if ((this.streetWait -= this.time.delta) > 0 || !town().bangkok) return
+    this.streetWait = 0.6
+    const p = G.player!.position, s = town().net.nearest(p, p.y)
+    this.text('street', s && s.lane.street.name && Math.hypot(s.x - p.x, s.z - p.z) < s.lane.street.width / 2 + 9 ? s.lane.street.name : '')
   }
 
   // --- Maps -------------------------------------------------------------------------------------------------------------
@@ -231,33 +243,35 @@ export default class Hud extends Behaviour {
     this.cityOpen = on
     this.time.scale = on ? 0 : 1
     this.el.city!.style.display = on ? 'grid' : 'none'
-    if (on) { const p = this.destination ?? G.player!.position; this.cursor.x = p.x; this.cursor.z = p.z }
+    if (on) { const p = this.destination ?? G.player!.position; if (town().bangkok) Object.assign(this.view, town().view); this.cursor.x = p.x; this.cursor.z = p.z }
   }
   private updateCity() {
     const { input, cursor } = this, player = G.player!
     if (this.destination && Math.hypot(player.position.x - this.destination.x, player.position.z - this.destination.z) < 14) { this.destination = null; this.toast('You have arrived.') }
     if ((input.pressed('KeyM') || input.padPressed(8)) && G.started && !this.paused && !this.shopOpen && (this.cityOpen || player.state === 'alive')) this.showCity(!this.cityOpen)
     if (!this.cityOpen) return
-    const step = CITY.w / this.el.cityMap!.clientWidth
-    cursor.x = clamp(cursor.x + (input.mouseDelta.x + input.padAxis(0) * 9) * step, CITY.x - CITY.w / 2 + 5, CITY.x + CITY.w / 2 - 5)
-    cursor.z = clamp(cursor.z - (input.mouseDelta.y + input.padAxis(1) * 9) * step, CITY.z - CITY.h / 2 + 5, CITY.z + CITY.h / 2 - 5)
+    const { x: X, z: Z, w: W } = this.view, H = W / 1.36, step = W / this.el.cityMap!.clientWidth
+    cursor.x = clamp(cursor.x + (input.mouseDelta.x + input.padAxis(0) * 9) * step, X - W / 2 + 5, X + W / 2 - 5)
+    cursor.z = clamp(cursor.z - (input.mouseDelta.y + input.padAxis(1) * 9) * step, Z - H / 2 + 5, Z + H / 2 - 5)
     if (input.mousePressed() || input.padPressed(0)) { this.destination = { ...cursor }; Sound.click() }
     if (input.mousePressed('right') || input.padPressed(1)) this.destination = null
     this.drawCity()
   }
+  /** What the large map shows: all of a small town, and around the hero in a large one. */
+  private view = { ...CITY }
   private drawCity() {
-    const g = this.city, scale = CITY.pixels / CITY.w, h = CITY.pixels / 1.36, { cursor } = this, player = G.player!
-    const px = (x: number) => (x - CITY.x) * scale + CITY.pixels / 2, py = (z: number) => h / 2 - (z - CITY.z) * scale
+    const g = this.city, { x: X, z: Z, w: W } = this.view, scale = CITY.pixels / W, h = CITY.pixels / 1.36, { cursor } = this, player = G.player!
+    const px = (x: number) => (x - X) * scale + CITY.pixels / 2, py = (z: number) => h / 2 - (z - Z) * scale
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.fillStyle = '#2b8fa8'
     g.fillRect(0, 0, CITY.pixels, h)
-    g.setTransform(scale, 0, 0, -scale, CITY.pixels / 2 - CITY.x * scale, h / 2 + CITY.z * scale)
+    g.setTransform(scale, 0, 0, -scale, CITY.pixels / 2 - X * scale, h / 2 + Z * scale)
     this.ground(g)
     const way = this.way()
-    this.line(g, way, 5)
+    this.line(g, way, Math.max(5, 4 / scale))
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.lineJoin = 'round'
-    for (const q of Object.values(PLACES) as Place[]) if (q.icon) {
+    for (const q of Object.values(town().places)) if (q.icon) {
       this.dot(g, px(q.x), py(q.z), { ...q, letter: q.icon }, 1.25)
       g.font = '600 19px "Segoe UI"'; g.textAlign = 'center'; g.textBaseline = 'top'
       g.lineWidth = 5; g.strokeStyle = 'rgba(20,14,34,.85)'; g.strokeText(q.name, px(q.x), py(q.z) + 20)
@@ -270,14 +284,21 @@ export default class Hud extends Behaviour {
     g.setTransform(1, 0, 0, 1, px(cursor.x), py(cursor.z))
     g.beginPath(); g.arc(0, 0, 13, 0, 7); g.moveTo(-24, 0); g.lineTo(-6, 0); g.moveTo(6, 0); g.lineTo(24, 0); g.moveTo(0, -24); g.lineTo(0, -6); g.moveTo(0, 6); g.lineTo(0, 24)
     g.lineWidth = 6; g.strokeStyle = 'rgba(20,14,34,.8)'; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = '#fff'; g.stroke()
-    this.text('tapes', `${way.length ? `${(length(way) / 1609).toFixed(1)} miles to go,  ` : ''}mixtapes ${G.explore?.found.size ?? 0} of ${TAPES.length}`)
+    this.text('tapes', `${way.length ? `${(length(way) / 1609).toFixed(1)} miles to go,  ` : ''}mixtapes ${G.explore?.found.size ?? 0} of ${town().tapes.length}`)
   }
+  private found: Point[] = []
+  private foundFor = ''
+  private foundAt = 0
   /** The way to the chosen destination or, in a car, to where the job goes on. */
   private way(): Point[] {
     const player = G.player!, mode = player.car?.spec.mode ?? 'car'
     if (mode !== 'car' && mode !== 'tank') return []
     const next = G.missions?.busy ? G.missions.blips[0] : undefined, to = this.destination ?? (player.car && next?.big ? next : null)
-    return to ? route(player.position, to) : []
+    if (!to) return this.found = []
+    // The search costs a little in a town with a thousand junctions.
+    const p = player.position, key = `${Math.round(to.x)} ${Math.round(to.z)}`
+    if (key !== this.foundFor || this.time.elapsed - this.foundAt > 0.7 || this.time.scale === 0) { this.found = town().net.route(p, to, true, p.y); this.foundFor = key; this.foundAt = this.time.elapsed }
+    return this.found
   }
   private line(g: CanvasRenderingContext2D, way: readonly Point[], width: number) {
     if (way.length < 2) return
@@ -301,7 +322,8 @@ export default class Hud extends Behaviour {
     g.fillStyle = '#fff'; g.fill(); g.lineWidth = 2.5; g.strokeStyle = '#14101f'; g.stroke()
   }
   /** Land, streets and blocks in metres. */
-  private ground(g: CanvasRenderingContext2D) {
+  private ground(g: CanvasRenderingContext2D, reach = Infinity) {
+    if (town().bangkok) { this.bangkok(g, reach); return }
     g.fillStyle = '#d9c08c'
     g.fillRect(-LAND, -LAND, LAND * 2, LAND * 2)
     g.fillStyle = '#8f9a6d'
@@ -312,9 +334,43 @@ export default class Hud extends Behaviour {
     g.fillRect(AIRFIELD.runway - 15, AIRFIELD.z - AIRFIELD.l / 2 + 15, 30, AIRFIELD.l - 30)
     const a = roadLine(0) - ROAD / 2, size = BLOCKS * PITCH + ROAD
     g.fillRect(a, a, size, size)
-    g.fillRect(-LAND - 8, BRIDGE - 8, LAND + 8 + a, 16)
+    g.fillRect(-LAND - 8, -188, LAND + 8 + a, 16)
     for (let i = 0; i < BLOCKS; i++) for (let j = 0; j < BLOCKS; j++) { g.fillStyle = GROUND[blockKind(i, j)] ?? '#c9b9c4'; g.fillRect(roadLine(i) + ROAD / 2, roadLine(j) + ROAD / 2, PITCH - ROAD, PITCH - ROAD) }
   }
+
+  /** Streets in squares, so that the small map only draws those around. */
+  private squares: Map<string, { x: number; z: number; classes: Path2D[] }> | null = null
+  private bangkok(g: CanvasRenderingContext2D, reach: number) {
+    const { net, airfield: a } = town(), at = G.player!.position
+    if (!this.squares) {
+      this.squares = new Map()
+      for (const s of net.streets) {
+        const line = [net.nodes[s.a]!, ...(s.mid ?? []), net.nodes[s.b]!]
+        line.slice(1).forEach((p, k) => {
+          const q = line[k]!, i = Math.floor((p.x + q.x) / 2 / SQUARE), j = Math.floor((p.z + q.z) / 2 / SQUARE), key = `${i},${j}`
+          let c = this.squares!.get(key)
+          if (!c) this.squares!.set(key, c = { x: (i + 0.5) * SQUARE, z: (j + 0.5) * SQUARE, classes: STREETS.map(() => new Path2D()) })
+          c.classes[s.kind]!.moveTo(q.x, q.z); c.classes[s.kind]!.lineTo(p.x, p.z)
+        })
+      }
+    }
+    const fill = (color: string, rings: readonly number[][]) => {
+      g.fillStyle = color
+      for (const r of rings) { g.beginPath(); for (let k = 0; k < r.length; k += 2) g.lineTo(r[k]!, r[k + 1]!); g.fill() }
+    }
+    g.fillStyle = '#c9c1b2'; g.fillRect(EDGE.x0 - 2300, EDGE.z0 - 2300, EDGE.x1 - EDGE.x0 + 4600, EDGE.z1 - EDGE.z0 + 4600)
+    fill('#2b8fa8', BKK.river); fill('#8fb87a', BKK.green)
+    g.fillStyle = '#8f9a6d'; g.fillRect(a.x - a.w / 2, a.z - a.l / 2, a.w, a.l)
+    g.fillStyle = '#56505f'; g.fillRect(a.runway - 15, a.z - a.l / 2 + 15, 30, a.l - 30)
+    const seen = [...this.squares.values()].filter(c => Math.abs(c.x - at.x) < reach + SQUARE / 2 && Math.abs(c.z - at.z) < reach + SQUARE / 2)
+    g.lineCap = 'round'
+    STREETS.forEach(([color, more], k) => { g.strokeStyle = color; g.lineWidth = [2, 5, 9, 12, 16, 12][k]! + (reach === Infinity ? more : 0); for (const c of seen) g.stroke(c.classes[k]!) })
+    // The skytrain and its stations.
+    g.beginPath(); for (let k = 0; k < RAIL.line.length; k += 2) g.lineTo(RAIL.line[k]!, RAIL.line[k + 1]!)
+    g.strokeStyle = '#0d7a3f'; g.lineWidth = reach === Infinity ? 7 : 4; g.stroke()
+    for (const [x, z] of this.stations ??= stations()) { g.beginPath(); g.arc(x, z, reach === Infinity ? 13 : 9, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 4; g.stroke() }
+  }
+  private stations: (readonly [number, number])[] | null = null
 
   /** North turns with the camera; the hero stays in the middle. */
   private drawMap() {
@@ -327,10 +383,10 @@ export default class Hud extends Behaviour {
     g.rotate(-yaw)
     g.scale(scale, -scale)
     g.translate(-p.x, -p.z)
-    this.ground(g)
+    this.ground(g, 340)
     this.line(g, this.way(), 6)
 
-    const blips: Blip[] = [...(Object.values(PLACES) as Place[]).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
+    const blips: Blip[] = [...Object.values(town().places).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
     if (this.destination) blips.push({ ...this.destination, color: '#ff4fd8', big: true })
     if (this.time.elapsed % 0.6 < 0.4) for (const c of G.wanted?.police ?? []) blips.push({ x: c.node.position.x, z: c.node.position.z, color: '#3f7bff' })
     const cos = Math.cos(yaw), sin = Math.sin(yaw)
@@ -346,4 +402,15 @@ export default class Hud extends Behaviour {
     g.translate(w / 2, h * 0.6)
     this.arrow(g, (player.car ? player.car.yaw : player.facing) - yaw)
   }
+}
+function stations(): (readonly [number, number])[] {
+  const { line, stops } = RAIL
+  return stops.map(({ at }) => {
+    for (let k = 2; k < line.length; k += 2) {
+      const x = line[k - 2]!, z = line[k - 1]!, d = Math.hypot(line[k]! - x, line[k + 1]! - z)
+      if (at <= d) return [x + (line[k]! - x) * at / d, z + (line[k + 1]! - z) * at / d] as const
+      at -= d
+    }
+    return [line.at(-2)!, line.at(-1)!] as const
+  })
 }

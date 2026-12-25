@@ -36,12 +36,13 @@ START = (398.0, 0.17, 348.0)
 copy('camera', at=(START[0], 6, START[2] - 8)); copy('sun')
 # Only this scene has it: Assets/Scripts/lib/town.ts looks for it.
 entity('Bangkok'); copy('game'); 
-world = entity('World'); copy('sky', parent=world); copy('sea', parent=world, at=(-1700, -1.3, 0)); copy('seabed', parent=world, at=(0, -14, 0))
-entities[-1]['transform']['scale'] = v((9000, 2, 6000))
+world = entity('World'); copy('sky', parent=world); copy('sea', parent=world, at=(-1950, -1.3, 0))['transform']['scale'] = v((700, 1, 1700)); copy('seabed', parent=world, at=(0, -14, 0))['transform']['scale'] = v((12000, 2, 12000)); copy('lawn')
 B = 'Bangkok/'; town = entity('Town')
 put = lambda name, file, mat, far=None, shadow=True, body=True: entity(name, town, static=True, mesh=model(B + file, far, shadow), **({'material': mat} if mat else {}), **({'physics': FIXED} if body else {}))
 put('Ground', 'Ground', GROUND, None, False); put('Decks', 'Decks', GROUND, None, True); put('Houses', 'Houses', FACADE, 1100); put('Towers', 'Towers', FACADE); put('Works', 'Works', FACADE, 1300); put('Fittings', 'Fittings', FACADE, 300, True, False); put('Details', 'Details', FACADE, 210, True, False)
 put('Signs', 'Signs', SIGNS, 330, False, False); put('Station names', 'Names', NAMES, 280, False, False); put('Canals', 'Canals', WATER, 700, False, False)
+
+put('Beyond', 'Beyond', FACADE, None, False, False); put('Ground beyond', 'BeyondGround', GROUND, None, False); put('Barriers', 'Barriers', FACADE, 320)
 
 # --- What is taken, and what stands where ---------------------------------------------------------------------------------
 blocks = survey(); solid = unary_union([b.shape for b in blocks if b.base < 4]); line = railway(); rail = LineString(line.p[:, [0, 2]])
@@ -163,6 +164,78 @@ for i, e in enumerate(edges):
             if shapely.contains_xy(walk, p[0], p[2]) and free(p[0], p[2], 0.4, house=0.6): m = plates.at(p[0], p[2]); sign(m, 'name', (p[0], 2.75, p[2]), 1.7, 0.43, yaw + math.pi / 2, rng, cell=16 + listed.index(e['name'])); [m.box((p[0] + math.sin(yaw) * k, 0.1, p[2] + math.cos(yaw) * k), (0.06, 2.9, 0.06), (150, 150, 150), 0, (-1, -1)) for k in (-0.8, 0.8)]; count['plates'] += 1
 plates.save(A / 'Models/Bangkok/Plates.glb'); put('Street names', 'Plates', NAMES, 160, False, False)
 (A / 'Scripts/lib/bangkok-wins.ts').write_text('// Made by tools/bangkok/scene.py. Do not edit.\n/** Stands of the motorcycle taxis: x, z and the way they look in degrees. */\nexport const WINS: [number, number, number][] = ' + json.dumps(wins) + '\n')
+
+# --- Places of the game -------------------------------------------------------------------------------------------------
+SHIFT = -1690
+def stand(x, z, clear=1.4):
+    """The nearest spot on a pavement with room to stand."""
+    best = None
+    for r in range(0, 160, 2):
+        for k in range(max(1, int(r * 2))):
+            a = k / max(1, int(r * 2)) * 2 * math.pi; px, pz = x + r * math.cos(a), z + r * math.sin(a)
+            if (shapely.contains_xy(walk, px, pz) or shapely.contains_xy(green, px, pz)) and not any(shapely.contains_xy(g, px, pz) for g in (streets, stations, high, wet)) and free(px, pz, clear, house=1.2): return round(px, 1), round(pz, 1)
+    raise SystemExit(f'no room at {x} {z}')
+SPOTS = [  # What the game has there, name on the map, letter and colour, and where it is in reality
+    ('hospital', 'Convent Hospital', 'H', '#ff5d73', (690, 80)), ('police', 'Bang Rak police station', 'P', '#5aa9ff', (-571, 621)), ('bank', 'Silom Commercial Bank', '$', '#7dff8a', (199, 270)), ('guns', 'Gun shop', 'G', '#ffd166', (-330, 60)),
+    ('garage', 'Respray garage', 'R', '#c792ff', (60, -640)), ('club', 'Moonlight Club, Patpong', 'C', '#ff8fd0', (372, 470)), ('docks', 'Charoen Krung godowns', '', '#ffffff', (-1420, -780))]
+game = {'start': {'name': 'Silom Road', 'x': START[0], 'z': START[2], 'icon': '', 'color': '#ffffff'}}
+for key, name, icon, color, at in SPOTS: x, z = stand(*at, 2.2); game[key] = {'name': name, 'x': x, 'z': z, 'icon': icon, 'color': color}
+game['airport'] = {'name': 'Thonburi airfield', 'x': -480 + SHIFT + 85, 'z': 0, 'icon': 'A', 'color': '#9fd8ff'}; game['base'] = {'name': 'Fort Thonburi', 'x': -480 + SHIFT + 60, 'z': 235, 'icon': 'M', 'color': '#b6c27a'}
+PIER = (-1616, -131)
+# The airfield, the fort and what stands there come from the first town.
+by = {}
+for e in city_['entities']: by.setdefault(e['parent'], []).append(e)
+AIR = json.loads((A / 'Materials/Airfield.mat.json').read_text(encoding='utf8')); AIR['shaderParams']['shift'] = SHIFT; (A / 'Materials/Airfield.Bangkok.mat.json').write_text(json.dumps(AIR, indent=2) + '\n', encoding='utf8')
+moved = entity('Airfield'); cars = entity('Vehicles')
+def move(e, parent): n = copy(e['id'], parent=parent); n['transform']['position']['x'] += SHIFT; return n
+move(old['airport_island'], moved)['components']['material'] = 'Assets/Materials/Airfield.Bangkok.mat.json'
+for e in by.get('airport', []): move(e, moved)
+for e in city_['entities']:
+    x = e['transform']['position']['x']
+    if e['parent'] == 'city' and re.match('Floodlight', e['name']): move(e, moved)
+    if e['parent'] == 'vehicles' and x < -366: move(e, cars)
+# Boats at the pier: jetties out into the stream, three speedboats, and more boats on the water.
+edge = max((g.bounds for g in polys(river.intersection(box(-2050, PIER[1] - 1, -1500, PIER[1] + 1)))), key=lambda q: q[2])[2]; wood = old['jetty']['components']; quay = stand(edge + 6, PIER[1], 1.5)
+for k, dz in enumerate((-16, 0, 16)):
+    entity('Jetty', moved, (edge - 14, -0.12, PIER[1] + dz), scale=(32, 0.3, 3), tags=['lit'], static=True, **wood)
+    for i in range(5): entity('Post', moved, (edge - 3 - i * 6.5, -1.2, PIER[1] + dz + (1.4 if i % 2 else -1.4)), scale=(0.28, 3.4, 0.28), tags=['lit'], static=True, **old['post']['components'])
+    b = copy('scarlet', id=f'river_boat_{k + 1}', name=f'River boat {k + 1}', parent=cars, at=(edge - 22, -1.3, PIER[1] + dz + 6.5)); b['transform']['rotation'] = v((0, 270, 0))
+game['marina'] = {'name': 'Oriental Pier', 'x': round(edge - 6, 1), 'z': PIER[1], 'icon': 'B', 'color': '#7fe3d6'}
+# On the roofs of two towers and in the park: helicopters.
+roofs = [b for b in houses_ if b.shape.buffer(-9).area > 40][:12]
+for k, b in enumerate(roofs[2:5:2]):
+    c = b.shape.buffer(-9).representative_point(); h = copy('neon_air_helicopter', id=f'roof_helicopter_{k + 1}', name=f'Roof helicopter {k + 1}', parent=cars, at=(c.x, b.top + 0.6, c.y)); entity('Helipad', cars, (c.x, b.top + 0.15, c.y), scale=(13, 0.7, 13), static=True, mesh={'kind': 'primitive', 'shape': 'box', 'castShadows': False, 'receiveShadows': True}, material={'color': '#4d5a52', 'emissive': '#000000', 'metallic': 0, 'roughness': 0.9, 'clearCoat': 0, 'alpha': 1}, physics={**FIXED, 'shape': 'box'})
+# At the kerb where the game begins.
+kerbs = []; r0 = min((r for r in LOW if r.kind > 1), key=lambda r: r.line.distance(Point(START[0], START[2]))); s0 = r0.line.project(Point(START[0], START[2])); q0 = r0.line.interpolate(s0); side = 1 if r0.line.offset_curve(1).distance(Point(START[0], START[2])) < r0.line.offset_curve(-1).distance(Point(START[0], START[2])) else -1
+for kind, d in (('Superbike', -9), ('WinBike', -6), ('TukTuk', 5), ('ThaiTaxi', 12), ('Spider', 20)):
+    p, q = r0.line.interpolate(s0 + d), r0.line.interpolate(s0 + d + 0.5); l = math.dist((p.x, p.y), (q.x, q.y)); ux, uz = (q.x - p.x) / l, (q.y - p.y) / l; o = side * (r0.width / 2 - (0.7 if 'ike' in kind else 1.15)); yaw = math.atan2(ux, uz)
+    # People drive on the left: whoever stands at this kerb looks that way.
+    kerbs.append([kind, round(p.x - uz * o, 2), round(p.y + ux * o, 2), round(yaw if side > 0 else yaw + math.pi, 3)])
+around = lambda p, d: stand(p[0] + d, p[1] + d, 1.0); P_ = lambda k: (game[k]['x'], game[k]['z'])
+goods = [('health', around(P_('hospital'), 3)), ('armor', around(P_('police'), 3)), ('magnum', around(P_('police'), 9)), ('pistol', stand(START[0] - 6, START[2] + 2, 0.8)), ('smg', around(P_('docks'), 12)), ('rifle', around(P_('docks'), 40)), ('c4', around(P_('docks'), -30)), ('shotgun', stand(520, 180)), ('sniper', (game['airport']['x'] + 6, 40)),
+    ('grenade', (game['base']['x'], game['base']['z'] - 12)), ('molotov', stand(-980, 305)), ('launcher', stand(1310, 690)), ('health', stand(-900, 690)), ('armor', stand(-35, -190)), ('health', stand(-1300, -240)), ('armor', stand(900, -420)), ('health', stand(1500, -90))]
+# Lost tapes: far apart, half of them away from the streets, four on roofs.
+land_ = [('soi', walk)] * 14 + [('green', green)] * 12; tapes = []
+for name, g in land_:
+    pick = None
+    for _ in range(60):
+        x, z = rng.uniform(X0 + 30, X1 - 30), rng.uniform(Z0 + 30, Z1 - 30)
+        if not shapely.contains_xy(g, x, z) or any(shapely.contains_xy(w, x, z) for w in (streets, high, wet)) or not free(x, z, 1.0, False, 1.2): continue
+        d = min((math.dist((x, z), t[:2]) for t in tapes), default=9e9)
+        if pick is None or d > pick[0]: pick = (d, x, z)
+    if pick: tapes.append([round(pick[1], 1), round(pick[2], 1)])
+tapes += [[round(c.x + 3, 1), round(c.y + 2, 1), 1] for c in (b.shape.buffer(-3).representative_point() for b in roofs[:4])]
+ringed = lambda g, tol, least: [[round(q, 1) for p in list(r.exterior.simplify(tol).coords)[:-1] for q in p] for r in polys(g) if r.area > least]
+from beyond import NORTH, SOUTH
+grass = unary_union([p for p in parks]).difference(unary_union([solid.buffer(0.3), high, wet, streets]))
+data = {'shift': SHIFT, 'places': game, 'river': ringed(river, 1.5, 100) + [[round(q, 1) for p in list(g.exterior.coords)[:-1] for q in p] for g in (NORTH, SOUTH)], 'green': ringed(grass, 0.5, 60), 'goods': [[g, *p] for g, p in goods], 'tapes': tapes, 'kerbs': kerbs}
+(A / 'Scripts/lib/bangkok-places.ts').write_text('// Made by tools/bangkok/scene.py from OpenStreetMap, (c) OpenStreetMap contributors, ODbL. Do not edit.\nimport type { Place } from \'./layout\'\nexport const BKK: { shift: number; places: Record<string, Place>; river: number[][]; green: number[][]; goods: [string, number, number][]; tapes: [number, number, 1?][]; kerbs: [string, number, number, number][] } = JSON.parse(`' + json.dumps(data, separators=(',', ':'), ensure_ascii=False) + '`)\n', encoding='utf8')
+print({k: (p['x'], p['z']) for k, p in game.items()}, 'edge', edge, 'tapes', len(tapes), 'kerbs', kerbs)
+# The skytrain: four trains of four cars.
+for t in range(4):
+    group_ = entity('Skytrain', None, (0, -60, 0), scripts=scripts(('Train', {'share': t / 4})))
+    for c in range(4): entity(f'Car {"abcd"[c]}', group_, mesh=model('Train/TrainHead' if c in (0, 3) else 'Train/TrainMid', 1400))
+
 entity('Player', None, START, tags=['player'], **{k: w for k, w in old['player']['components'].items()})
 env = city_['environment']; env['fog'] = {**env['fog'], 'density': 0.0006}
 (A / 'Scenes/Bangkok.scene.json').write_text(json.dumps({'formatVersion': 1, 'name': 'Bangkok', 'environment': env, 'entities': entities}, separators=(',', ':'), ensure_ascii=False), encoding='utf8')

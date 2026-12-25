@@ -1,47 +1,58 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
-import { BLOCKS, CURB, LANES, PITCH, PLACES, blockCenter, roadLine } from './lib/layout'
+import { CURB } from './lib/layout'
 import { Quality } from './lib/graphics'
 import { G, type Attacker } from './lib/state'
-import { CAST, anyone, personFile, type Part } from './lib/people'
+import type { Lane, Point, Sample, Spot3 } from './lib/net'
+import { anyone, personFile, type Part } from './lib/people'
 import { Figure, Rider } from './lib/riders'
+import { town } from './lib/town'
 import { angleDelta, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
 import Vehicle from './Vehicle'
-import { SPECS, vehicleFile } from './lib/vehicles'
+import { SPECS, specOf, vehicleFile } from './lib/vehicles'
 import type { WeaponId } from './lib/weapons'
 
-type Way = readonly [dx: number, dz: number]
-const WAYS: readonly Way[] = [[0, 1], [1, 0], [0, -1], [-1, 0]]
 /** Kept ready for police, gangs and missions. */
 const RESERVE: readonly Part[] = ['cop', 'gang', 'cop', 'swat', 'citizen', 'cop', 'gang', 'swat', 'soldier', 'gang', 'cop', 'gang', 'swat', 'citizen', 'soldier', 'cop', 'gang', 'swat', 'gang', 'cop', 'gang', 'soldier', 'gang', 'soldier', 'gang', 'soldier']
-/** Follows the right-hand lane from crossing to crossing. */
-export interface Route { i: number; j: number; way: Way; next: Way; blocked: number; back: number }
+/** The way of a car: along its lane, over the next junction and into the street after it. */
+export interface Route {
+  lane: Lane; track: number; next: Lane | null; nextTrack: number
+  /** Points ahead and the one that is heading for. */
+  way: Spot3[]; k: number
+  /** Where in `way` the stop line is, and where the next street begins. */
+  stop: number; begin: number
+  blocked: number; back: number
+}
+/** Metres per second by class of street. */
+const PACE = [6, 6.5, 11, 12.5, 14, 20] as const
+/** What does not fit into the lanes between the houses. */
+const WIDE = /^(CityBus|Limo|Ambulance|Van)$/
 
-const inside = (i: number, j: number): boolean => i >= 0 && i <= BLOCKS && j >= 0 && j <= BLOCKS
-/** Coordinate of the lane line when driving along `way` on the road of crossing (i, j). */
-const laneX = (i: number, way: Way, lane: number): number => roadLine(i) + way[1] * lane
-const laneZ = (j: number, way: Way, lane: number): number => roadLine(j) - way[0] * lane
+const FARES = /^(Taxi|Limo|ThaiTaxi|ThaiTaxiDuo|TukTuk)$/
 
 /** Fills the streets around the hero with cars and people, and drives the cars. */
 export default class Traffic extends Behaviour {
-  /** Moving cars. @range 0 40 1 */
-  cars = 20
+  /** Moving cars. 0 = as many as suit the town. @range 0 40 1 */
+  cars = 0
   /** Cars at the kerb. @range 0 30 1 */
-  parked = 16
+  parked = 0
   /** People on the pavement. @range 0 60 1 */
-  people = 34
+  people = 0
 
   private readonly routes = new Map<Vehicle, Route>()
   private readonly fleet: Vehicle[] = []
   private readonly standing: Vehicle[] = []
   private readonly crowd: Npc[] = []
   private readonly pool: Npc[] = []
+  private readonly drivers: Npc[] = []
+  private readonly queue: Vehicle[] = []
+  private stands: readonly (readonly [number, number, number])[] = []
   private check = 0
 
   async onStart() {
     G.traffic = this
-    const kinds = ['Sedan', 'Taxi', 'Superbike', 'Hatch', 'Suv', 'Chopper', 'Muscle', 'Pickup', 'Sedan', 'Coupe', 'Enduro', 'Van', 'Limo', 'Spider', 'Ambulance', 'Taxi']
+    const t = town(), usual = t.crowd
     const person = async (list: Npc[], part: Part, look: string) => {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
       if (!n) return null
@@ -54,11 +65,14 @@ export default class Traffic extends Behaviour {
     const share = Quality.crowd, few = (n: number) => Math.round(n * share)
     const count = <T>(n: number, make: (n: number) => Promise<T>) => Array.from({ length: n }, (_, k) => make(k))
     await Promise.all([
-      ...count(few(this.cars), async n => { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
-      ...count(few(this.parked), async n => { const c = await this.create(['Coupe', 'Stiletto', 'Chopper', 'Hatch', 'Muscle', 'Superbike', 'Spider', 'Pickup', 'Sedan', 'Enduro', 'Suv'][n % 11]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
-      ...count(few(this.people), async n => { const p = await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); if (p) this.placePerson(p, 8) }),
-      // Three to try out, on their stands where the game begins.
-      ...['Superbike', 'Chopper', 'Enduro'].map(async (kind, k) => (await this.create(kind))?.settle(PLACES.start.x + 4.4 + k * 1.7, 0.15, PLACES.start.z - 4.3, 2.55)),
+      ...count(few(this.cars || usual.cars), async n => { const c = await this.create(t.cars[n % t.cars.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
+      ...count(few(this.parked || usual.parked), async n => { const c = await this.create(t.standing[n % t.standing.length]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
+      ...count(few(this.people || usual.people), async n => { const p = await person(this.crowd, 'citizen', t.cast.citizen[n % t.cast.citizen.length]!); if (p) this.placePerson(p, 8) }),
+      // To try out, where the game begins.
+      ...t.starters.map(async ([kind, x, z, yaw]) => (await this.create(kind))?.settle(x, 0.15, z, yaw)),
+      // Two stands of motorcycle taxis are staffed: those nearest to the hero.
+      ...count(t.wins.length ? 4 : 0, async n => { const p = await person(this.drivers, 'citizen', t.winners[n % t.winners.length]!); if (p) p.remove() }),
+      ...count(t.wins.length ? 6 : 0, async () => { const c = await this.create('WinBike'); if (c) this.queue.push(c) }),
       ...RESERVE.map(part => person(this.pool, part, anyone(part))),
     ])
   }
@@ -102,8 +116,8 @@ export default class Traffic extends Behaviour {
     c.riders.push(new Rider(someone(), c, [x, y, z], true))
     if (mode !== 'car') return
     // Fares sit in the back.
-    if (cop || (!/^(Taxi|Limo)$/.test(c.kind) && Math.random() < 0.5)) c.riders.push(new Rider(someone(), c, [-x, y, z], false))
-    if (rear && !cop) for (const side of [-x, x]) if (Math.random() < (/^(Taxi|Limo)$/.test(c.kind) ? 0.62 : 0.16)) c.riders.push(new Rider(someone(), c, [side, y, z - rear], false))
+    if (cop || (!FARES.test(c.kind) && x !== 0 && Math.random() < 0.5)) c.riders.push(new Rider(someone(), c, [-x, y, z], false))
+    if (rear && !cop) for (const side of x ? [-x, x] : [-0.3, 0.3]) if (Math.random() < (FARES.test(c.kind) ? 0.62 : 0.16)) c.riders.push(new Rider(someone(), c, [side, y, z - rear], false))
   }
   /** Somebody opens the door and runs, or falls out of it. With `flight` it is off a motorbike, at that speed. */
   getOut(car: Vehicle, r: Rider, flight?: Vector3, by: Attacker = 'world') {
@@ -139,14 +153,18 @@ export default class Traffic extends Behaviour {
     n.spawn(role, at.x, at.y, at.z, weapon)
     return n
   }
-  /** Sends a car through the streets from crossing (i, j) on. Missions use it for whoever has to be followed. */
-  roam(car: Vehicle, i: number, j: number, heading: number) {
-    const way = WAYS[heading % 4]!
-    car.place(laneX(i, way, LANES[0]) + way[0] * 20, 0.15, laneZ(j, way, LANES[0]) + way[1] * 20, Math.atan2(way[0], way[1]))
+  /** Sends a car through the streets from the place nearest to `near` on. Missions use it for whoever has to be followed. */
+  roam(car: Vehicle, near: Point) {
+    const s = town().net.nearest(near, 0, l => l.street.kind > 1 && !l.street.quiet && l.length > 30)
+    if (s) this.launch(car, s)
+  }
+  private launch(car: Vehicle, s: Sample) {
+    const { net } = town(), route = this.plan(car, s.lane, Math.floor(rand(0, this.tracks(s.lane)))), p = net.beside(s, net.offset(s.lane, route.track))
+    while (route.k < route.stop && this.along(route, p) > -1) route.k++
+    car.place(p.x, p.y + 0.15, p.z, p.yaw)
     car.driver = 'traffic'
     car.handbrake = false
-    const ni = i + way[0], nj = j + way[1]
-    this.routes.set(car, { i: ni, j: nj, way, next: this.choose(ni, nj, way), blocked: 0, back: 0 })
+    this.routes.set(car, route)
   }
   /** The hero wants the car. Whoever is alive in it runs, and a dead driver has to make room. */
   ejectDriver(car: Vehicle) {
@@ -166,50 +184,98 @@ export default class Traffic extends Behaviour {
     return true
   }
   /** A stretch of road near the hero but out of sight. */
-  private spot(least: number, lane: number, tries = 24): { x: number; z: number; i: number; j: number; way: Way } | null {
-    const p = G.player?.position
+  private spot(least: number, fits: (s: Sample) => boolean, tries = 40, aside = 0): Sample | null {
+    const p = G.player?.position, { net } = town()
     if (!p) return null
     for (let n = 0; n < tries; n++) {
-      const way = pick(WAYS), i = Math.floor(rand(0, BLOCKS + 1)), j = Math.floor(rand(0, BLOCKS + 1))
-      if (!inside(i - way[0], j - way[1])) continue
-      const back = rand(18, PITCH - 18)
-      const x = way[0] ? roadLine(i) - way[0] * back : laneX(i, way, lane), z = way[1] ? roadLine(j) - way[1] * back : laneZ(j, way, lane)
-      const d = Math.hypot(x - p.x, z - p.z)
-      if (d < least || d > 190 || (this.time.elapsed > 3 && !this.hidden(x, z)) || !this.clear(x, z, 11)) continue
-      return { x, z, i, j, way }
+      const s = net.random(p, 190, q => !q.lane.street.quiet && q.s > q.lane.cut[0] + 3 && q.s < q.lane.length - q.lane.cut[1] - 3 && fits(q))
+      if (!s) continue
+      const q = aside ? net.beside(s, net.hand * aside) : s, d = Math.hypot(q.x - p.x, q.z - p.z)
+      if (d < least || (this.time.elapsed > 3 && !this.hidden(q.x, q.z)) || !this.clear(q.x, q.z, 9)) continue
+      return s
     }
     return null
   }
+  /** Lanes for moving cars in one direction. */
+  private tracks(l: Lane): number { return l.street.offsets ? 1 : l.street.lanes > 2 && l.street.kind < 5 ? l.street.lanes - 1 : l.street.lanes }
   private placeCar(car: Vehicle, least = 60) {
-    const s = this.spot(least, LANES[0])
+    const wide = WIDE.test(car.kind), s = this.spot(least, q => q.lane.street.kind > 1 || (!wide && Math.random() < 0.3))
     if (!s) return
     car.reset()
-    car.place(s.x, 0.15, s.z, Math.atan2(s.way[0], s.way[1]))
-    car.driver = 'traffic'
-    car.handbrake = false
-    this.routes.set(car, { i: s.i, j: s.j, way: s.way, next: this.choose(s.i, s.j, s.way), blocked: 0, back: 0 })
+    this.launch(car, s)
   }
   private park(car: Vehicle, least = 60) {
-    const s = this.spot(least, LANES[1] + 0.75)
+    const t = town(), bike = !!car.spec.bike
+    let aside = 0
+    const s = this.spot(least, q => { aside = t.kerb(q.lane.street, bike) ?? 0; return !!aside && q.y < 0.5 && q.s > q.lane.cut[0] + 9 && q.s < q.lane.length - q.lane.cut[1] - 9 }, 24)
     if (!s) return
+    const p = t.net.beside(s, t.net.hand * aside)
     car.reset()
-    car.place(s.x, 0.15, s.z, Math.atan2(s.way[0], s.way[1]))
+    car.place(p.x, aside > s.lane.street.width / 2 ? 0.3 : 0.15, p.z, p.yaw + (bike && t.bangkok ? 0.9 : 0))
   }
   private placePerson(n: Npc, least = 35) {
-    const p = G.player?.position
+    const p = G.player?.position, { walks } = town()
     if (!p) return
-    for (let k = 0; k < 12; k++) {
-      const i = clamp(Math.round((p.x - blockCenter(0)) / PITCH + rand(-1.4, 1.4)), 0, BLOCKS - 1), j = clamp(Math.round((p.z - blockCenter(0)) / PITCH + rand(-1.4, 1.4)), 0, BLOCKS - 1)
-      n.stroll(i, j)
-      const d = flatDistance(n.node.position, p)
-      if (d > least && d < 120 && (this.time.elapsed < 4 || this.hidden(n.node.position.x, n.node.position.z))) return
+    for (let k = 0; k < 14; k++) {
+      const s = walks.random(p, 118)
+      if (!s) continue
+      const q = walks.point(...s), d = Math.hypot(q.x - p.x, q.z - p.z)
+      if (d > least && (this.time.elapsed < 4 || this.hidden(q.x, q.z))) { n.stroll(...s); return }
     }
     n.remove()
   }
-  private choose(i: number, j: number, way: Way): Way {
-    const options = WAYS.filter(w => (w[0] !== -way[0] || w[1] !== -way[1]) && inside(i + w[0], j + w[1]))
-    // Straight on is twice as likely.
-    return pick(options.length ? [...options, ...options.filter(w => w === way)] : [[-way[0], -way[1]] as Way])
+  /** Drivers and bikes at the stands of the motorcycle taxis nearest to the hero. */
+  private staff() {
+    const p = G.player!.position, { wins } = town()
+    if (!wins.length) return
+    const near = [...wins].map(w => [Math.hypot(w[0] - p.x, w[1] - p.z), w] as const).filter(([d]) => d < 160).sort((a, b) => a[0] - b[0]).slice(0, 2).map(([, w]) => w)
+    if (near.length === this.stands.length && near.every(w => this.stands.includes(w))) return
+    // Those who are in view stay.
+    if (this.time.elapsed > 4 && [...near, ...this.stands].some(w => near.includes(w) !== this.stands.includes(w) && !this.hidden(w[0], w[1]))) return
+    near.forEach((w, n) => {
+      if (this.stands[n] === w) return
+      const yaw = w[2] * Math.PI / 180, s = Math.sin(yaw), c = Math.cos(yaw), at = (right: number, ahead: number) => [w[0] + c * right + s * ahead, w[1] - s * right + c * ahead] as const
+      for (let k = 0; k < 2; k++) { const d = this.drivers[n * 2 + k]; if (d) { const [x, z] = at(k * 1.1 - 0.5, 0.75 + k * 0.2); d.wait(x, z, yaw + (k ? -0.5 : 0.35)) } }
+      for (let k = 0; k < 3; k++) {
+        const b = this.queue[n * 3 + k], [x, z] = at(2 + k * 0.95, 0.4)
+        if (b && b !== G.player!.car && !b.keep && this.clear(x, z, 0.8)) { b.reset(); b.place(x, 0.25, z, yaw + 0.35) }
+      }
+    })
+    this.stands = near
+  }
+
+  // --- Ways ---------------------------------------------------------------------------------------------------------------
+  private choose(car: Vehicle, l: Lane, track: number): Lane | null {
+    const { net } = town(), wide = WIDE.test(car.kind), end = net.at(l, l.length).yaw, last = this.tracks(l) - 1
+    const options = net.nodes[l.to]!.out.filter(o => o !== l.back && !o.street.quiet)
+    if (!options.length) return l.back
+    const weights = options.map(o => {
+      const turn = angleDelta(end, net.at(o, 0).yaw) * net.hand, straight = Math.abs(turn) < 0.5
+      if (Math.abs(turn) > 2.7) return 0.001
+      // Turns are made from the lane on that side.
+      const side = straight || last === 0 ? 1 : turn > 0 ? (track === last ? 1 : 0.05) : track === 0 ? 1 : 0.05
+      return (straight ? 2.2 : 1) * side * (o.street.kind < 2 ? (wide ? 0.002 : l.street.kind < 2 ? 1 : 0.22) : 1)
+    })
+    let r = Math.random() * weights.reduce((a, b) => a + b, 0)
+    return options.find((_, k) => (r -= weights[k]!) < 0) ?? options[0]!
+  }
+  private plan(car: Vehicle, lane: Lane, track: number): Route {
+    const { net } = town(), next = this.choose(car, lane, track), own = net.path(lane, track), way = [...own], stop = way.length - 1
+    let nextTrack = 0
+    if (next) {
+      nextTrack = clamp(this.tracks(next) === this.tracks(lane) ? track : track === 0 ? 0 : this.tracks(next) - 1, 0, this.tracks(next) - 1)
+      const to = net.path(next, nextTrack)
+      way.push(...net.bend(own, to))
+      const begin = way.length
+      way.push(...to)
+      return { lane, track, next, nextTrack, way, k: 1, stop, begin, blocked: 0, back: 0 }
+    }
+    return { lane, track, next, nextTrack, way, k: 1, stop, begin: way.length, blocked: 0, back: 0 }
+  }
+  /** Metres that a place lies beyond the point the route heads for. */
+  private along(r: Route, p: Point): number {
+    const b = r.way[r.k]!, a = r.way[r.k - 1] ?? b, dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1
+    return ((p.x - b.x) * dx + (p.z - b.z) * dz) / l
   }
 
   onUpdate(dt: number) {
@@ -222,10 +288,11 @@ export default class Traffic extends Behaviour {
     if ((this.check -= dt) > 0) return
     this.check = 0.4
     this.seatDrivers()
+    this.staff()
     for (const [list, place] of [[this.fleet, this.placeCar], [this.standing, this.park]] as const) for (const c of list) {
       if (c.keep || c === player.car) continue
       const d = flatDistance(c.node.position, player.position), used = list === this.standing || c.driver === 'traffic'
-      if (d > 215 || c.node.position.y < -3 || (d > 90 && (c.wrecked || !used) && this.hidden(c.node.position.x, c.node.position.z))) place.call(this, c)
+      if (d > 215 || (used && list === this.fleet && !this.routes.has(c)) || c.node.position.y < -3 || (d > 90 && (c.wrecked || !used) && this.hidden(c.node.position.x, c.node.position.z))) place.call(this, c)
     }
     for (const n of this.crowd) if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
     for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20))) n.remove()
@@ -233,27 +300,45 @@ export default class Traffic extends Behaviour {
 
   /** Lane keeping, right of way at traffic lights and distance to whatever is ahead. */
   private steer(car: Vehicle, r: Route, dt: number) {
-    const p = car.node.position, [dx, dz] = r.way, lane = LANES[0]
-    const s = (roadLine(r.i) - p.x) * dx + (roadLine(r.j) - p.z) * dz
-    const turning = r.next !== r.way
-    const right = r.next[0] === dz && r.next[1] === -dx
-    // The new lane starts before the middle of the crossing for right turns and after it for left turns.
-    if (s < (turning ? (right ? lane + 6.5 : -lane + 7) : 0)) {
-      r.way = r.next
-      r.i += r.way[0]
-      r.j += r.way[1]
-      r.next = this.choose(r.i, r.j, r.way)
-      return
-    }
-    const ahead = 6 + Math.abs(car.speed) * 0.55
-    const tx = dx ? p.x + dx * ahead : laneX(r.i, r.way, lane), tz = dz ? p.z + dz * ahead : laneZ(r.j, r.way, lane)
-    const bend = angleDelta(car.yaw, Math.atan2(tx - p.x, tz - p.z))
+    const p = car.node.position, { net } = town()
+    let beyond = this.along(r, p)
+    while (beyond > -0.4 && r.k < r.way.length - 1) { r.k++; beyond = this.along(r, p) }
+    if (r.next && r.k > r.begin) { const { next, nextTrack } = r, q = this.plan(car, next, nextTrack); q.k = Math.min(q.stop, r.k - r.begin); Object.assign(r, q, { back: r.back, blocked: r.blocked }); while (this.along(r, p) > -0.4 && r.k < r.way.length - 1) r.k++; beyond = this.along(r, p) }
+    // The street ends at the edge of the map. Someone else comes from there later.
+    if (!r.next && r.k >= r.way.length - 1 && beyond > -3) { this.routes.delete(car); car.throttle = 0; car.handbrake = true; return }
 
-    const fear = car.panic > 0
-    let target = turning && s < 26 ? (fear ? 9 : 6.5) : fear ? 24 : 12.5
-    if (Math.abs(bend) > 0.35) target = 5.5
-    const stop = s - 15.5
-    if (!fear && stop > -1.5 && stop < 22 && !G.game?.mayGo(dz !== 0)) target = Math.min(target, Math.max(0, stop * 0.6))
+    // A point further ahead on the way.
+    const look = (d: number): Point => {
+      let x = p.x, z = p.z
+      for (let k = r.k; k < r.way.length; k++) {
+        const q = r.way[k]!, l = Math.hypot(q.x - x, q.z - z)
+        if (l >= d) return { x: x + (q.x - x) * d / l, z: z + (q.z - z) * d / l }
+        d -= l; x = q.x; z = q.z
+      }
+      return { x, z }
+    }
+    // Back to the line first, then on.
+    const from = r.way[r.k - 1]!, on = r.way[r.k]!, l = Math.hypot(on.x - from.x, on.z - from.z) || 1, ahead = 3.6 + car.spec.size[2] * 0.32 + Math.abs(car.speed) * 0.42
+    const off = ((p.x - from.x) * (on.z - from.z) - (p.z - from.z) * (on.x - from.x)) / l
+    const to = look(ahead), far = look(ahead + 9)
+    const s = Math.max(0, 1 - ahead / Math.max(ahead, -beyond || 0.01)), pull = -beyond > ahead ? off : off * s
+    to.x -= (on.z - from.z) / l * pull; to.z += (on.x - from.x) / l * pull
+    const bend = angleDelta(car.yaw, Math.atan2(to.x - p.x, to.z - p.z)), curve = Math.abs(angleDelta(Math.atan2(to.x - p.x, to.z - p.z), Math.atan2(far.x - to.x, far.z - to.z)))
+
+    const fear = car.panic > 0, kind = r.lane.street.kind
+    let target = Math.min(fear ? 24 : PACE[kind]!, car.spec.top * 0.7)
+    if (curve > 0.2) target = Math.min(target, Math.max(fear ? 8 : 5, (fear ? 24 : 15) * (1 - curve)))
+    if (Math.abs(bend) > 0.35) target = Math.min(target, 5)
+    // Metres to the stop line.
+    let stop = -beyond - car.spec.size[2] / 2 - 0.6
+    for (let k = r.k; k < r.stop; k++) stop += Math.hypot(r.way[k + 1]!.x - r.way[k]!.x, r.way[k + 1]!.z - r.way[k]!.z)
+    if (r.k > r.stop) stop = -99
+    const node = net.nodes[r.lane.to]!
+    if (!fear && stop > -2 && stop < 26) {
+      if (node.signal >= 0) {
+        if (net.nodes[r.lane.from]!.signal !== node.signal && !G.game?.mayGo(Math.abs(Math.cos(net.at(r.lane, r.lane.length).yaw)) > 0.7071)) target = Math.min(target, Math.max(0, stop * 0.6))
+      } else if (r.next && r.next.street.kind > kind) target = Math.min(target, Math.max(3.2, stop * 0.7))
+    }
     const gap = this.gap(car)
     if (gap < 18) target = Math.min(target, Math.max(0, (gap - 1.6) * 0.8))
     // Someone who has waited too long backs up a little and tries again.
@@ -272,7 +357,7 @@ export default class Traffic extends Behaviour {
     let free = 99
     const see = (q: Vector3, half: number, length: number) => {
       const x = q.x - p.x, z = q.z - p.z
-      if (Math.abs(x) > 26 || Math.abs(z) > 26) return
+      if (Math.abs(x) > 26 || Math.abs(z) > 26 || Math.abs(q.y - p.y) > 3) return
       const along = x * s + z * c, across = Math.abs(x * c - z * s)
       if (along > 0 && across < half + car.spec.size[0] / 2 + 0.25) free = Math.min(free, along - front - length)
     }
@@ -282,27 +367,12 @@ export default class Traffic extends Behaviour {
     return Math.max(0, free)
   }
 
-  /** For a police car: a route that starts on the nearest road and heads for a place. */
-  chaseRoute(from: Vector3, to: Vector3): Route {
-    const i = clamp(Math.round((from.x - roadLine(0)) / PITCH), 0, BLOCKS), j = clamp(Math.round((from.z - roadLine(0)) / PITCH), 0, BLOCKS)
-    const way = this.towards(i, j, to)
-    return { i, j, way, next: way, blocked: 0, back: 0 }
-  }
-  towards(i: number, j: number, to: Vector3): Way {
-    let best = WAYS[0]!, least = Infinity
-    for (const w of WAYS) {
-      if (!inside(i + w[0], j + w[1])) continue
-      const d = Math.abs(roadLine(i + w[0]) - to.x) + Math.abs(roadLine(j + w[1]) - to.z)
-      if (d < least) { least = d; best = w }
-    }
-    return best
-  }
   /** Somewhere on a road, `least` to `most` metres away and out of view. */
-  ambush(least: number, most: number): { x: number; z: number; yaw: number } | null {
+  ambush(least: number, most: number): { x: number; y: number; z: number; yaw: number } | null {
     const p = G.player?.position
     for (let n = 0; n < 30 && p; n++) {
-      const s = this.spot(least, LANES[0], 1)
-      if (s && Math.hypot(s.x - p.x, s.z - p.z) < most) return { x: s.x, z: s.z, yaw: Math.atan2(p.x - s.x, p.z - s.z) }
+      const s = this.spot(least, q => q.lane.street.kind > 1 && Math.abs(q.y - p.y) < 4, 1)
+      if (s && Math.hypot(s.x - p.x, s.z - p.z) < most) { const q = town().net.beside(s, town().net.offset(s.lane, 0)); return { x: q.x, y: q.y, z: q.z, yaw: s.yaw } }
     }
     return null
   }

@@ -2,28 +2,13 @@ import { Color3, Mesh, MeshBuilder, PBRMaterial, Vector3, VertexBuffer, type Ins
 import { Behaviour } from '@studio/runtime'
 import type { Blip } from './Hud'
 import type Vehicle from './Vehicle'
-import { AIRFIELD, HALF, LAND } from './lib/layout'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
+import { town } from './lib/town'
 import { cast, flatDistance } from './lib/util'
 
-const SAVE = 'neon-bay-tapes'
+const save = () => town().bangkok ? 'bangkok-tapes' : 'neon-bay-tapes'
 const EACH = 250, ALL = 10000
-/** x and z of every tape. Those marked with a 1 lie on a roof. */
-export const TAPES: readonly (readonly [x: number, z: number, roof?: 1])[] = [
-  // Gardens
-  [-270, -180], [-270, 0], [-270, 180], [-90, 270], [0, 270], [180, 270],
-  // Parks, alleys and the spaces between the towers
-  [12, -12], [-14, -170], [-180, 90], [-180, 180], [90, 180], [180, 90], [180, -90], [-90, 0], [90, 0], [0, 90],
-  // The shore, the jetties and the corners of the island
-  [24, -LAND - 31], [-255, -HALF - 40], [LAND - 5, -LAND + 5], [LAND - 5, LAND - 5], [-LAND + 6, LAND - 5],
-  // Docks
-  [270, 90], [270, -180],
-  // Airfield and fort
-  [AIRFIELD.x + 88, -70], [AIRFIELD.runway, -325], [AIRFIELD.x + 62, 268],
-  // Only from the air
-  [AIRFIELD.x + 92, 24, 1], [-73, 17, 1], [107, -73, 1], [17, 107, 1],
-]
 
 const from = new Vector3(), to = new Vector3()
 
@@ -41,14 +26,14 @@ export default class Explore extends Behaviour {
   onStart() {
     G.explore = this
     try {
-      const list = JSON.parse(localStorage.getItem(SAVE) ?? '[]') as unknown
-      if (Array.isArray(list)) for (const k of list) if (Number.isInteger(k) && k >= 0 && k < TAPES.length) this.found.add(k as number)
+      const list = JSON.parse(localStorage.getItem(save()) ?? '[]') as unknown
+      if (Array.isArray(list)) for (const k of list) if (Number.isInteger(k) && k >= 0 && k < town().tapes.length) this.found.add(k as number)
     } catch { /* A damaged or forbidden store means that nothing was found. */ }
     this.master = this.cassette()
   }
   onDestroy() { if (G.explore === this) G.explore = null }
   /** All tapes back in their places. */
-  reset() { this.found.clear(); try { localStorage.removeItem(SAVE) } catch { /* See above. */ } }
+  reset() { this.found.clear(); try { localStorage.removeItem(save()) } catch { /* See above. */ } }
 
   private cassette(): Mesh {
     const part = (w: number, h: number, d: number, x: number, y: number, color: string) => {
@@ -77,13 +62,13 @@ export default class Explore extends Behaviour {
     if (!player || !this.master || dt <= 0) return
     const at = player.position, t = this.time.elapsed
     this.blips = []
-    TAPES.forEach(([x, z, roof], k) => {
+    town().tapes.forEach(([x, z, roof], k) => {
       let mesh = this.tapes.get(k)
       const d = Math.hypot(at.x - x, at.z - z), wanted = d < 110 && !this.found.has(k)
       if (!wanted) { if (mesh) { mesh.dispose(); this.tapes.delete(k) } return }
       if (!mesh) {
         // Whatever stands there now decides about the height.
-        const hit = cast(this.scene, from.set(x, roof ? 170 : 2.7, z), to.set(x, -4, z))
+        const hit = cast(this.scene, from.set(x, roof ? 330 : 2.7, z), to.set(x, -4, z))
         mesh = this.master!.createInstance('Mixtape')
         mesh.isPickable = false
         mesh.metadata = { y: (hit ? hit.point.y : 0) + 0.75 }
@@ -100,11 +85,11 @@ export default class Explore extends Behaviour {
 
   private take(k: number) {
     this.found.add(k)
-    try { localStorage.setItem(SAVE, JSON.stringify([...this.found])) } catch { /* Private windows may refuse. */ }
-    const n = this.found.size, all = n === TAPES.length
+    try { localStorage.setItem(save(), JSON.stringify([...this.found])) } catch { /* Private windows may refuse. */ }
+    const n = this.found.size, all = n === town().tapes.length
     G.player!.pay(all ? EACH + ALL : EACH)
-    if (all) { Sound.passed(); G.hud?.big('ALL MIXTAPES FOUND', '#8dffb0', 6, `+$${(EACH + ALL).toLocaleString('en-US')}`) }
-    else { Sound.pickup(); G.hud?.toast(`Mixtape ${n} of ${TAPES.length}  +$${EACH}`) }
+    if (all) { Sound.passed(); G.hud?.big('ALL MIXtown().tapes FOUND', '#8dffb0', 6, `+$${(EACH + ALL).toLocaleString('en-US')}`) }
+    else { Sound.pickup(); G.hud?.toast(`Mixtape ${n} of ${town().tapes.length}  +$${EACH}`) }
   }
 
   /** A jump counts when the car lands on its wheels, far enough from where it took off. */

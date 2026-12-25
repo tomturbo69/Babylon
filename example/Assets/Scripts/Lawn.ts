@@ -1,6 +1,7 @@
 import { Matrix, Mesh, Quaternion, Vector3, VertexData } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
-import { BLOCKS, CURB, HALF, PITCH, blockCenter, blockKind } from './lib/layout'
+import { CURB } from './lib/layout'
+import { town } from './lib/town'
 import { G } from './lib/state'
 import { cast } from './lib/util'
 
@@ -62,7 +63,7 @@ export default class Lawn extends Behaviour {
   onLateUpdate() {
     const { field } = this, eye = G.camera?.node.position
     if (!field || !eye) return
-    const near = eye.y < 30 && Math.abs(eye.x) < HALF + 20 && Math.abs(eye.z) < HALF + 20
+    const near = eye.y < 30 && town().inCity(eye)
     field.setEnabled(near)
     if (!near) return
     const ci = Math.floor(eye.x / CELL), cj = Math.floor(eye.z / CELL)
@@ -81,21 +82,9 @@ export default class Lawn extends Behaviour {
     }
   }
 
-  /** Whether a lawn can be here at all. Walls, trees and benches are found by rays. */
-  private lawn(x: number, z: number): boolean {
-    const i = Math.floor((x + HALF) / PITCH), j = Math.floor((z + HALF) / PITCH)
-    if (i < 0 || j < 0 || i >= BLOCKS || j >= BLOCKS) return false
-    const dx = Math.abs(x - blockCenter(i)), dz = Math.abs(z - blockCenter(j))
-    if (Math.max(dx, dz) > 32.9) return false
-    const kind = blockKind(i, j)
-    if (kind === 'park') return Math.hypot(dx, dz) > 6.8
-    if (kind === 'suburb') return !(Math.abs(dx - 17) < 0.85 && dz > 24) && !(Math.abs(dx - 8.4) < 1.68 && dz > 11.9)
-    return kind === 'beach'
-  }
-
   private plant(a: number, b: number, slot: number): boolean {
     const x0 = a * CELL, z0 = b * CELL
-    if (![0, CELL].some(x => [0, CELL].some(z => this.lawn(x0 + x, z0 + z)))) return false
+    if (![0, CELL].some(x => [0, CELL].some(z => town().lawn(x0 + x, z0 + z)))) return false
     const roll = dice(a * 73856093 ^ b * 19349663)
     let k = slot * PER_CELL
     for (let i = 0; i < CELL; i++) for (let j = 0; j < CELL; j++) {
@@ -103,7 +92,7 @@ export default class Lawn extends Behaviour {
       const free = !!hit && Math.abs(hit.point.y - CURB) < 0.03
       for (let n = 0; n < DENSE; n++, k++) {
         const x = x0 + i + roll(), z = z0 + j + roll(), turn = roll() * Math.PI * 2, tall = 0.7 + roll() * 0.7
-        if (!free || !this.lawn(x, z)) { this.buffer.fill(0, k * 16, k * 16 + 16); continue }
+        if (!free || !town().lawn(x, z)) { this.buffer.fill(0, k * 16, k * 16 + 16); continue }
         Matrix.ComposeToRef(size.set(1, tall, 1), Quaternion.RotationYawPitchRollToRef(turn, 0, 0, q), at.set(x, CURB, z), m)
         m.copyToArray(this.buffer, k * 16)
       }
