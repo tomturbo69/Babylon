@@ -2,6 +2,7 @@ import type { AbstractMesh, Mesh } from '@babylonjs/core'
 import { VertexBuffer } from '@babylonjs/core'
 import type { Segments } from './body'
 import { Wounds, nearest } from './wounds'
+import type { Spec } from './vehicles'
 import type Npc from '../Npc'
 import type Vehicle from '../Vehicle'
 
@@ -14,6 +15,13 @@ export class Figure {
   private readonly falls: Mesh[][] = [[], []]
   constructor(readonly look: string, readonly cop: boolean, private readonly model: Npc) { this.alive = [model.statue(false), model.statue(true)] }
   seat(ride: boolean): Seat | null { return this.alive[ride ? 1 : 0] ?? null }
+  /** Astride a kind of motorbike. Null while the model has something better to do. */
+  astride(kind: string, spec: Spec): Seat | null {
+    let s = this.saddles.get(kind) ?? null
+    if (!s && !this.model.helpless && (s = this.model.statue(false, 0, spec.bike, spec.seat))) this.saddles.set(kind, s)
+    return s
+  }
+  private readonly saddles = new Map<string, Seat>()
   /** Makes one more picture of the fall. False when all are there. */
   prepare(): boolean {
     for (const ride of [false, true]) {
@@ -37,6 +45,7 @@ export class Rider {
   readonly body: Segments
   mesh: AbstractMesh
   private readonly ride: boolean
+  private readonly source: Seat
   private own: Mesh | null = null
   private wounds: Wounds | null = null
   private readonly holes: { wound: number; vertex: number }[] = []
@@ -44,14 +53,14 @@ export class Rider {
   private frame = -1
   constructor(readonly figure: Figure, private readonly car: Vehicle, readonly seat: readonly [number, number, number], readonly driver: boolean) {
     this.ride = !driver
-    const s = figure.seat(this.ride)!
+    const s = this.source = (car.spec.bike ? figure.astride(car.kind, car.spec) : figure.seat(this.ride))!
     this.health = figure.cop ? 100 : 60
     this.body = s.body
     this.mesh = this.sitDown(s.mesh.createInstance('rider'))
   }
   private sitDown<T extends AbstractMesh>(m: T): T {
     m.isPickable = false
-    m.parent = this.car.node
+    m.parent = this.car.frame
     m.position.set(...this.seat)
     return m
   }
@@ -59,7 +68,7 @@ export class Rider {
   wound(at: { x: number; y: number; z: number }, size: number): void {
     if (!this.own) {
       // From now on this one looks like nobody else.
-      const source = this.figure.seat(this.ride)!.mesh
+      const source = this.source.mesh
       this.own = this.sitDown(source.clone('rider', null, true))
       this.own.isVisible = true
       this.own.receiveShadows = this.mesh.receiveShadows
@@ -77,7 +86,7 @@ export class Rider {
     this.mesh.rotation.z = lean * (this.dead ? 1.6 : 1)
     this.mesh.rotation.x = nod
     this.wounds?.soak(dt)
-    const fall = this.figure.fall(this.ride)
+    const fall = this.car.spec.bike ? [] : this.figure.fall(this.ride)
     if (!this.dead || !this.own || !fall.length || this.frame >= fall.length - 1) return
     this.time += dt
     const k = Math.min(fall.length - 1, Math.floor(this.time / PACE))

@@ -7,6 +7,7 @@ import { CLIPS, JOINTS, PARENTS, type Clip } from './clips'
 import { absorb, airborne, flight } from './leap'
 import { BLOCK, GUARD, MOVES, figure, pose as strike, type Move, type MoveId } from './moves'
 import { clamp, damp } from './util'
+import type { Saddle } from './vehicles'
 import { WEAPONS, type WeaponId } from './weapons'
 
 export interface Pose {
@@ -39,6 +40,8 @@ export interface Pose {
   point?: Vector3
   /** Rides along instead of driving. */
   ride?: boolean
+  /** On a motorbike instead: how one sits there, height and place of the hips, and how far the bars are turned. */
+  saddle?: Saddle; seat?: readonly [number, number, number]; bars?: number
   /** Hangs in the seat: 0 = sits, 1 = lifeless. */
   slump?: number
   /** What to do while standing. */
@@ -180,12 +183,12 @@ export class HumanRig {
     this.hold(this.weapon)
   }
   /** A copy of this person sitting at a wheel, as one still mesh with the hips at its origin. Drivers of passing cars need no more. */
-  statue(ride = false, slump = 0): { mesh: Mesh; body: Segments } | null {
+  statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number]): { mesh: Mesh; body: Segments } | null {
     const { node } = this.entity, skin = this.meshes.find((m): m is Mesh => m instanceof Mesh && !!m.skeleton)
     if (!skin?.skeleton) return null
     const { yaw } = this
     this.yaw = 0
-    for (let k = 0; k < 30; k++) this.update(0.05, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: true, ride, slump })
+    for (let k = 0; k < 30; k++) this.update(0.05, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: true, ride, slump, saddle, seat })
     const body = this.segments(new Float32Array(PARTS.length * 7), false)
     for (let i = 0; i < body.length; i += 7) { body[i + 1]! -= this.hips; body[i + 4]! -= this.hips }
     this.yaw = yaw
@@ -514,6 +517,9 @@ export class HumanRig {
     this.pointing = pose.point ?? null
     this.ride = !!pose.ride
     this.slump = pose.slump ?? 0
+    this.saddle = pose.saddle ?? null
+    if (pose.seat) this.perch = pose.seat
+    this.turned = pose.bars ?? 0
     this.aim = damp(this.aim, pose.aiming ? 1 : 0, 14, dt)
     const rising = pose.rising ?? 0
     if (!pose.grounded) {
@@ -719,12 +725,50 @@ export class HumanRig {
     this.reach(arm, pole, stance)
   }
 
+  private saddle: Saddle | null = null
+  private perch: readonly [number, number, number] = [0, 0, 0]
+  private turned = 0
+  /** A point of the motorbike, for the left (1) or the right (-1) side, as a target for a limb. */
+  private onBike(side: number, [x, y, z]: readonly [number, number, number]): void { this.place(0, target).addInPlaceFromFloats(side * x, y - this.perch[1], z - this.perch[2]) }
+  private grip(side: number, { bars, head }: Saddle): void {
+    const c = Math.cos(this.turned), s = Math.sin(this.turned), x = side * bars[0], z = bars[2] - head
+    this.onBike(1, [x * c - z * s, bars[1], head + x * s + z * c])
+    this.reach(side > 0 ? ARM_L : ARM_R, side * 0.75, 1, -0.6, -0.3)
+  }
+  /** Astride a motorbike: hands on the grips, feet on the pegs, eyes on the road. */
+  private straddle(saddle: Saddle): void {
+    const { lean, pegs } = saddle, { pointing, aim } = this
+    this.lean(0, 1, 0, 0, lean * 0.4)
+    for (let j = 0; j <= 14; j++) this.chain(j)
+    this.legs()
+    this.plantOn(pegs)
+    this.twist(3, 1, 0, 0, lean * 0.3); this.chain(3)
+    this.twist(4, 1, 0, 0, lean * 0.3)
+    for (let j = 4; j <= 14; j++) this.chain(j)
+    this.twist(HEAD, 1, 0, 0, -lean * 0.85 - 0.04); this.chain(HEAD)
+    if (!pointing || aim < 0.02) { this.grip(1, saddle); this.grip(-1, saddle); return }
+    // One hand stays on the bars.
+    this.fromWorld(aimDir.copyFrom(pointing), false)
+    const yaw = Math.atan2(aimDir.x, aimDir.z), side = yaw < 0 ? -1 : 1
+    this.gunArm = side < 0 ? ARM_R : ARM_L
+    this.twist(3, 0, 1, 0, clamp(yaw * 0.4, -0.6, 0.6) * aim)
+    for (let j = 3; j <= 14; j++) this.chain(j)
+    this.twist(HEAD, 0, 1, 0, clamp(yaw * 0.6, -1, 1) * aim); this.chain(HEAD)
+    this.grip(-side, saddle)
+    this.grip(side, saddle)
+    this.place(this.gunArm, target).addInPlaceFromFloats(aimDir.x * 0.5, aimDir.y * 0.5 + 0.03, aimDir.z * 0.5)
+    this.reach(this.gunArm, side * 0.6, aim)
+  }
+  private plantOn(pegs: Saddle['pegs']): void {
+    for (const side of [1, -1]) { this.onBike(side, pegs); this.reach(side > 0 ? THIGH_L : THIGH_R, side * 0.3, 1, 0.45, 1) }
+  }
   /** Which arm points the weapon while sitting. */
   private gunArm: number = ARM_R
   /** At the wheel, beside it, or slumped over it; and one arm with a weapon out of the window. */
   private seat(): void {
     const { slump, ride, pointing, aim } = this
     this.gunArm = ARM_R
+    if (this.saddle) { this.straddle(this.saddle); return }
     // The recording sits on a chair. In a car the floor is higher and the feet are far ahead.
     this.legs()
     for (const leg of [THIGH_L, THIGH_R]) {

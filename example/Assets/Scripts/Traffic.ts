@@ -1,14 +1,14 @@
 import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
-import { BLOCKS, CURB, LANES, PITCH, blockCenter, roadLine } from './lib/layout'
+import { BLOCKS, CURB, LANES, PITCH, PLACES, blockCenter, roadLine } from './lib/layout'
 import { Quality } from './lib/graphics'
-import { G } from './lib/state'
+import { G, type Attacker } from './lib/state'
 import { CAST, anyone, personFile, type Part } from './lib/people'
 import { Figure, Rider } from './lib/riders'
 import { angleDelta, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
 import Vehicle from './Vehicle'
-import { vehicleFile } from './lib/vehicles'
+import { SPECS, vehicleFile } from './lib/vehicles'
 import type { WeaponId } from './lib/weapons'
 
 type Way = readonly [dx: number, dz: number]
@@ -41,7 +41,7 @@ export default class Traffic extends Behaviour {
 
   async onStart() {
     G.traffic = this
-    const kinds = ['Sedan', 'Taxi', 'Coupe', 'Hatch', 'Suv', 'Van', 'Muscle', 'Pickup', 'Sedan', 'Coupe', 'Spider', 'Taxi', 'Limo', 'Hatch', 'Ambulance', 'Suv']
+    const kinds = ['Sedan', 'Taxi', 'Superbike', 'Hatch', 'Suv', 'Chopper', 'Muscle', 'Pickup', 'Sedan', 'Coupe', 'Enduro', 'Van', 'Limo', 'Spider', 'Ambulance', 'Taxi']
     const person = async (list: Npc[], part: Part, look: string) => {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
       if (!n) return null
@@ -55,8 +55,10 @@ export default class Traffic extends Behaviour {
     const count = <T>(n: number, make: (n: number) => Promise<T>) => Array.from({ length: n }, (_, k) => make(k))
     await Promise.all([
       ...count(few(this.cars), async n => { const c = await this.create(kinds[n % kinds.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
-      ...count(few(this.parked), async n => { const c = await this.create(['Coupe', 'Stiletto', 'Sedan', 'Hatch', 'Muscle', 'Suv', 'Spider', 'Pickup', 'Sedan'][n % 9]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
+      ...count(few(this.parked), async n => { const c = await this.create(['Coupe', 'Stiletto', 'Chopper', 'Hatch', 'Muscle', 'Superbike', 'Spider', 'Pickup', 'Sedan', 'Enduro', 'Suv'][n % 11]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
       ...count(few(this.people), async n => { const p = await person(this.crowd, 'citizen', CAST.citizen[n % CAST.citizen.length]!); if (p) this.placePerson(p, 8) }),
+      // Three to try out, on their stands where the game begins.
+      ...['Superbike', 'Chopper', 'Enduro'].map(async (kind, k) => (await this.create(kind))?.settle(PLACES.start.x + 4.4 + k * 1.7, 0.15, PLACES.start.z - 4.3, 2.55)),
       ...RESERVE.map(part => person(this.pool, part, anyone(part))),
     ])
   }
@@ -91,14 +93,20 @@ export default class Traffic extends Behaviour {
     const cop = c.driver === 'cop' && c.spec.mode === 'car', { seat: [x, y, z], mode, rear } = c.spec
     const choice = this.figures.filter(f => f.cop === (c.driver === 'cop')), someone = () => pick(choice)
     if (!choice.length) return
+    if (c.spec.bike) {
+      // A few faces for each kind, because each of them has to be modelled once more.
+      const from = Object.keys(SPECS).indexOf(c.kind) * 3, who = choice[(from + Math.floor(Math.random() * 3)) % choice.length]!
+      if (who.astride(c.kind, c.spec)) c.riders.push(new Rider(who, c, [x, y, z], true))
+      return
+    }
     c.riders.push(new Rider(someone(), c, [x, y, z], true))
     if (mode !== 'car') return
     // Fares sit in the back.
     if (cop || (!/^(Taxi|Limo)$/.test(c.kind) && Math.random() < 0.5)) c.riders.push(new Rider(someone(), c, [-x, y, z], false))
     if (rear && !cop) for (const side of [-x, x]) if (Math.random() < (/^(Taxi|Limo)$/.test(c.kind) ? 0.62 : 0.16)) c.riders.push(new Rider(someone(), c, [side, y, z - rear], false))
   }
-  /** Somebody opens the door and runs, or falls out of it. */
-  private getOut(car: Vehicle, r: Rider) {
+  /** Somebody opens the door and runs, or falls out of it. With `flight` it is off a motorbike, at that speed. */
+  getOut(car: Vehicle, r: Rider, flight?: Vector3, by: Attacker = 'world') {
     const side = Math.sign(r.seat[0]) || -1, at = car.local(side * (car.spec.size[0] / 2 + 0.6), 0.1, r.seat[2] + 0.15), dead = r.dead
     car.leave(r)
     // The same person if possible, or at least somebody nobody misses.
@@ -107,6 +115,12 @@ export default class Traffic extends Behaviour {
     if (n) n.spawn('citizen', at.x, at.y, at.z, 'fists')
     const who = n ?? this.recruit('citizen', at, 'fists')
     if (!who) return
+    if (flight) {
+      who.turnTo(car.yaw)
+      who.damage(dead || flight.length() > 13 ? 1e4 : flight.length() * 3, by, flight.scale(95))
+      if (!who.down) { who.scare(car.node.position, 16); who.fell(flight.scale(95)) }
+      return
+    }
     who.turnTo(car.yaw + side * Math.PI / 2)
     if (dead) who.damage(1e4, 'world', new Vector3(Math.sin(car.yaw + side * 1.57) * 60, 0, Math.cos(car.yaw + side * 1.57) * 60))
     else who.scare(car.node.position, 16)

@@ -227,27 +227,27 @@ export default class Player extends Behaviour implements Target {
   private drive() {
     const { input } = this, car = this.car!
     car.control(input, this.time.delta)
-    if (input.pressed('KeyH')) Sound.horn()
-    if (input.pressed('KeyT')) this.toggleRadio()
+    if (input.pressed('KeyH')) Sound.horn(1, 0.45, car.spec.bike ? 1.3 : 1)
+    if (input.pressed('KeyT') && !car.spec.bike) this.toggleRadio()
     if (car.wrecked) this.leaveCar()
   }
   /** Puts the hero on the driver's seat. */
   private sit(dt: number, car: Vehicle) {
-    const [x, y, z] = car.spec.seat, q = car.node.rotationQuaternion!
+    const [x, y, z] = car.spec.seat, q = car.attitude
     this.rig.yaw = 0
     // Before the pose, because the weapon is placed with it.
     this.node.rotationQuaternion ??= q.clone()
     this.node.rotationQuaternion.copyFrom(q)
-    car.local(x, y - this.rig.hips, z, this.node.position)
-    this.rig.update(dt, { speed: 0, grounded: true, aiming: this.aiming, pitch: 0, sit: true, point: this.pointAt })
+    car.onFrame(x, y - this.rig.hips, z, this.node.position)
+    this.rig.update(dt, { speed: 0, grounded: true, aiming: this.aiming, pitch: 0, sit: true, point: this.pointAt, saddle: car.spec.bike, seat: car.spec.seat, bars: car.bars })
     this.wounds.soak(dt)
     if (this.pending > 0 && ((this.pending -= dt) <= 0 || this.rig.drawn > 0.75)) { this.pending = 0; this.shoot() }
   }
   onLateUpdate() {
     if (!this.car) return
     const [x, y, z] = this.car.spec.seat
-    this.node.rotationQuaternion!.copyFrom(this.car.node.rotationQuaternion!)
-    this.car.local(x, y - this.rig.hips, z, this.node.position)
+    this.node.rotationQuaternion!.copyFrom(this.car.attitude)
+    this.car.onFrame(x, y - this.rig.hips, z, this.node.position)
     this.rig.carryGun()
   }
   private toggleRadio() {
@@ -271,17 +271,29 @@ export default class Player extends Behaviour implements Target {
     best.runaway = 0
     if (/^(Police|PoliceHeli|Swatvan|Tank)$/.test(best.kind)) G.wanted?.crime(best.kind === 'Tank' ? 150 : 26)
     this.car = best
+    if (best.driver === 'none') Sound.starter()
     best.driver = 'player'
     best.siren = false
     best.handbrake = false
     this.raised = 0
     if (this.body) ghost(this.body)
-    Sound.door()
+    if (best.spec.bike) Sound.stand(); else Sound.door()
     G.camera?.follow(best)
-    if (!this.stopRadio && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
+    if (!this.stopRadio && !best.spec.bike && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
     G.missions?.enteredCar(best)
   }
-  leaveCar() {
+  /** Over the handlebars, at so many metres per second. */
+  thrown(velocity: Vector3, hard: number) {
+    const car = this.car
+    if (!car) return
+    car.onFrame(0, car.spec.seat[1] + 0.35, 0.2, b)
+    this.leaveCar(true)
+    this.node.position.copyFrom(b)
+    this.body?.setLinearVelocity(velocity)
+    G.camera?.shake(0.9)
+    this.damage(Math.min(70, (hard - 5) * 3.6), 'world')
+  }
+  leaveCar(thrown = false) {
     this.pending = 0
     const car = this.car
     if (!car) return
@@ -307,8 +319,8 @@ export default class Player extends Behaviour implements Target {
     if (this.body) { personBody(this.body, this.scene, true); this.body.setLinearVelocity(keep) }
     this.stopRadio?.()
     this.stopRadio = null
-    if (Math.abs(car.speed) > 11 && car.spec.mode !== 'boat' && p.y < 4) this.damage((Math.abs(car.speed) - 9) * 2.2, 'world')
-    Sound.door()
+    if (!thrown && Math.abs(car.speed) > 11 && car.spec.mode !== 'boat' && p.y < 4) this.damage((Math.abs(car.speed) - 9) * 2.2, 'world')
+    if (!car.spec.bike) Sound.door(); else if (!thrown) Sound.stand()
     G.camera?.follow(null)
   }
 

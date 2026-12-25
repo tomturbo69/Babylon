@@ -1,16 +1,17 @@
-import { Mesh, PhysicsShapeBox, PhysicsShapeContainer, Quaternion, Vector3 } from '@babylonjs/core'
-import type { AbstractMesh, TransformNode } from '@babylonjs/core'
+import { Mesh, PhysicsShapeBox, PhysicsShapeContainer, Quaternion, TransformNode, Vector3 } from '@babylonjs/core'
+import type { AbstractMesh } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { HARM, PARTS } from './lib/body'
 import { glaze, paneCount, paneOf } from './lib/bodywork'
 import { FEMALE } from './lib/people'
 import type { Rider } from './lib/riders'
-import { Sound, type Loop } from './lib/sound'
+import { Motor, VOICES } from './lib/engine'
+import { Sound, type Engine, type Loop } from './lib/sound'
 import type { Trail } from './lib/skids'
 import { G, type Attacker, type Target } from './lib/state'
 import { lampLit } from './lib/lamplight'
 import { fitBeam, fitLamps, type Lamp, type Lamps } from './lib/lamps'
-import { CAR, cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn, type Hit } from './lib/util'
+import { CAR, angleDelta, cast, clamp, damp, isAsleep, pick, setAsleep, tint, turn, type Hit } from './lib/util'
 import { specOf, type Spec } from './lib/vehicles'
 
 const guess: Hit = { point: new Vector3(), normal: new Vector3(), distance: 0, id: undefined }
@@ -18,6 +19,11 @@ export type Driver = 'none' | 'player' | 'traffic' | 'cop'
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const
 /** Suspension rays start this far above the ground line and reach this far below it. */
 const RAY_TOP = 0.75, DROOP = 0.16
+/** A motorbike stands on two pairs of springs this far to the left and right, so that it does not fall over. Its leaning is only for show. */
+const OUTRIGGER = 0.3
+/** Engines that can be heard at once, apart from the hero's. */
+const CHOIR = 9
+let singing = 0
 
 const up = new Vector3(), forward = new Vector3(), right = new Vector3(), centre = new Vector3(), velocity = new Vector3(), spin = new Vector3()
 const from = new Vector3(), to = new Vector3(), arm = new Vector3(), at = new Vector3(), push = new Vector3(), heading = new Vector3(), side = new Vector3(), spot = new Vector3()
@@ -62,7 +68,7 @@ export default class Vehicle extends Behaviour implements Target {
   private nod = 0
   private lastSpeed = 0
 
-  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number; trail?: Trail | null; /** The ground it touched last. */ ground?: { point: Vector3; normal: Vector3 } | null }[] = []
+  private wheels: { node: TransformNode | null; rest: Vector3; radius: number; drop: number; /** Height of the node when the spring rests. */ base?: number; trail?: Trail | null; /** The ground it touched last. */ ground?: { point: Vector3; normal: Vector3 } | null }[] = []
   private lights: TransformNode[] = []
   private lamps: Lamps = {}
   private beam: AbstractMesh | null = null
@@ -76,11 +82,90 @@ export default class Vehicle extends Behaviour implements Target {
   private skid = 0
   private smoke = 0
   private lastHitBy: Attacker = 'world'
-  private engine: Loop | null = null
+  private engine: Engine | null = null
+  private motor!: Motor
+  private near = 0
   private wail: Loop | null = null
 
   /** Name on the dashboard. */
   get title(): string { return this.spec.title }
+  // --- Two wheels --------------------------------------------------------------------------------------------------------
+  /** Carries the model of a motorbike and everyone on it, and leans. */
+  private tilt: TransformNode | null = null
+  private fork: { node: TransformNode; axis: Vector3 } | null = null
+  private bank = 0
+  private rear = 0
+  /** Lies on its side: 1 = left, -1 = right. */
+  private fallen = 0
+  private wheelie = false
+  /** The rider goes over the bars as soon as this frame is done. */
+  private toss: { velocity: Vector3; hard: number; by: Attacker } | null = null
+  private readonly whole = new Quaternion()
+  /** What people and bullet holes move along with. */
+  get frame(): TransformNode { return this.tilt ?? this.node }
+  /** The rotation of `frame` in the world. Reused by the next call. */
+  get attitude(): Quaternion { const q = this.node.rotationQuaternion!; return this.tilt ? q.multiplyToRef(this.tilt.rotationQuaternion!, this.whole) : q }
+  /** A point in the axes of `frame`, in the world. */
+  onFrame(x: number, y: number, z: number, out = new Vector3()): Vector3 {
+    if (!this.tilt) return this.local(x, y, z, out)
+    turn(this.tilt.rotationQuaternion!, x, y, z, out).addInPlace(this.tilt.position)
+    return this.local(out.x, out.y, out.z, out)
+  }
+  /** How far the handlebar is turned, in radians. */
+  get bars(): number { return this.angle }
+  private mountBike(nodes: TransformNode[]) {
+    const tilt = this.tilt = new TransformNode('tilt', this.scene), find = (name: string) => nodes.find(n => n.name === name)
+    for (const c of this.node.getChildTransformNodes(true)) c.parent = tilt
+    tilt.parent = this.node
+    tilt.rotationQuaternion = new Quaternion()
+    const front = find('Wheel_F'), back = find('Wheel_R'), fork = find('Fork')
+    for (const node of [front, back]) {
+      if (!node) continue
+      node.rotationQuaternion = null
+      const { y, z } = node.position
+      this.wheels.push({ node, rest: new Vector3(-OUTRIGGER, y, z), radius: y, drop: 0, base: y }, { node: null, rest: new Vector3(OUTRIGGER, y, z), radius: y, drop: 0 })
+    }
+    if (!fork || !front) return
+    // It turns about the line from the steering head to the axle, and takes the wheel along.
+    this.fork = { node: fork, axis: fork.position.subtract(front.position).multiplyByFloats(0, 1, 1).normalize() }
+    front.parent = fork
+    front.position.subtractInPlace(fork.position)
+    this.wheels[0]!.base = front.position.y
+  }
+  private balanceBike(dt: number) {
+    const { tilt, speed } = this
+    if (!tilt) return
+    const ridden = this.driver !== 'none' && !this.wrecked, throttle = ridden ? this.throttle : 0
+    if (ridden) this.fallen = 0
+    else if (this.wrecked && !this.fallen) this.fallen = 1
+    this.body?.getAngularVelocityToRef(up)
+    // Leans until gravity and the bend are in balance. Without a rider it rests on its stand.
+    const lean = this.fallen ? this.fallen * 1.36 : ridden ? -clamp(Math.atan(up.y * speed / 9.81) * 1.15, -0.9, 0.9) : 0.12
+    this.bank = damp(this.bank, lean, this.fallen ? 5 : 7, dt)
+    // A handful of throttle lifts the front wheel, a handful of brake the rear one.
+    const fast = Math.abs(speed), lift = this.wheelie && throttle > 0.3 && speed > 3 && this.grounded ? -0.62 : throttle > 0.9 && speed > 1 && fast < 12 ? -0.011 * this.spec.power : throttle < -0.8 && speed > 6 ? 0.05 : 0
+    this.rear = damp(this.rear, lift, lift < -0.3 ? 4 : 6, dt)
+    Quaternion.RotationYawPitchRollToRef(0, this.rear, this.bank, tilt.rotationQuaternion!)
+    const z = this.wheels[this.rear < 0 ? 2 : 0]!.rest.z, side = Math.abs(Math.sin(this.bank))
+    tilt.position.set(0, z * Math.sin(this.rear) + (this.fallen ? 0.24 * side : 0), z - z * Math.cos(this.rear))
+    if (this.fork) Quaternion.RotationAxisToRef(this.fork.axis, this.fallen ? 0.5 * this.fallen : -this.angle, this.fork.node.rotationQuaternion ??= new Quaternion())
+  }
+  /** Rider and motorbike part. */
+  private throwRider({ velocity, hard, by }: { velocity: Vector3; hard: number; by: Attacker }) {
+    this.toss = null
+    this.fallen = Math.random() < 0.5 ? -1 : 1
+    if (this.driver === 'player') { G.player?.thrown(velocity, hard); return }
+    this.driver = 'none'
+    this.throttle = this.steer = this.runaway = 0
+    for (const r of [...this.riders]) G.traffic?.getOut(this, r, velocity, by)
+  }
+  /** Leaves it standing here for good. */
+  settle(x: number, y: number, z: number, yaw: number) {
+    this.place(x, y, z, yaw)
+    this.home.set(x, y, z)
+    this.homeTurn.copyFrom(this.node.rotationQuaternion!)
+    this.parked = this.keep = true
+  }
   get spec(): Spec { return specOf(this.kind) }
   protected get mass(): number { return this.body?.getMassProperties().mass || 1300 }
   private get balance(): number { return this.spec.balance ?? 0.42 }
@@ -91,18 +176,25 @@ export default class Vehicle extends Behaviour implements Target {
     this.meshes = this.entity.meshes
     lampLit(this.meshes)
     const nodes = this.node.getChildTransformNodes(false)
-    for (const name of WHEELS) {
+    if (this.spec.bike) this.mountBike(nodes)
+    else for (const name of WHEELS) {
       const node = nodes.find(n => n.name === name)
       if (!node) continue
       node.rotationQuaternion = null
       // glTF X is mirrored.
       this.wheels.push({ node, rest: new Vector3(-node.position.x, node.position.y, node.position.z), radius: node.position.y, drop: 0 })
     }
-    this.shareWheels()
+    if (!this.tilt) this.shareWheels()
     for (const [x, z] of this.spec.feet ?? []) this.wheels.push({ node: null, rest: new Vector3(x, 0.4, z), radius: 0.4, drop: 0 })
     this.lights = ['SirenL', 'SirenR'].flatMap(n => nodes.find(x => x.name === n) ?? [])
-    const parts = this.meshes.find(m => m.material?.name.startsWith('Parts') && m.getTotalVertices() > 0 && !WHEELS.some(w => m.name.startsWith(w) || m.parent?.name === w))
-    if (parts && this.spec.mode === 'car') { this.lamps = fitLamps(this.kind, parts); this.beam = fitBeam(this.node, this.spec.size[2] / 2) }
+    const within = (m: AbstractMesh, name: string) => m.name.startsWith(name) || !!m.parent?.name.startsWith(name)
+    const solid = this.meshes.filter(m => m.material?.name.startsWith('Parts') && m.getTotalVertices() > 0 && !within(m, 'Wheel_')), parts = solid.find(m => !within(m, 'Fork')), fork = solid.find(m => within(m, 'Fork'))
+    if (parts && this.spec.mode === 'car') {
+      this.lamps = { ...(fork && fitLamps(`${this.kind} fork`, fork)), ...fitLamps(this.kind, parts) }
+      this.beam = fitBeam(this.node, this.spec.size[2] / 2)
+      if (this.tilt) this.beam.scaling.x = 0.5
+    }
+    this.motor = new Motor(VOICES[this.spec.voice ?? 'v8'], this.spec.top, this.spec.gears ?? [0.36, 0.64, 1.02])
     this.node.rotationQuaternion ??= Quaternion.FromEulerVector(this.node.rotation)
     this.home.copyFrom(this.node.position)
     this.homeTurn.copyFrom(this.node.rotationQuaternion)
@@ -135,13 +227,14 @@ export default class Vehicle extends Behaviour implements Target {
     this.throttle = clamp(input.axis('vertical') + pedal(7) - pedal(6), -1, 1)
     this.steer = input.axis('horizontal')
     this.handbrake = input.isDown('Space') || input.padDown(0)
+    this.wheelie = input.isDown('ShiftLeft') || input.padDown(2)
   }
   /** 1 next to the camera, 0 at `range` metres. */
   protected nearness(range: number): number { return G.camera ? Sound.falloff(Vector3.Distance(G.camera.node.position, this.node.position), range) : 0 }
   onDestroy() {
     G.cars.delete(this)
     G.targets.delete(this.entity.id)
-    this.engine?.stop()
+    this.hush()
     this.wail?.stop()
   }
 
@@ -154,7 +247,8 @@ export default class Vehicle extends Behaviour implements Target {
     this.handbrake = true
     this.siren = false
     this.driver = 'none'
-    this.panic = this.runaway = this.losses = 0
+    this.panic = this.runaway = this.losses = this.fallen = 0
+    this.toss = null
     this.empty()
     this.mend()
     this.paint(color)
@@ -210,6 +304,8 @@ export default class Vehicle extends Behaviour implements Target {
     if (zone !== 'head') Sound.grunt(loud * 0.35, voice, 0.4)
     if (by === 'player') G.wanted?.crime(cop ? 40 : 16)
     if (!r.driver || this.driver === 'player') return
+    // Nobody dead stays in the saddle.
+    if (this.tilt) { this.toss = { velocity: this.body?.getLinearVelocity().scale(0.8) ?? Vector3.Zero(), hard: 0, by }; return }
     if (this.spec.mode !== 'car') { this.driver = 'none'; this.throttle = this.steer = 0; return }
     // The foot stays where it was, the hands do not.
     this.runaway = 1 + Math.random() * 1.8
@@ -238,7 +334,8 @@ export default class Vehicle extends Behaviour implements Target {
       if (mode !== 'tank') s.filterMembershipMask = CAR
       container.addChild(s)
     }
-    if (mode === 'car') { add(0.62, 0, w, 0.62, l); add((0.9 + h) / 2, -0.3, w * 0.78, h - 0.9, l * 0.42) }
+    if (this.spec.bike) add(0.64, 0, 0.42, 0.7, l * 0.92)
+    else if (mode === 'car') { add(0.62, 0, w, 0.62, l); add((0.9 + h) / 2, -0.3, w * 0.78, h - 0.9, l * 0.42) }
     else if (mode === 'tank') { add(1.0, 0, w, 1.2, l); add(2, -0.3, 2.4, 0.8, 3) }
     else if (mode === 'heli') { add(1.35, 0, 1.8, 2, 4); add(0.12, 0.2, w, 0.24, 3.4); add(2.1, -4.2, 0.4, 0.6, 4.4) }
     else if (mode === 'plane') { const y = this.kind === 'Caribe' ? 1.9 : 1.6, span = this.kind === 'Caribe' ? 15 : 10.6; add(y, 0, w, 1.3, l); add(this.kind === 'Caribe' ? 1.55 : 2.4, 0, span, 0.2, 1.4); add(y + 1, -l * 0.52, 3, 1.4, 1) }
@@ -282,7 +379,7 @@ export default class Vehicle extends Behaviour implements Target {
     const live = !this.wrecked && this.driver !== 'none', throttle = live ? this.throttle : 0
     const fast = Math.abs(this.speed)
     // Less lock at speed keeps the car controllable.
-    this.angle = damp(this.angle, (live && !tracks ? this.steer : 0) * (0.62 / (1 + fast * 0.055)), 9, dt)
+    this.angle = damp(this.angle, (live && !tracks ? this.steer : 0) * (0.62 / (1 + fast * 0.055)) * (this.tilt ? this.rear < -0.2 ? 0.2 : 0.55 : 1), 9, dt)
 
     this.grounded = 0
     let slide = 0
@@ -305,7 +402,8 @@ export default class Vehicle extends Behaviour implements Target {
       at.subtractToRef(centre, arm)
       Vector3.CrossToRef(spin, arm, push)
       push.addInPlace(velocity)
-      const sink = Vector3.Dot(push, up)
+      // Against the ground, not against itself: at speed a nose that points up a little would lift something this light off the road.
+      const sink = Vector3.Dot(push, this.tilt ? hit.normal : up)
       const load = clamp(quarter * (9.81 / DROOP) * squeeze - quarter * 9 * sink, 0, quarter * 45)
       // Wheel axes on the ground.
       const a = front ? this.angle : 0
@@ -323,7 +421,9 @@ export default class Vehicle extends Behaviour implements Target {
         // Sliding sideways, locked by a brake, or spinning at the start.
         const rubber = Math.max(Math.abs(wanted) > limit ? Math.abs(across) / 5 : 0, this.handbrake && !front ? Math.abs(along) / 9 : 0,
           throttle * along < -7 ? 0.65 : 0, !front && throttle > 0.9 && along > 0.4 && along < 6 ? 0.5 * spec.power / 9 : 0)
-        w.trail = rubber > 0.22 ? marks.draw(w.trail ?? null, at, hit.normal, Math.min(0.85, rubber)) : null
+        // One line for each wheel of a motorbike, in the middle.
+        if (this.tilt) right.scaleAndAddToRef(OUTRIGGER, spot.copyFrom(at))
+        w.trail = rubber > 0.22 && !(this.tilt && i % 2) ? marks.draw(w.trail ?? null, this.tilt ? spot : at, hit.normal, Math.min(0.85, rubber)) : null
       }
 
       let drive = 0
@@ -340,7 +440,7 @@ export default class Vehicle extends Behaviour implements Target {
       side.scaleAndAddToRef(lateral, push)
       heading.scaleAndAddToRef(drive, push)
       // Pushing nearer the centre of mass keeps it from rolling over in corners.
-      up.scaleAndAddToRef(tracks ? 0.5 : 0.24, at)
+      up.scaleAndAddToRef(tracks ? 0.5 : this.tilt ? this.balance : 0.24, at)
       if (tracks) { side.scaleToRef(-lateral, from); push.addInPlace(from); from.scaleInPlace(-1); body.applyImpulse(from, centre) }
       body.applyImpulse(push, at)
     }
@@ -381,9 +481,16 @@ export default class Vehicle extends Behaviour implements Target {
     for (let i = 0; i < this.wheels.length; i++) {
       const w = this.wheels[i]!
       if (!w.node) continue
+      if (this.tilt) {
+        w.node.rotation.set((w.node.rotation.x + this.speed * dt / w.radius) % (Math.PI * 2), 0, 0)
+        w.node.position.y = damp(w.node.position.y, w.base! - clamp(w.drop, -0.1, 0.1) * 0.6, 25, dt)
+        continue
+      }
       w.node.rotation.set(i % 2 ? -this.roll : this.roll, (i < 2 ? -this.angle : 0) + (i % 2 ? Math.PI : 0), 0)
       w.node.position.y = damp(w.node.position.y, w.rest.y - clamp(w.drop, -0.12, DROOP), 25, dt)
     }
+    this.balanceBike(dt)
+    if (this.toss) this.throwRider(this.toss)
     const p = this.node.position, fx = G.effects
     this.panic -= dt
     if (this.runaway > 0 && (this.runaway -= dt) <= 0) { if (this.driver !== 'player') { this.driver = 'none'; this.throttle = 0 } }
@@ -393,7 +500,7 @@ export default class Vehicle extends Behaviour implements Target {
       this.body?.getAngularVelocityToRef(up)
       this.lean = damp(this.lean, clamp(up.y * this.speed * 0.016, -0.16, 0.16), 5, dt)
       this.nod = damp(this.nod, clamp(-pull * 0.012, -0.06, 0.12), 5, dt)
-      for (const r of this.riders) r.update(dt, this.lean, this.nod)
+      for (const r of this.riders) r.update(dt, this.tilt ? 0 : this.lean, this.tilt ? 0 : this.nod)
     }
     this.lastSpeed = this.speed
     if (this.siren) {
@@ -412,10 +519,10 @@ export default class Vehicle extends Behaviour implements Target {
     turn(this.node.rotationQuaternion!, 0, 1, 0, up)
     this.flipped = up.y < 0.35 && Math.abs(this.speed) < 3 ? this.flipped + dt : 0
     if (this.flipped > 2 && this.driver !== 'none') { this.place(p.x, p.y + 1, p.z, this.yaw); this.flipped = 0 }
-    if (this.skid > 5 && fx && this.spec.mode === 'car' && (this.smoke -= dt) < 0) { this.smoke = 0.05; for (const s of [-0.8, 0.8]) fx.puff('dust', this.local(s, 0.15, -1.4, at), 1) }
+    if (this.skid > 5 && fx && this.spec.mode === 'car' && (this.smoke -= dt) < 0) { this.smoke = 0.05; for (const s of this.tilt ? [0] : [-0.8, 0.8]) fx.puff('dust', this.local(s, 0.15, this.tilt ? -0.8 : -1.4, at), 1) }
 
     const share = this.health / this.spec.health
-    if (!this.wrecked && share < 0.4 && fx && (this.smoke -= dt) < 0) { this.smoke = 0.09; fx.puff(this.fuse > 0 ? 'fire' : 'smoke', this.local(0, 0.95, 1.6, at), this.fuse > 0 ? 3 : 1) }
+    if (!this.wrecked && share < 0.4 && fx && (this.smoke -= dt) < 0) { this.smoke = 0.09; fx.puff(this.fuse > 0 ? 'fire' : 'smoke', this.local(0, this.tilt ? 0.6 : 0.95, this.tilt ? 0.1 : 1.6, at), this.fuse > 0 ? 3 : 1) }
     if (this.wrecked && fx && (this.smoke -= dt) < 0) { this.smoke = 0.16; fx.puff('smoke', this.local(0, 1, 0.5, at), 1) }
     if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.explode()
     if (this.parked && (this.wrecked || p.y < -8) && G.player && Vector3.DistanceSquared(G.player.position, this.home) > 150 ** 2 && Vector3.DistanceSquared(G.player.position, p) > 150 ** 2) {
@@ -428,18 +535,34 @@ export default class Vehicle extends Behaviour implements Target {
     // What sank or was put away must not fall for ever.
     if (p.y < -60 && this.driver !== 'player') { p.y = -40; this.body?.setLinearVelocity(Vector3.Zero()); this.body?.setAngularVelocity(Vector3.Zero()) }
     if (this.spec.mode === 'car' && p.y < -2 && !this.wrecked && this.driver !== 'player') { this.wrecked = true; this.driver = 'none' }
-    this.updateSound()
+    this.updateSound(dt)
   }
 
-  protected updateSound() {
-    const listener = G.camera?.node.position, near = listener ? Vector3.Distance(listener, this.node.position) : 999
-    const running = !this.wrecked && this.driver !== 'none' && near < 60
-    if (running && !this.engine) this.engine = Sound.engine()
-    if (!running && this.engine) { this.engine.stop(); this.engine = null }
-    if (this.engine) {
-      const fast = Math.abs(this.speed), gear = Math.min(4, Math.floor(fast / 11)), revs = (fast - gear * 11) / 11
-      this.engine.set((this.driver === 'player' ? 0.16 : 0.09) * Sound.falloff(near, 60), (this.spec.mode === 'tank' ? 0.5 : 0.75) + revs * 0.75 + gear * 0.08 + Math.abs(this.throttle) * 0.12, clamp(this.skid / 14, 0, 0.5) * Sound.falloff(near, 60))
+  private hush() {
+    if (!this.engine) return
+    this.engine.stop()
+    this.engine = null
+    if (this.sings !== 'player') singing--
+  }
+  private sings: Driver = 'none'
+  protected updateSound(dt: number) {
+    const { motor, spec } = this, ear = G.camera, p = this.node.position, mine = this.driver === 'player'
+    const near = ear ? Vector3.Distance(ear.node.position, p) : 999, range = mine ? 90 : 60
+    // Someone else took the wheel: another place in the choir.
+    if (this.sings !== this.driver || this.wrecked || near > range + 4) this.hush()
+    if (!this.engine && !this.wrecked && this.driver !== 'none' && near < range && (mine || singing < CHOIR)) {
+      this.engine = Sound.engine(spec.voice ?? 'v8')
+      this.sings = this.driver
+      if (!mine) { singing++; motor.rpm = motor.voice.idle }
     }
+    if (this.driver === 'none') motor.rpm = motor.voice.idle * 0.4
+    else if (this.engine) {
+      motor.update(dt, this.speed, this.throttle * this.speed < -0.5 || this.handbrake ? 0 : this.throttle, this.grounded > 0)
+      // Coming nearer sounds higher than going away.
+      const away = clamp((near - this.near) / dt, -60, 60), close = Sound.falloff(near, range), side = ear ? Math.sin(angleDelta(ear.yaw, Math.atan2(p.x - ear.node.position.x, p.z - ear.node.position.z))) : 0
+      this.engine.set({ volume: (mine ? 0.42 : 0.3) * close, rpm: motor.rpm, load: motor.load, speed: Math.abs(this.speed), squeal: clamp((this.skid - 2.5) / 12, 0, 1), pan: mine ? 0 : side * clamp(near / 14, 0, 0.8), doppler: mine ? 1 : 343 / (343 + away), near: clamp(1 - (near - 8) / range, 0, 1) })
+    }
+    this.near = near
     const wail = this.siren && !this.wrecked && near < 170
     if (wail && !this.wail) this.wail = Sound.siren()
     if (!wail && this.wail) { this.wail.stop(); this.wail = null }
@@ -462,7 +585,8 @@ export default class Vehicle extends Behaviour implements Target {
     this.damage((hard - 2) * (this === player ? 7 : 11), by)
     if (by === 'player' && this !== player && this.driver === 'cop') G.wanted?.crime(18)
     // A hard crash takes a window or two.
-    if (hard > 9 && this.spec.mode === 'car') { const n = paneCount(this); this.smash(Array.from({ length: hard > 16 ? 3 : 1 }, () => Math.floor(Math.random() * n)), Vector3.ZeroReadOnly) }
+    if (this.tilt && hard > 6.5 && this.driver !== 'none' && !this.toss) this.toss = { velocity: turn(this.node.rotationQuaternion!, 0, 0, this.lastSpeed * 0.6, new Vector3()).addInPlaceFromFloats(0, 2 + Math.min(3, hard * 0.2), 0), hard, by }
+    if (hard > 9 && this.spec.mode === 'car') { const n = paneCount(this); if (n) this.smash(Array.from({ length: hard > 16 ? 3 : 1 }, () => Math.floor(Math.random() * n)), Vector3.ZeroReadOnly) }
   }
 
   damage(amount: number, by: Attacker, shove?: Vector3) {

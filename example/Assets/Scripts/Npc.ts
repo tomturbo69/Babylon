@@ -9,6 +9,7 @@ import { Ragdoll } from './lib/ragdoll'
 import { Sound } from './lib/sound'
 import { G, type Attacker, type Target } from './lib/state'
 import { angleDelta, cast, clamp, damp, flatDistance, ghost, inCity, personBody, pick, rand } from './lib/util'
+import type { Saddle } from './lib/vehicles'
 import { WEAPONS, type WeaponId } from './lib/weapons'
 import { Wounds } from './lib/wounds'
 import type Vehicle from './Vehicle'
@@ -154,7 +155,7 @@ export default class Npc extends Behaviour implements Target {
     const c = CORNERS[this.corner]!, w = WALK + rand(-0.9, 1.1)
     this.goal.set(blockCenter(this.block[0]) + c[0] * w, 0, blockCenter(this.block[1]) + c[1] * w)
   }
-  statue(ride = false, slump = 0) { return this.rig.statue(ride, slump) }
+  statue(ride = false, slump = 0, saddle?: Saddle, seat?: readonly [number, number, number]) { return this.rig.statue(ride, slump, saddle, seat) }
   meets(from: Vector3, way: Vector3, range: number): BodyHit | null { return this.entity.enabled ? this.rig.hit(from, way, range, 0.02) : null }
   turnTo(yaw: number) { this.rig.yaw = yaw }
   async arm() { this.rig.equip(await this.instantiate('Assets/Prefabs/Guns.prefab.json', { x: 0, y: -20, z: 0 })) }
@@ -343,7 +344,7 @@ export default class Npc extends Behaviour implements Target {
     body.setLinearVelocity(velocity.set(a.x * speed, velocity.y, a.z * speed))
   }
   /** Off the feet, but not for good. */
-  private fell(push: Vector3, at?: Vector3) {
+  fell(push: Vector3, at?: Vector3) {
     if (!this.body) return
     this.floored = rand(1.5, 2.5)
     this.topple(push, at)

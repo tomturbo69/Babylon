@@ -23,7 +23,7 @@ const from = new Vector3(), way = new Vector3(), turn = new Quaternion(), entry 
 function shellOf(car: Vehicle): Shell {
   const known = shells.get(car.kind)
   if (known) return known
-  const solid: number[] = [], shell: Shell = { solid: new Float32Array(), panes: [] }, toCar = car.node.computeWorldMatrix(true).clone().invert(), p = new Vector3()
+  const solid: number[] = [], shell: Shell = { solid: new Float32Array(), panes: [] }, toCar = car.frame.computeWorldMatrix(true).clone().invert(), p = new Vector3()
   for (const m of car.entity.meshes) {
     const name = m.material?.name ?? ''
     if (!(m instanceof Mesh) || !m.getTotalVertices() || !/^(Paint|Parts|Glass)/.test(name) || /Rotor|Prop/.test(m.parent?.name + m.name)) continue
@@ -76,9 +76,9 @@ function meet(list: Float32Array, range: number, all: number[] | null, normal: V
 export function pierce(car: Vehicle, start: Vector3, direction: Vector3, range: number): Passage | null {
   const p = car.node.position, reach = car.spec.size[2] / 2 + 1.2, x = p.x - start.x, y = p.y + 0.8 - start.y, z = p.z - start.z, near = x * direction.x + y * direction.y + z * direction.z
   if (near < -reach || near > range + reach || x * x + y * y + z * z - near * near > reach * reach) return null
-  const q = car.node.rotationQuaternion!
+  const q = car.attitude
   turn.set(-q.x, -q.y, -q.z, q.w)
-  start.subtractToRef(p, from); from.applyRotationQuaternionInPlace(turn)
+  start.subtractToRef(car.onFrame(0, 0, 0, relative), from); from.applyRotationQuaternionInPlace(turn)
   way.copyFrom(direction).applyRotationQuaternionInPlace(turn)
   // The part of the ray that can matter.
   const last = Math.min(range, near + reach)

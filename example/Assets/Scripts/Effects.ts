@@ -226,7 +226,7 @@ export default class Effects extends Behaviour {
   private enterCar(car: Vehicle, { panes, holes, end }: Passage, direction: Vector3, damage: number, by: Attacker, reach: number) {
     const out = new Vector3()
     for (const p of panes) if (p.distance <= reach) car.hitPane(p.pane, p.at, p.normal, direction)
-    for (const h of holes) { this.marks.add('hole', car.node, h.at, h.normal, rand(0.034, 0.044)); this.puff('spark', car.local(h.at.x, h.at.y, h.at.z, out), 4) }
+    for (const h of holes) { this.marks.add('hole', car.frame, h.at, h.normal, rand(0.034, 0.044)); this.puff('spark', car.onFrame(h.at.x, h.at.y, h.at.z, out), 4) }
     if (by === 'player') car.alarm()
     if (!end) return
     if (end.rider || end.hero) {
@@ -237,11 +237,11 @@ export default class Effects extends Behaviour {
       const v = car.body?.getLinearVelocity() ?? Vector3.ZeroReadOnly
       this.puff('mist', out.addInPlace(direction.scale(0.15)), 9, 0.04, 0.8, direction.scale(1.1).addInPlace(v))
       // What flies on lands on the window behind.
-      if (end.behind && (end.part === 0 || Math.random() < 0.5)) this.marks.add('smear', car.node, end.behind.at, end.behind.normal, rand(0.3, 0.46), end.behind.pane)
+      if (end.behind && (end.part === 0 || Math.random() < 0.5)) this.marks.add('smear', car.frame, end.behind.at, end.behind.normal, rand(0.3, 0.46), end.behind.pane)
       return
     }
     car.damage(damage, by, direction.scale(damage * 6))
-    this.marks.add('hole', car.node, end.at, end.normal, rand(0.034, 0.044))
+    this.marks.add('hole', car.frame, end.at, end.normal, rand(0.034, 0.044))
     car.local(end.at.x, end.at.y, end.at.z, out)
     this.puff('spark', out, 5, 0.03)
     Sound.ricochet(this.loud(out, 60))
@@ -251,11 +251,11 @@ export default class Effects extends Behaviour {
   shatter(car: Vehicle, pane: number, direction: Vector3) {
     const p = paneOf(car, pane), v = car.body?.getLinearVelocity() ?? Vector3.ZeroReadOnly
     if (!p) return
-    this.marks.clear(car.node, pane)
+    this.marks.clear(car.frame, pane)
     for (let k = 0; k < 46; k++) {
       // Somewhere on one of its triangles.
       const t = Math.floor(Math.random() * p.triangles.length) * 9, a = Math.sqrt(Math.random()), b = Math.random(), q = p.points, at = (i: number) => q[t + i]! * (1 - a) + q[t + 3 + i]! * a * (1 - b) + q[t + 6 + i]! * a * b
-      this.puff('shard', car.local(at(0), at(1), at(2), spot), 1, 0.01, 0.5, direction.scale(1.6).addInPlace(v))
+      this.puff('shard', car.onFrame(at(0), at(1), at(2), spot), 1, 0.01, 0.5, direction.scale(1.6).addInPlace(v))
     }
     Sound.glass(this.loud(car.node.position, 60), true)
   }

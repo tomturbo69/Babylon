@@ -1,7 +1,23 @@
+import { LAYERS, VOICES, layerRpm, renderEngine, type VoiceName } from './engine'
 import { Band, STATIONS } from './radio'
 
 /** Every sound of the game, synthesised with Web Audio, so there are no audio files to load. */
 export interface Loop { set(volume: number, pitch: number, extra: number): void; stop(): void }
+/** What an engine and its tyres sound like at this moment. */
+export interface Drive {
+  /** 0 to 1. */
+  volume: number
+  rpm: number; /** 0 to 1. */ load: number
+  /** Metres per second. */
+  speed: number; /** 0 to 1. */ squeal: number
+  /** -1 = left, 1 = right. */
+  pan: number
+  /** Pitch from coming nearer or going away. */
+  doppler: number
+  /** 1 = right here, 0 = far away: the high notes get lost on the way. */
+  near: number
+}
+export interface Engine { set(now: Drive): void; stop(): void }
 
 let context: AudioContext | null = null
 let master: GainNode
@@ -10,6 +26,18 @@ let users = 0
 
 const ready = (): AudioContext | null => (context?.state === 'running' ? context : null)
 const SILENT: Loop = { set() {}, stop() {} }
+/** Loops of every engine at LAYERS speeds, worked out when first needed. */
+const recorded = new Map<VoiceName, AudioBuffer[]>()
+function record(c: AudioContext, name: VoiceName): AudioBuffer[] {
+  let list = recorded.get(name)
+  if (!list) recorded.set(name, list = Array.from({ length: LAYERS }, (_, k) => {
+    // Nothing above 11 kHz is left behind a silencer.
+    const data = renderEngine(VOICES[name], layerRpm(VOICES[name], k), 22050), buffer = c.createBuffer(1, data.length, 22050)
+    buffer.copyToChannel(data, 0)
+    return buffer
+  }))
+  return list
+}
 
 function burst(c: AudioContext, { volume, length, from, to, type = 'lowpass', q = 0.7, delay = 0 }: { volume: number; length: number; from: number; to: number; type?: BiquadFilterType; q?: number; delay?: number }): void {
   if (volume < 0.003) return
@@ -31,6 +59,8 @@ function tone(c: AudioContext, volume: number, from: number, to: number, length:
   o.start(t); o.stop(t + length)
 }
 
+const SILENT_ENGINE: Engine = { set() {}, stop() {} }
+
 export const Sound = {
   /** Call from an input event: browsers keep audio off until then. */
   unlock(): void {
@@ -43,6 +73,9 @@ export const Sound = {
       noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate)
       const data = noise.getChannelData(0)
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+      // One engine at a time, so that nothing stutters when the first one of its kind drives past.
+      const c = context, names = Object.keys(VOICES) as VoiceName[], next = () => { const name = names.pop(); if (name && context === c) { record(c, name); setTimeout(next, 60) } }
+      setTimeout(next, 200)
     }
     void context.resume()
   },
@@ -114,7 +147,21 @@ export const Sound = {
   click(): void { const c = ready(); if (c) burst(c, { volume: 0.16, length: 0.05, from: 3600, to: 1800, type: 'bandpass', q: 3 }) },
   reload(): void { const c = ready(); if (c) { burst(c, { volume: 0.22, length: 0.06, from: 2800, to: 1200, type: 'bandpass', q: 3 }); burst(c, { volume: 0.25, length: 0.07, from: 3400, to: 1500, type: 'bandpass', q: 3, delay: 0.28 }) } },
   door(): void { const c = ready(); if (c) { burst(c, { volume: 0.4, length: 0.12, from: 900, to: 120 }); tone(c, 0.2, 120, 60, 0.1) } },
-  horn(volume = 1, long = 0.35): void { const c = ready(); if (c && volume > 0.01) { tone(c, 0.12 * volume, 415, 412, long, 'sawtooth'); tone(c, 0.12 * volume, 523, 520, long, 'sawtooth') } },
+  /** Two steel trumpets a third apart. They stay on as long as somebody presses, they do not ring out like a bell. */
+  horn(volume = 1, long = 0.45, pitch = 1): void {
+    const c = ready()
+    if (!c || volume < 0.01) return
+    const t = c.currentTime, throat = c.createBiquadFilter(), low = c.createBiquadFilter(), gain = c.createGain()
+    throat.type = 'peaking'; throat.frequency.value = 1500 * pitch; throat.Q.value = 1.4; throat.gain.value = 9
+    low.type = 'lowpass'; low.frequency.value = 3200
+    gain.gain.setValueAtTime(0, t); gain.gain.linearRampToValueAtTime(0.055 * volume, t + 0.018); gain.gain.setValueAtTime(0.055 * volume, t + long); gain.gain.linearRampToValueAtTime(0, t + long + 0.05)
+    for (const f of [349, 440, 441.5]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f * pitch * 0.97, t); o.frequency.linearRampToValueAtTime(f * pitch, t + 0.03); o.connect(throat); o.start(t); o.stop(t + long + 0.06) }
+    throat.connect(low).connect(gain).connect(master)
+  },
+  /** The starter turns the engine over. */
+  starter(): void { const c = ready(); if (c) for (let k = 0; k < 4; k++) { burst(c, { volume: 0.16, length: 0.1, from: 900, to: 420, type: 'bandpass', q: 3, delay: k * 0.1 }); tone(c, 0.05, 210, 170, 0.09, 'triangle', k * 0.1) } },
+  /** Boot on the kick starter or the stand of a motorbike. */
+  stand(): void { const c = ready(); if (c) { burst(c, { volume: 0.3, length: 0.05, from: 2600, to: 900, type: 'bandpass', q: 4 }); burst(c, { volume: 0.3, length: 0.09, from: 600, to: 120, delay: 0.02 }) } },
   /** A pane: the blow, then splinters that ring as they fall. */
   glass(volume: number, whole: boolean): void {
     const c = ready()
@@ -132,27 +179,58 @@ export const Sound = {
   passed(): void { const c = ready(); if (c) [392, 494, 587, 784, 988].forEach((f, i) => { tone(c, 0.16, f, f, 0.7, 'triangle', i * 0.13); tone(c, 0.05, f / 2, f / 2, 0.7, 'sawtooth', i * 0.13) }) },
   failed(): void { const c = ready(); if (c) [330, 277, 220, 147].forEach((f, i) => tone(c, 0.18, f, f * 0.97, 0.8, 'sawtooth', i * 0.24)) },
 
-  engine(): Loop {
+  engine(name: VoiceName): Engine {
     const c = ready()
-    if (!c) return SILENT
-    const a = c.createOscillator(), b = c.createOscillator(), filter = c.createBiquadFilter(), gain = c.createGain()
-    const tyres = c.createBufferSource(), band = c.createBiquadFilter(), squeal = c.createGain()
-    a.type = 'sawtooth'; b.type = 'square'
-    filter.type = 'lowpass'; filter.frequency.value = 420
-    gain.gain.value = squeal.gain.value = 0
-    tyres.buffer = noise; tyres.loop = true
-    band.type = 'bandpass'; band.frequency.value = 1150; band.Q.value = 9
-    a.connect(filter); b.connect(filter); filter.connect(gain).connect(master)
-    tyres.connect(band).connect(squeal).connect(master)
-    a.start(); b.start(); tyres.start()
+    if (!c) return SILENT_ENGINE
+    const voice = VOICES[name], start = c.currentTime + 0.01
+    const muffler = c.createBiquadFilter(), gain = c.createGain(), pan = c.createStereoPanner(), out = c.createGain()
+    muffler.type = 'lowpass'; muffler.frequency.value = 800; muffler.Q.value = 0.4
+    gain.gain.value = 0
+    // All layers start together and speed up together, so their beats stay in step while one fades into the next.
+    const layers = record(c, name).map((buffer, k) => {
+      const source = c.createBufferSource(), share = c.createGain()
+      source.buffer = buffer; source.loop = true; share.gain.value = 0
+      source.playbackRate.value = voice.idle / layerRpm(voice, k)
+      source.connect(share).connect(muffler)
+      source.start(start)
+      return { source, share, rpm: layerRpm(voice, k) }
+    })
+    muffler.connect(gain).connect(out)
+    // Rubber on asphalt: a low hiss that grows with the speed, and the squeal of tyres that slide.
+    const rubber = c.createBufferSource(), road = c.createBiquadFilter(), hiss = c.createGain(), squeal = c.createGain(), scrub = c.createGain()
+    rubber.buffer = noise; rubber.loop = true; rubber.loopStart = Math.random()
+    road.type = 'lowpass'; road.frequency.value = 420
+    hiss.gain.value = squeal.gain.value = 0; scrub.gain.value = 0.35
+    const notes = [[760, 22, 1], [1130, 26, 0.8], [2240, 16, 0.35]].map(([hertz, q, level]) => {
+      const band = c.createBiquadFilter(), part = c.createGain()
+      band.type = 'bandpass'; band.frequency.value = hertz!; band.Q.value = q!; part.gain.value = level! * 3
+      rubber.connect(band).connect(part).connect(squeal)
+      return { band, hertz: hertz! }
+    })
+    rubber.connect(road); road.connect(hiss).connect(out); road.connect(scrub).connect(squeal)
+    squeal.connect(out)
+    rubber.start()
+    out.connect(pan).connect(master)
     return {
-      set(volume, pitch, extra) {
-        const t = c.currentTime
-        a.frequency.setTargetAtTime(58 * pitch, t, 0.05); b.frequency.setTargetAtTime(29 * pitch, t, 0.05)
-        filter.frequency.setTargetAtTime(260 + 420 * pitch, t, 0.05)
-        gain.gain.setTargetAtTime(volume, t, 0.05); squeal.gain.setTargetAtTime(extra, t, 0.06)
+      set({ volume, rpm, load, speed, squeal: slide, pan: side, doppler, near }) {
+        const t = c.currentTime, turns = rpm * doppler
+        for (let k = 0; k < layers.length; k++) {
+          const l = layers[k]!
+          l.source.playbackRate.setTargetAtTime(turns / l.rpm, t, 0.03)
+          // Two neighbours share the sound, by how near they are on a scale of ratios.
+          const step = Math.log(layers[1]!.rpm / layers[0]!.rpm), far = Math.abs(Math.log(rpm / l.rpm)) / step, edge = (k === 0 && rpm < l.rpm) || (k === layers.length - 1 && rpm > l.rpm)
+          l.share.gain.setTargetAtTime(edge ? 1 : Math.max(0, 1 - far), t, 0.03)
+        }
+        const share = (rpm - voice.idle) / (voice.red - voice.idle)
+        muffler.frequency.setTargetAtTime((voice.muffler * (1 + 2.6 * load) + 2600 * share) * (0.3 + 0.7 * near), t, 0.05)
+        gain.gain.setTargetAtTime(volume * (0.5 + 0.3 * load + 0.35 * share), t, 0.05)
+        hiss.gain.setTargetAtTime(volume * Math.min(1, (speed / 38) ** 1.6) * 0.9, t, 0.1)
+        road.frequency.setTargetAtTime(260 + speed * 16, t, 0.1)
+        squeal.gain.setTargetAtTime(volume * slide * 0.9, t, slide > 0.02 ? 0.05 : 0.09)
+        for (const { band, hertz } of notes) band.frequency.setTargetAtTime(hertz * (0.86 + 0.2 * slide + Math.random() * 0.05) * doppler, t, 0.08)
+        pan.pan.setTargetAtTime(side, t, 0.06)
       },
-      stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.05); squeal.gain.setTargetAtTime(0, c.currentTime, 0.05); for (const n of [a, b, tyres]) n.stop(c.currentTime + 0.3) },
+      stop() { const t = c.currentTime; out.gain.setTargetAtTime(0, t, 0.07); for (const n of [rubber, ...layers.map(l => l.source)]) n.stop(t + 0.5) },
     }
   },
   siren(): Loop {

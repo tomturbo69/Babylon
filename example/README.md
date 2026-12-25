@@ -8,6 +8,8 @@ Orange markers start side jobs that can be played again and again: two rampages 
 
 Thirty lost mixtapes lie in gardens, alleys, on the shore and on four roofs; they show up as white dots on the map when you are near. Long jumps with a car, for example over the orange ramps, pay by the metre.
 
+Three motorbikes, the Kestrel 900, the Nomad and the Baja 250, stand where the game begins, and more are in traffic. Shift lifts the front wheel. A hard crash throws the rider off.
+
 ## Controls
 
 | Key | On foot | In a vehicle |
