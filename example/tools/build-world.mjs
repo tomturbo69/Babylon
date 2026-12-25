@@ -53,6 +53,7 @@ const M = {
     facade('ShedBlue', { wall: '#5f7f96', trim: '#39505f', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false, corrugated: true }),
     facade('ShedRust', { wall: '#97664a', trim: '#5a4134', glass: '#232a30', bay: 7.5, storey: 5.5, fill: 0.24, shops: false, corrugated: true }),
   ],
+  concrete: material('Concrete', { color: '#b3ab98', roughness: 0.92, shader: 'Assets/Shaders/Concrete.pbr.glsl', shaderParams: { plasterColor: scan('Plaster_c'), top: 3 } }),
   steel: material('Steel', { color: '#ffffff', roughness: 0.6, shader: 'Assets/Shaders/Steel.pbr.glsl', shaderParams: {} }),
   containers: ['#b5432a', '#2f6f9f', '#3c7a4a', '#c99a2e', '#6d7178', '#8d3f5b'].map((color, line) => material(`Container_${line + 1}`, { color, roughness: 0.6, shader: 'Assets/Shaders/Container.pbr.glsl', shaderParams: { line, lettering: 'Assets/Textures/Containers.jpg' } })),
   army: facade('Army', { wall: '#6b6f52', trim: '#4a4d3b', glass: '#232a30', bay: 4, storey: 5, fill: 0.3, shops: false, corrugated: true }),
@@ -265,7 +266,7 @@ const parked = (name, x, y, z, yaw) => entity(SPECS[name].title, fleet, { at: [x
   wall('Terminal', M.deco[0], x + 92, 0, 24, 9, 70); wall('Tower', M.white, x + 92, 24, 8, 24, 8); wall('Tower cab', M.towers[1], x + 92, 24, 11, 4, 11, 24); wall('Tower roof', M.white, x + 92, 24, 12.5, 0.6, 12.5, 28)
   neon('airport', x + 79.8, 6.4, -8, 16, 90)
   // Fort Neon, fenced, in the north.
-  const olive = M.army, fence = { ...base, color: '#b3ab98', roughness: 0.92 }, fx = x + 62, fz = 235
+  const olive = M.army, fence = M.concrete, fx = x + 62, fz = 235
   for (const [px, pz, sx, sz] of [[fx, fz + 40, 100, 0.4], [fx - 50, fz, 0.4, 80], [fx + 50, fz, 0.4, 80], [fx - 29, fz - 40, 42, 0.4], [fx + 29, fz - 40, 42, 0.4]]) wall('Fence', fence, px, pz, sx, 3, sz)
   for (const [px, pz] of [[-28, 22], [0, 22], [28, 22]]) { wall('Barracks', olive, fx + px, fz + pz, 20, 5, 12); entity('Barracks roof', field, { tags: ['lit'], at: [fx + px, 5.6, fz + pz], rot: [0, 0, 0], scale: [21.5, 1.4, 13.5], mesh: shape('box'), material: { ...base, color: '#4a4d3b', roughness: 0.95 } }) }
   for (const s of [-1, 1]) { wall('Watch tower', olive, fx + s * 45, fz - 35, 3, 9, 3); wall('Watch tower top', olive, fx + s * 45, fz - 35, 4.6, 2.6, 4.6, 9) }

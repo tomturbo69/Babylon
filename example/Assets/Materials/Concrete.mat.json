@@ -1,0 +1,13 @@
+{
+  "color": "#b3ab98",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.92,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Concrete.pbr.glsl",
+  "shaderParams": {
+    "plasterColor": "Assets/Textures/Plaster_c.jpg",
+    "top": 3
+  }
+}
