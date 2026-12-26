@@ -188,8 +188,9 @@ export class HumanRig {
     if (!skin?.skeleton) return null
     const { yaw } = this
     this.yaw = 0
-    const low = stand ? 0 : this.hips
     for (let k = 0; k < 30; k++) this.update(0.05, { speed: 0, grounded: true, aiming: false, pitch: 0, sit: !stand, ride, slump, saddle, seat })
+    // Only now: before, the hips were where the last pose had them.
+    const low = stand ? 0 : this.hips
     const body = this.segments(new Float32Array(PARTS.length * 7), false)
     for (let i = 0; i < body.length; i += 7) { body[i + 1]! -= low; body[i + 4]! -= low }
     this.yaw = yaw

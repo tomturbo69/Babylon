@@ -134,16 +134,30 @@ export default class Vehicle extends Behaviour implements Target {
     front.position.subtractInPlace(fork.position)
     this.wheels[0]!.base = front.position.y
   }
+  private get wheelbase(): number { return this.wheels[0]!.rest.z - this.wheels[2]!.rest.z }
+  /** How far the rider has laid it over, in radians to the right. */
+  private laid = 0
+  /**
+   * Steers a motorbike. The rider lays it over, which takes a moment, and never further than the tyres can hold; how tight the bend becomes
+   * follows from the lean and the speed. Only at a walking pace is it the handlebar that counts.
+   */
+  private lay(steer: number, fast: number, dt: number) {
+    const wet = 1 - 0.3 * (G.day?.rain.wetness ?? 0), hold = Math.min(this.spec.grip * 0.74 * wet, 1.12) * (this.rear < -0.2 ? 0.25 : 1)
+    const want = steer * Math.atan(hold), player = this.driver === 'player'
+    // Quick to pick up again, slower to lay down, and heavier the faster it goes.
+    const pace = (player ? 2.9 : 5) / (1 + fast * 0.012) * (want * this.laid <= 0 || Math.abs(want) < Math.abs(this.laid) ? 1.35 : 1), step = (want - this.laid) * Math.min(1, (player ? 7 : 12) * dt)
+    this.laid += clamp(step, -pace * dt, pace * dt)
+    this.angle = clamp(Math.atan(this.wheelbase * 9.81 * Math.tan(this.laid) / Math.max(fast * fast, 4)), -0.5, 0.5)
+  }
   private balanceBike(dt: number) {
     const { tilt, speed } = this
     if (!tilt) return
     const ridden = this.driver !== 'none' && !this.wrecked, throttle = ridden ? this.throttle : 0
     if (ridden) this.fallen = 0
     else if (this.wrecked && !this.fallen) this.fallen = 1
-    this.body?.getAngularVelocityToRef(up)
-    // Leans until gravity and the bend are in balance. Without a rider it rests on its stand.
-    const lean = this.fallen ? this.fallen * 1.36 : ridden ? -clamp(Math.atan(up.y * speed / 9.81) * 1.15, -0.9, 0.9) : 0.12
-    this.bank = damp(this.bank, lean, this.fallen ? 5 : 7, dt)
+    // Gravity and the bend are in balance. Without a rider it rests on its stand.
+    const lean = this.fallen ? this.fallen * 1.36 : ridden ? this.grounded ? -Math.atan(speed * Math.abs(speed) * Math.tan(this.angle) / this.wheelbase / 9.81) * 1.08 : this.bank : 0.12
+    this.bank = damp(this.bank, lean, this.fallen ? 5 : 11, dt)
     // A handful of throttle lifts the front wheel, a handful of brake the rear one.
     const fast = Math.abs(speed), lift = this.wheelie && throttle > 0.3 && speed > 3 && this.grounded ? -0.62 : throttle > 0.9 && speed > 1 && fast < 12 ? -0.011 * this.spec.power : throttle < -0.8 && speed > 6 ? 0.05 : 0
     this.rear = damp(this.rear, lift, lift < -0.3 ? 4 : 6, dt)
@@ -395,7 +409,8 @@ export default class Vehicle extends Behaviour implements Target {
     const live = !this.wrecked && this.driver !== 'none', throttle = live ? this.throttle : 0
     const fast = Math.abs(this.speed)
     // Less lock at speed keeps the car controllable.
-    this.angle = damp(this.angle, (live && !tracks ? this.steer : 0) * (0.62 / (1 + fast * 0.055)) * (this.tilt ? this.rear < -0.2 ? 0.2 : 0.55 : 1), 9, dt)
+    if (this.tilt) this.lay(live ? this.steer : 0, fast, dt)
+    else this.angle = damp(this.angle, (live && !tracks ? this.steer : 0) * (0.62 / (1 + fast * 0.055)), 9, dt)
 
     this.grounded = 0
     let slide = 0
@@ -428,8 +443,9 @@ export default class Vehicle extends Behaviour implements Target {
       Vector3.CrossToRef(side, hit.normal, heading)
       const across = Vector3.Dot(push, side), along = Vector3.Dot(push, heading)
       let grip = spec.grip * (front ? 1.05 : 1) * (1 - 0.16 * (G.day?.rain.wetness ?? 0))
-      if (this.handbrake && !front) grip *= 0.42
-      const limit = grip * Math.min(load, quarter * 16) * dt
+      if (this.handbrake && !front) grip *= this.tilt ? 0.7 : 0.42
+      // Something this light would lose the road at every bump.
+      const limit = grip * Math.min(this.tilt ? Math.max(load, quarter * 7) : load, quarter * 16) * dt
       const wanted = -across * quarter * 0.62
       const lateral = clamp(wanted, -limit, limit)
       if (Math.abs(wanted) > limit) slide += Math.abs(across)
@@ -461,6 +477,11 @@ export default class Vehicle extends Behaviour implements Target {
       body.applyImpulse(push, at)
     }
     this.skid = this.grounded ? slide : 0
+    if (this.tilt && live && this.grounded) {
+      // It goes where the front wheel points, and does not swing round.
+      up.scaleToRef((this.speed * Math.tan(this.angle) / this.wheelbase - Vector3.Dot(spin, up)) * mass * 0.45 * Math.min(1, 9 * dt), push)
+      body.applyAngularImpulse(push)
+    }
 
     // Air drag, a little downforce, and help against tipping over.
     velocity.scaleToRef(-0.00055 * mass * fast * dt, push)
