@@ -51,7 +51,7 @@ def scene():
         if mat: c['material'] = f'Assets/Materials/{mat}.mat.json'
         if solid: c['physics'] = dict(body='static', shape='mesh', mass=1, friction=0.8, restitution=0.02)
         L.append(dict(id=id, name=name, parent=parent, enabled=True, static=True, transform=one(), components=c))
-    add('land_', 'Country', None); del L[-1]['static']; L[-1]['components']['scripts'] = [dict(src=f'Assets/Scripts/{n}.ts', enabled=True) for n in ('Country', 'Forest')]; by['barriers']['components']['mesh']['src'] = 'Assets/Models/Country/Barriers.glb'
+    add('land_', 'Country', None); del L[-1]['static']; L[-1]['components']['scripts'] = [dict(src=f'Assets/Scripts/{n}.ts', enabled=True) for n in ('Country', 'Forest', 'Undergrowth', 'Motes')]; by['barriers']['components']['mesh']['src'] = 'Assets/Models/Country/Barriers.glb'
     add('land_ground', 'Land', mesh='Ground', mat='Block_Country', solid=True); add('land_roads', 'Country roads', mesh='Roads', mat='Block_Road', solid=True, far=1500); add('land_bridges', 'Country bridges', mesh='Bridges', mat='Block_Road', solid=True, shadow=True, far=2000)
     add('land_rails', 'Guard rails', mesh='Rails', mat='Block_Road', solid=True, far=420, shadow=True); add('land_walks', 'Suburb pavements', mesh='Walks', mat='Block_BkkGround', solid=True, far=700)
     add('land_homes', 'Suburbs and villages', mesh='Homes', mat='Building_BkkFacade', solid=True, far=1300, shadow=True); add('land_dressing', 'Boats, awnings and fences', mesh='Dressing', mat='Building_BkkFacade', solid=True, far=700, shadow=True); add('land_lamps', 'Country lamps', mesh='Lamps', mat='Building_BkkFacade', solid=True, far=600)
@@ -69,11 +69,11 @@ def scene():
         e = json.loads(json.dumps(e)); e.update(id=f'land_vehicle_{k}', name=f'{like} {k}'); e['transform']['position'] = dict(x=float(x), y=(2.8 if z < 0 else -0.9 if like == 'Speedboat' else y) + .25, z=float(z)); e['transform']['rotation'] = dict(x=0.0, y=float(yaw), z=0.0); L.append(e)
     # What stands in the town is drawn as far as streets let one see; CameraRig.ts multiplies that by up to five high up.
     for k, far in dict(ground=1300, decks=1300, works=1300, houses=900, towers=2400, canals=900).items(): by[k]['components']['mesh']['drawDistance'] = far
-    cam = by['camera']['components']['camera']; cam['far'] = 11000; s = by['sky']['transform']['scale']; s.update(x=-9500, y=9500, z=9500); sea = by['sea']; sea['transform']['scale'].update(x=19000.0, z=19000.0); sea['components']['material'] = 'Assets/Materials/Sea.Ocean.mat.json'
+    cam = by['camera']['components']['camera']; cam['far'] = 11000; cam['postFx'].update(volumetricFog=1, clouds=.5, lut='Assets/Textures/Luts/Day.cube', lutWeight=1, sunShafts=.35); d['environment']['ambientIntensity'] = .2; s = by['sky']['transform']['scale']; s.update(x=-9500, y=9500, z=9500); sea = by['sea']; sea['transform']['scale'].update(x=19000.0, z=19000.0); sea['components']['material'] = 'Assets/Materials/Sea.Ocean.mat.json'
     d['entities'] = L; SCENE.write_text(json.dumps(d, separators=(',', ':'), ensure_ascii=False), encoding='utf8'); print(len(L), 'entities')
 if __name__ == '__main__':
     sys.modules['__main__'].Edge = Edge
-    material('Block_Country', 'Country', mapPhoto='Country.png', grassColor='Grass_c.jpg', grassDetail='Grass_n.jpg', sandColor='Sand_c.jpg', sandDetail='Sand_n.jpg', rockColor='Rock_c.jpg', rockDetail='Rock_n.jpg', floorColor='Forest_c.jpg')
-    material('Block_Road', 'Road', asphaltColor='Asphalt_c.jpg', asphaltDetail='Asphalt_n.jpg', concreteColor='Plaster_c.jpg', gravelColor='Gravel_c.jpg', grassColor='Grass_c.jpg'); material('Sea.Ocean', 'Ocean', mapPhoto='Country.png', shallow='#2ab7a8', deep='#0b4668', mud='#575238')
+    material('Block_Country', 'Country', mapPhoto='Country.png', grassColor='Grass_c.jpg', grassDetail='Grass_n.jpg', sandColor='Sand_c.jpg', sandDetail='Sand_n.jpg', rockColor='Rock_c.jpg', rockDetail='Rock_n.jpg', floorColor='Forest_c.jpg', floorDetail='Forest_n.jpg', landHeight='HeightLand.png', landShade='OcclusionLand.png')
+    material('Block_Road', 'Road', asphaltColor='Asphalt_c.jpg', asphaltDetail='Asphalt_n.jpg', concreteColor='Plaster_c.jpg', gravelColor='Gravel_c.jpg', grassColor='Grass_c.jpg', gravelDetail='Gravel_n.jpg', concreteDetail='Plaster_n.jpg', townHeight='HeightTown.png', townShade='OcclusionTown.png'); material('Sea.Ocean', 'Ocean', mapPhoto='Country.png', shallow='#2ab7a8', deep='#0b4668', mud='#575238')
     (M / 'Sea.Lake.mat.json').write_text(json.dumps(dict(shader='Assets/Shaders/Sea.pbr.glsl', shaderParams=dict(shallow='#3f7f6a', deep='#173f45', river=1)), indent=2) + '\n')
     chart(); scene()

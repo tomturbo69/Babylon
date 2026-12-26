@@ -9,6 +9,8 @@
   "shaderParams": {
     "plasterColor": "Assets/Textures/Plaster_c.jpg",
     "plasterDetail": "Assets/Textures/Plaster_n.jpg",
-    "lampMap": "Assets/Textures/BangkokLight.jpg"
+    "lampMap": "Assets/Textures/BangkokLight.jpg",
+    "townHeight": "Assets/Textures/HeightTown.png",
+    "townShade": "Assets/Textures/OcclusionTown.png"
   }
 }

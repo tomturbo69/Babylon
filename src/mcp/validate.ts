@@ -147,6 +147,7 @@ function postFx(v: unknown, what: string): PostFx {
     exposure: positive, contrast: positive, bloom: boolean, bloomWeight: positive, bloomThreshold: positive, vignette: boolean, vignetteWeight: positive, fxaa: boolean,
     msaaSamples: (x, w) => oneOf(x, w, [1, 2, 4, 8] as const),
     chromaticAberration: positive, grain: positive, ssao: boolean, depthOfField: boolean, focusDistance: positive, sunShafts: positive, sharpen: positive,
+    volumetricFog: positive, clouds: positive, lut: (x, w) => string(x, w, true), lutWeight: positive,
   })
   return { ...defaultPostFx(), ...given }
 }

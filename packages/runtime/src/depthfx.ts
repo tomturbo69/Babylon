@@ -8,8 +8,13 @@ import type { Effect } from '@babylonjs/core/Materials/effect'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import type { Observer } from '@babylonjs/core/Misc/observable'
 import type { Scene } from '@babylonjs/core/scene'
+import { AIR, AIR_BLUR, AIR_SAMPLERS, AIR_UNIFORMS, type AirSettings, bindAir, cascadesOf, createCloudNoise } from './air'
 
-export interface DepthFxSettings { /** Darkens creases and the places where things touch. */ occlusion: boolean; /** Light that streams past the edges of things in front of the sun, 0 to 1. */ sunShafts: number }
+export interface DepthFxSettings {
+  /** Fog that light falls through, and clouds, 0 to 1 each. */ fog: number; clouds: number
+  /** Darkens creases and the places where things touch. */ occlusion: boolean
+  /** Light that streams past the edges of things in front of the sun, 0 to 1. */ sunShafts: number
+}
 
 const HEAD = /* glsl */`
 precision highp float;
@@ -92,6 +97,9 @@ void main(void) {
 const LAY = `${HEAD}
 uniform sampler2D source;
 uniform vec4 tint; // colour of the shafts, density of the fog
+#ifdef AIR
+uniform sampler2D air;
+#endif
 varying vec2 vUV;
 void main(void) {
   float d = texture2D(depthMap, vUV).r, z = distanceAt(d);
@@ -107,7 +115,20 @@ void main(void) {
   light = d < 1.0 ? light / sum : 1.0;
   // What the haze adds in front is not darkened.
   float haze = tint.w * z;
-  gl_FragColor = vec4(tint.rgb * shaft, (1.0 - light) * exp(-haze * haze) );
+  gl_FragColor = vec4(tint.rgb * shaft, (1.0 - light) * exp(-haze * haze));
+#ifdef AIR
+  vec2 spot = gl_FragCoord.xy / float(COARSE) - 0.5, g = fract(spot);
+  ivec2 base = ivec2(floor(spot)), end = textureSize(air, 0) - 1, edge = textureSize(depthMap, 0) - 1;
+  vec4 all = vec4(0.0);
+  float weight = 0.0;
+  for (int k = 0; k < 4; k++) {
+    ivec2 o = clamp(base + ivec2(k & 1, k >> 1), ivec2(0), end);
+    float far = distanceAt(texelFetch(depthMap, min(o * COARSE + COARSE / 2, edge), 0).r), w = ((k & 1) == 1 ? g.x : 1.0 - g.x) * ((k >> 1) == 1 ? g.y : 1.0 - g.y) / (0.03 + abs(far - z) / z) + 1e-5;
+    all += texelFetch(air, o, 0) * w; weight += w;
+  }
+  all /= weight;
+  gl_FragColor = vec4(gl_FragColor.rgb + all.rgb, 1.0 - (1.0 - gl_FragColor.a) * all.a);
+#endif
 }`
 
 interface GlTarget extends RenderTargetWrapper { _framebuffer: WebGLFramebuffer; _MSAAFramebuffer: WebGLFramebuffer | null; _depthStencilBuffer: WebGLRenderbuffer | null }
@@ -121,13 +142,19 @@ interface Group { onBeforeTransparentRendering?: (() => void) | null }
  * drawing the whole scene once more. The result is laid over the picture before particles and glass are drawn.
  */
 export class DepthFx {
-  settings: DepthFxSettings = { occlusion: false, sunShafts: 0 }
+  settings: DepthFxSettings = { occlusion: false, sunShafts: 0, fog: 0, clouds: 0 }
   private readonly renderer: EffectRenderer
   private readonly gather: EffectWrapper
   private readonly blur: EffectWrapper
   private readonly lay: EffectWrapper
+  /** One shader for each combination of what is in the air. */
+  private readonly airs = new Map<string, EffectWrapper>()
+  private airBlur: EffectWrapper | null = null
+  private airLay: EffectWrapper | null = null
+  private noise: ReturnType<typeof createCloudNoise> | null = null
   private depth: RenderTargetWrapper | null = null
   private small: RenderTargetWrapper[] = []
+  private quarter: RenderTargetWrapper[] = []
   private pending = false
   private readonly observers: Observer<Scene>[]
   private readonly hook = () => this.apply()
@@ -139,9 +166,8 @@ export class DepthFx {
     return !!engine._gl && engine.webGLVersion === 2 && !!scene.getEngine().getCaps().textureHalfFloatRender
   }
 
-  constructor(private readonly scene: Scene, private readonly camera: Camera, private readonly failed: (message: string) => void) {
-    const engine = scene.getEngine(), wrap = (name: string, fragmentShader: string, uniformNames: string[], samplerNames: string[]) =>
-      new EffectWrapper({ engine, name, fragmentShader, uniformNames, samplerNames, useShaderStore: false })
+  constructor(private readonly scene: Scene, private readonly camera: Camera, private readonly air: AirSettings, private readonly clock: () => number, private readonly failed: (message: string) => void) {
+    const engine = scene.getEngine(), { wrap } = this
     this.renderer = new EffectRenderer(engine)
     this.gather = wrap('studio-gather', GATHER, ['lens', 'full', 'sun', 'amount'], ['depthMap'])
     this.blur = wrap('studio-blur', BLUR, [], ['source'])
@@ -159,15 +185,40 @@ export class DepthFx {
     ]
   }
 
+  private readonly wrap = (name: string, fragmentShader: string, uniformNames: string[], samplerNames: string[], defines = '') =>
+    new EffectWrapper({ engine: this.scene.getEngine(), name, fragmentShader, uniformNames, samplerNames, defines, useShaderStore: false })
+  /** Every so many pixels along and across the air is worked out: large pictures have pixels to spare. */
+  private coarse = 0
+  private setCoarse(height: number): void {
+    const coarse = height > 1000 ? 3 : 2
+    if (coarse === this.coarse) return
+    this.coarse = coarse
+    for (const w of [this.airBlur, this.airLay, ...this.airs.values()]) w?.dispose()
+    this.airBlur = this.airLay = null
+    this.airs.clear()
+  }
+  /** What draws the air as it is set at the moment; null while there is none or its shader compiles. */
+  private airShader(sun: DirectionalLight | null): EffectWrapper | null {
+    const { settings: { fog, clouds }, air } = this, thick = fog * air.fog > 0, covered = clouds * air.clouds > 0
+    if (!thick && !covered) return null
+    const coarse = `#define COARSE ${this.coarse}\n`, defines = `${coarse}${thick ? '#define FOG\n' : ''}${covered ? '#define CLOUDS\n' : ''}${thick && cascadesOf(sun) ? '#define SHADOWS\n' : ''}${thick && air.lamps?.texture.isReady() ? '#define LAMPS\n' : ''}`
+    let wrapper = this.airs.get(defines)
+    if (!wrapper) this.airs.set(defines, wrapper = this.wrap('studio-air', AIR, AIR_UNIFORMS, AIR_SAMPLERS, defines))
+    this.airBlur ??= this.wrap('studio-air-blur', AIR_BLUR, ['lens', 'full'], ['depthMap', 'source'], coarse)
+    this.airLay ??= this.wrap('studio-air-lay', LAY, ['lens', 'tint'], ['depthMap', 'source', 'air'], `#define AIR\n${coarse}`)
+    this.noise ??= createCloudNoise(this.scene)
+    return [wrapper, this.airBlur, this.airLay].every(w => w.effect.isReady()) && this.noise.isReady() ? wrapper : null
+  }
+
   private apply(): void {
     if (!this.pending || this.broken) return
     const { scene, camera, settings } = this, engine = scene.getEngine(), gl = engine as unknown as GlEngine, target = gl._currentRenderTarget
     // Shadow maps and mirrors are drawn in between.
     if (!target || !target._depthStencilBuffer || camera._postProcesses.find(p => p)?.inputTexture !== target) return
     this.pending = false
-    if (!settings.occlusion && settings.sunShafts <= 0) return
-    const shafts = this.findSun(settings.sunShafts)
-    if ((!settings.occlusion && !shafts) || ![this.gather, this.blur, this.lay].every(w => w.effect.isReady())) return
+    this.setCoarse(target.height)
+    const sun = this.brightest(), shafts = this.findSun(sun, settings.sunShafts), air = this.airShader(sun)
+    if ((!settings.occlusion && !shafts && !air) || ![this.gather, this.blur, this.lay].every(w => w.effect.isReady())) return
     try {
       this.prepare(target)
       this.copyDepth(target)
@@ -182,10 +233,16 @@ export class DepthFx {
         e.setFloat4('amount', settings.occlusion ? 5.5 : 0, 2, shafts ? 1 : 0, p[5]! * height / 2)
       })
       this.pass(this.blur, second, e => e._bindTexture('source', first.texture))
+      if (air) {
+        const [rough, smooth] = this.quarter as [RenderTargetWrapper, RenderTargetWrapper]
+        this.pass(air, rough, e => { lens(e); e.setFloat2('full', width, height); bindAir(e, scene, this.air, settings, sun, this.noise!, this.clock()) })
+        this.pass(this.airBlur!, smooth, e => { lens(e); e.setFloat2('full', width, height); e._bindTexture('source', rough.texture) })
+      }
       gl._currentRenderTarget = null
       engine.bindFramebuffer(target)
       engine.setAlphaMode(Constants.ALPHA_PREMULTIPLIED)
-      this.pass(this.lay, null, e => {
+      this.pass(air ? this.airLay! : this.lay, null, e => {
+        if (air) e._bindTexture('air', this.quarter[1]!.texture)
         lens(e)
         e._bindTexture('source', second.texture)
         const c = shafts?.diffuse, i = shafts ? shafts.intensity * 0.17 * settings.sunShafts : 0
@@ -214,12 +271,14 @@ export class DepthFx {
     renderer.restoreStates()
   }
 
-  /** Where the brightest directional light stands in the picture; null when it is out of sight. */
-  private findSun(strength: number): DirectionalLight | null {
-    if (strength <= 0) return null
+  private brightest(): DirectionalLight | null {
     let best: DirectionalLight | null = null
     for (const l of this.scene.lights) if (l instanceof DirectionalLight && l.isEnabled() && l.intensity > (best?.intensity ?? 0.05)) best = l
-    if (!best) return null
+    return best
+  }
+  /** Where it stands in the picture; null when it is out of sight. */
+  private findSun(best: DirectionalLight | null, strength: number): DirectionalLight | null {
+    if (strength <= 0 || !best) return null
     const { sun, camera } = this, p = camera.getProjectionMatrix().m
     Vector3.TransformNormalToRef(best.direction, camera.getViewMatrix(), sun)
     sun.normalize().scaleInPlace(-1)
@@ -249,6 +308,10 @@ export class DepthFx {
     this.small = [0, 1].map(() => engine.createRenderTargetTexture({ width: Math.max(1, width >> 1), height: Math.max(1, height >> 1) }, {
       generateDepthBuffer: false, generateStencilBuffer: false, generateMipMaps: false, type: Constants.TEXTURETYPE_HALF_FLOAT, format: Constants.TEXTUREFORMAT_RGBA, samplingMode: Constants.TEXTURE_NEAREST_SAMPLINGMODE,
     }))
+    this.setCoarse(height)
+    this.quarter = [0, 1].map(() => engine.createRenderTargetTexture({ width: Math.ceil(width / this.coarse), height: Math.ceil(height / this.coarse) }, {
+      generateDepthBuffer: false, generateStencilBuffer: false, generateMipMaps: false, type: Constants.TEXTURETYPE_HALF_FLOAT, format: Constants.TEXTUREFORMAT_RGBA, samplingMode: Constants.TEXTURE_NEAREST_SAMPLINGMODE,
+    }))
     // Binding attaches the texture; and neither of the two may be resolved by it.
     const bound = engine as unknown as GlEngine
     bound._currentRenderTarget = null
@@ -268,8 +331,8 @@ export class DepthFx {
 
   private release(): void {
     this.depth?.dispose(); this.depth = null
-    for (const t of this.small) t.dispose()
-    this.small = []
+    for (const t of [...this.small, ...this.quarter]) t.dispose()
+    this.small = []; this.quarter = []
   }
   dispose(): void {
     const { scene } = this
@@ -279,6 +342,7 @@ export class DepthFx {
     for (const group of (scene as unknown as { _renderingManager?: { _renderingGroups: (Group | undefined)[] } })._renderingManager?._renderingGroups ?? []) if (group?.onBeforeTransparentRendering === this.hook) group.onBeforeTransparentRendering = null
     this.release()
     this.renderer.dispose()
-    for (const w of [this.gather, this.blur, this.lay]) w.dispose()
+    this.noise?.dispose()
+    for (const w of [this.gather, this.blur, this.lay, this.airBlur, this.airLay, ...this.airs.values()]) w?.dispose()
   }
 }

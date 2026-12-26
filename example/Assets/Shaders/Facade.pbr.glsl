@@ -4,6 +4,8 @@
 // @texture plasterColor "Plaster"
 // @texture plasterDetail "Plaster normal and roughness"
 // @texture lampMap "Light of the street lamps"
+// @texture townHeight "Displacement of asphalt, paving, plaster and gravel"
+// @texture townShade "Occlusion of asphalt, paving, plaster and gravel"
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -190,7 +192,7 @@ void fitting(inout Surface s, int style, float u, float v, float seed, float nig
     vec3 d = texture(plasterDetail, p.xz / 3.0).rgb;
     float dirt = valueNoise(p.xz * 0.23) * 0.6 + valueNoise(p.xz * 1.7) * 0.4;
     s.albedo = tint * texture(plasterColor, p.xz / 3.0).r * 1.35 * mix(0.55, 1.1, dirt);
-    s.roughness = 0.94;
+    s.roughness = d.z; s.occlusion = texture(townShade, p.xz / 3.0).b;
     s.normal = normalize(vec3(d.x * 2.0 - 1.0, 1.4, d.y * 2.0 - 1.0));
   } else if (style == 16) {
     // Rows of tiles, each a little lower at its foot.
@@ -248,15 +250,18 @@ void surface(inout Surface s) {
   if (style > 14) { fitting(s, style, u, v, hash21(vec2(seed, floor(p.y))), night, fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))); if (s.roughness < 0.0) discard; s.emissive += s.albedo * lamps; return; }
   vec3 tangent = normalize(vec3(-n.z, 0.0, n.x));
   vec2 size = sizeOf(style), st = vec2(dot(p, tangent), p.y) / 2.6;
+  // Displacement of the render, one step along the view.
+  float near_ = clamp(1.0 - length(fwidth(st)) * 60.0, 0.0, 1.0);
+  st -= vec2(dot(s.viewDirection, tangent), s.viewDirection.y) / max(dot(s.viewDirection, n), 0.3) * (1.0 - texture(townHeight, st).b) * 0.012 / 2.6 * near_;
   float grain = texture(plasterColor, st).r * 1.38, large = texture(plasterColor, st * 0.15 + seed * 0.13).r * 1.38;
-  vec3 det = texture(plasterDetail, st).rgb;
+  vec3 det = texture(plasterDetail, st).rgb; float open = mix(1.0, texture(townShade, st).b, near_);
   // Years of monsoon: black streaks from every ledge, mould under the roof, splashed mud at the foot.
   float along = dot(p, tangent), run = valueNoise(vec2(along * 2.7, p.y * 0.11 + seed)), age = fract(seed * 0.377);
   float black = smoothstep(0.45, 0.95, run * 0.75 + 0.35 * valueNoise(vec2(along * 11.0, p.y * 0.5))) * mix(0.22, 0.85, age);
   vec3 wallColor = tint * grain * mix(0.82, 1.08, large) * mix(vec3(1.0), vec3(0.34, 0.33, 0.30), black * 0.62);
   wallColor *= mix(vec3(0.58, 0.54, 0.48), vec3(1.0), smoothstep(0.0, 1.5, p.y + 0.5 * valueNoise(vec2(along * 0.8, 3.0))));
-  s.roughness = 0.9;
-  vec3 bumped = normalize(n + (tangent * (det.x * 2.0 - 1.0) + vec3(0.0, det.y * 2.0 - 1.0, 0.0)) * 0.35);
+  s.roughness = clamp(det.z, 0.55, 1.0); s.occlusion = open;
+  vec3 bumped = normalize(n + (tangent * (det.x * 2.0 - 1.0) + vec3(0.0, det.y * 2.0 - 1.0, 0.0)) * 0.55);
   if (style == 14) { s.albedo = wallColor; s.normal = bumped; s.emissive = s.albedo * lamps; return; }
 
   vec2 at = vec2(u, v), cell = floor(at), q = fract(at) - 0.5;

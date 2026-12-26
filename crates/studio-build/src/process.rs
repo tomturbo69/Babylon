@@ -122,8 +122,8 @@ fn drop_opaque_alpha(image: DynamicImage) -> DynamicImage {
 
 /// Audio and video stay as they are, WAV included, so that players can seek without decoding the whole file.
 fn compressible(path: &str) -> bool {
-    const EXTENSIONS: [&str; 18] =
-        ["html", "js", "mjs", "css", "json", "wasm", "svg", "txt", "ts", "glsl", "gltf", "glb", "bin", "bmp", "tga", "hdr", "md", "map"];
+    const EXTENSIONS: [&str; 19] =
+        ["html", "js", "mjs", "css", "json", "wasm", "svg", "txt", "ts", "glsl", "gltf", "glb", "bin", "bmp", "tga", "hdr", "md", "map", "cube"];
     path.rsplit_once('.').is_some_and(|(_, e)| EXTENSIONS.iter().any(|x| e.eq_ignore_ascii_case(x)))
 }
 

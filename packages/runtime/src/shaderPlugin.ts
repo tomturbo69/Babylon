@@ -14,7 +14,7 @@ import type { CompiledShader, ShaderParamValue, ShaderUniform } from './types'
 export const USER_SOURCE_ID = 7
 const PREFIX = 'su_'
 const STRUCTS = `struct ${PREFIX}Vertex { vec3 position; vec3 normal; vec2 uv; };
-struct ${PREFIX}Surface { vec3 albedo; float alpha; float metallic; float roughness; vec3 normal; vec3 emissive; vec2 uv; vec3 worldPosition; vec3 viewDirection; };`
+struct ${PREFIX}Surface { vec3 albedo; float alpha; float metallic; float roughness; float occlusion; vec3 normal; vec3 emissive; vec2 uv; vec3 worldPosition; vec3 viewDirection; };`
 const SIZES: Record<ShaderUniform['type'], number> = { float: 1, int: 1, bool: 1, vec2: 2, vec3: 3, vec4: 4, color: 3 }
 const GLSL_TYPES = ['', 'float', 'vec2', 'vec3', 'vec4'] as const
 
@@ -73,7 +73,7 @@ export function compileSurfaceShaderHarness(shader: CompiledShader): { vertex: s
   const head = `#version 300 es\nprecision highp float;\nprecision highp int;\n#define texture2D texture\n${uniformList(shader).map(u => `uniform ${u.type} ${u.name};\n`).join('')}${samplerDeclarations(shader)}${STRUCTS}\n`
   return {
     vertex: `${head}in vec3 position; in vec3 normal; in vec2 uv;\nout vec3 vP; out vec3 vN; out vec2 vU;\n${vertexFunction(shader, m)}void main() { ${PREFIX}Vertex v; v.position = position; v.normal = normal; v.uv = uv; studioVertex(v); vP = v.position; vN = v.normal; vU = v.uv; gl_Position = vec4(v.position, 1.0); }\n`,
-    fragment: `${head}in vec3 vP; in vec3 vN; in vec2 vU;\nout vec4 fragColor;\n${surfaceFunction(shader, m)}void main() { ${PREFIX}Surface s; s.albedo = vec3(0.5); s.alpha = 1.0; s.metallic = 0.0; s.roughness = 0.5; s.normal = normalize(vN); s.emissive = vec3(0.0); s.uv = vU; s.worldPosition = vP; s.viewDirection = vec3(0.0, 0.0, 1.0); studioSurface(s); fragColor = vec4(s.albedo + s.emissive + s.normal * s.metallic * s.roughness, s.alpha); }\n`,
+    fragment: `${head}in vec3 vP; in vec3 vN; in vec2 vU;\nout vec4 fragColor;\n${surfaceFunction(shader, m)}void main() { ${PREFIX}Surface s; s.albedo = vec3(0.5); s.alpha = 1.0; s.metallic = 0.0; s.roughness = 0.5; s.occlusion = 1.0; s.normal = normalize(vN); s.emissive = vec3(0.0); s.uv = vU; s.worldPosition = vP; s.viewDirection = vec3(0.0, 0.0, 1.0); studioSurface(s); fragColor = vec4(s.albedo + s.emissive + s.normal * s.metallic * s.roughness * s.occlusion, s.alpha); }\n`,
   }
 }
 
@@ -169,7 +169,7 @@ studioS.metallic = vReflectivityColor.r; studioS.roughness = vReflectivityColor.
 #if defined(REFLECTIVITY) && !defined(UNLIT)
 { vec4 studioOrm = texture2D(reflectivitySampler, vReflectivityUV + uvOffset); studioS.metallic *= studioOrm.b; studioS.roughness *= studioOrm.g; }
 #endif
-studioS.emissive = vEmissiveColor;
+studioS.occlusion = 1.0; studioS.emissive = vEmissiveColor;
 #ifdef EMISSIVE
 { vec3 studioE = texture2D(emissiveSampler, vEmissiveUV + uvOffset).rgb;
 #ifdef GAMMAEMISSIVE
@@ -183,7 +183,12 @@ surfaceAlbedo = max(studioS.albedo, vec3(0.0)); normalW = normalize(studioS.norm
 alpha = clamp(studioS.alpha, 0.0, 1.0);
 #endif`,
         CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: 'metallicRoughness = clamp(vec2(studioS.metallic, studioS.roughness), 0.0, 1.0);',
-        CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: 'finalEmissive = max(studioS.emissive, vec3(0.0)) * vLightingIntensity.y;',
+        CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `finalEmissive = max(studioS.emissive, vec3(0.0)) * vLightingIntensity.y;
+{ float studioO = clamp(studioS.occlusion, 0.0, 1.0); finalAmbient *= studioO; finalDiffuse *= mix(1.0, studioO, 0.45);
+#ifdef REFLECTION
+finalIrradiance *= studioO; finalRadianceScaled *= studioO;
+#endif
+}`,
       },
     }
     this.signature = hash(JSON.stringify([this.code, shader.uniforms.map(u => [u.name, u.type])]))

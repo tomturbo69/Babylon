@@ -11,6 +11,10 @@
     "asphaltDetail": "Assets/Textures/Asphalt_n.jpg",
     "concreteColor": "Assets/Textures/Plaster_c.jpg",
     "gravelColor": "Assets/Textures/Gravel_c.jpg",
-    "grassColor": "Assets/Textures/Grass_c.jpg"
+    "grassColor": "Assets/Textures/Grass_c.jpg",
+    "gravelDetail": "Assets/Textures/Gravel_n.jpg",
+    "concreteDetail": "Assets/Textures/Plaster_n.jpg",
+    "townHeight": "Assets/Textures/HeightTown.png",
+    "townShade": "Assets/Textures/OcclusionTown.png"
   }
 }

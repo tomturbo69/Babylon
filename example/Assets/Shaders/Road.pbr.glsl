@@ -6,6 +6,10 @@
 // @texture concreteColor "Concrete"
 // @texture gravelColor "Gravel"
 // @texture grassColor "Grass"
+// @texture gravelDetail "Gravel normal and roughness"
+// @texture concreteDetail "Concrete normal and roughness"
+// @texture townHeight "Displacement of asphalt, paving, plaster and gravel"
+// @texture townShade "Occlusion of asphalt, paving, plaster and gravel"
 
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float valueNoise(vec2 p) {
@@ -16,15 +20,28 @@ float valueNoise(vec2 p) {
 float stripe(float at, float wide, float w) { float half_ = max(wide * 0.5, w * 0.5); return (1.0 - smoothstep(half_ - w * 0.5, half_ + w * 0.5, abs(at))) * min(1.0, wide / max(w, 0.001)); }
 float dashes(float along, float on, float gap, float w) { float t = on + gap; return mix(smoothstep(on * 0.5 + w * 0.5, on * 0.5 - w * 0.5, abs(mod(along, t) - on * 0.5)), on / t, clamp(w / t * 1.5, 0.0, 1.0)); }
 
+// Displacement: follows the view down into the relief of a scan and says where it meets it. `pick` is the channel, `deep` metres. Only close by, where one can see it.
+vec2 sink(sampler2D heights, vec4 pick, vec2 p, float size, vec3 v, float deep, float away) {
+  if (away > 13.0 || v.y < 0.05) return p;
+  vec2 lean = v.xz / max(v.y, 0.24) * deep * (1.0 - away / 13.0), gx = dFdx(p) / size, gy = dFdy(p) / size;
+  float before = 0.0, last = 0.0;
+  for (int i = 0; i <= 8; i++) {
+    float t = float(i) / 8.0, low = 1.0 - dot(textureGrad(heights, (p - lean * t) / size, gx, gy), pick);
+    if (t >= low) { float a = last - before, b = t - low; return p - lean * (t - 0.125 * b / max(a + b, 1e-3)); }
+    last = low; before = t;
+  }
+  return p - lean;
+}
 void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0), soak = clamp(s.emissive.g, 0.0, 1.0);
   vec3 code = s.albedo * 255.0; float half_ = code.r / 20.0; int kind = int(code.g / 20.0), lanes = int(code.b / 40.0 + 0.1);
   vec3 P = s.worldPosition, n = normalize(s.normal); vec2 g = P.xz; float u = s.uv.x, v = s.uv.y, w = max(fwidth(u), 0.0005), wv = fwidth(v);
+  if (n.y > 0.5) { vec2 to = sink(townHeight, vec4(kind == 4 ? 0.0 : 1.0, 0.0, 0.0, kind == 4 ? 1.0 : 0.0), g, kind == 4 ? 2.1 : kind >= 9 ? 3.4 : 3.0, s.viewDirection, kind == 4 ? 0.06 : 0.014, 1.0 / gl_FragCoord.w); g = to; }
   float broad = valueNoise(g * 0.07), stains = valueNoise(g * 0.45), fine = valueNoise(g * 2.3), rough = 0.9, puddle = 0.0; vec2 bump = vec2(0.0); vec3 c;
   s.metallic = 0.0; s.emissive = vec3(0.0);
   if (kind >= 9) {
     // Airport: runway, taxiways, apron.
-    vec2 a = g / 3.4; vec3 tar = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, vec2(g.y, -g.x) / 8.3).rgb, 0.5), slab = texture(concreteColor, g / 3.1).rgb * vec3(0.42, 0.41, 0.39); float wide = code.r / 2.0, long_ = code.b * 20.0, x = abs(u), white = 0.0, yellow = 0.0; rough = 0.9;
+    vec2 a = g / 3.4; vec3 tar = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, vec2(g.y, -g.x) / 8.3).rgb, 0.5), slab = texture(concreteColor, g / 3.1).rgb * vec3(0.42, 0.41, 0.39); float wide = code.r / 2.0, long_ = code.b * 20.0, x = abs(u), white = 0.0, yellow = 0.0; vec3 ad = kind == 11 ? texture(concreteDetail, g / 3.1).rgb : texture(asphaltDetail, a).rgb; rough = ad.z; bump = (ad.xy * 2.0 - 1.0) * 0.6; s.occlusion = kind == 11 ? texture(townShade, g / 3.1).b : texture(townShade, a).r;
     c = kind == 11 ? slab * mix(0.82, 1.08, broad) * (1.0 - 0.25 * smoothstep(0.6, 0.95, stains)) : tar * mix(0.9, 1.25, broad) * (kind == 9 ? 0.85 : 1.1);
     if (kind == 11) { vec2 q = abs(fract(g / 7.5) - 0.5) * 7.5; c *= 1.0 - 0.45 * max(stripe(3.75 - q.x, 0.06, w), stripe(3.75 - q.y, 0.06, w)); yellow = stripe(u + wide - 62.0, 0.3, w); }
     if (kind == 10) yellow = max(stripe(u, 0.3, w), max(stripe(x - wide + 1.2, 0.16, w), stripe(x - wide + 0.8, 0.16, w)));
@@ -39,7 +56,7 @@ void surface(inout Surface s) {
   } else if (kind <= 3) {
     vec2 a = g / 3.0, b = vec2(g.y, -g.x) / 7.7; float blend = smoothstep(0.35, 0.65, valueNoise(g * 0.21));
     c = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, b).rgb, blend); vec3 d1 = texture(asphaltDetail, a).rgb, d2 = texture(asphaltDetail, b).rgb;
-    bump = mix(d1.xy * 2.0 - 1.0, vec2(1.0 - d2.y * 2.0, d2.x * 2.0 - 1.0), blend); rough = mix(d1.z, d2.z, blend);
+    bump = mix(d1.xy * 2.0 - 1.0, vec2(1.0 - d2.y * 2.0, d2.x * 2.0 - 1.0), blend); rough = mix(d1.z, d2.z, blend); s.occlusion = mix(texture(townShade, a).r, texture(townShade, b).r, blend);
     c *= mix(0.85, 1.25, broad) * (1.0 - 0.22 * smoothstep(0.55, 0.9, stains) - 0.12 * fine);
     if (half_ < 12.0) {
       float x = abs(u), free = half_ - 0.45, white = 0.0, yellow = 0.0, lane = kind == 2 ? free / float(max(lanes, 1)) : kind == 3 ? 2.0 * free / float(max(lanes, 1)) : free;
@@ -63,10 +80,10 @@ void surface(inout Surface s) {
     puddle = max(soak * smoothstep(0.62 - 0.2 * soak, 0.72 - 0.1 * soak, stains * 0.6 + broad * 0.5), soak * 0.5);
   } else if (kind == 4) {
     vec3 stones = texture(gravelColor, g / 2.1).rgb * vec3(0.72, 0.62, 0.50) * (0.75 + 0.4 * fine), grass = texture(grassColor, g / 1.9).rgb * vec3(0.55, 0.78, 0.36);
-    c = mix(stones, grass, smoothstep(0.35, 0.75, (abs(u) - half_) * 0.42 + stains * 0.55)); rough = 0.95; puddle = soak * 0.3 * stains;
+    c = mix(stones, grass, smoothstep(0.35, 0.75, (abs(u) - half_) * 0.42 + stains * 0.55)); vec3 gd = texture(gravelDetail, g / 2.1).rgb; rough = gd.z; bump = (gd.xy * 2.0 - 1.0) * 1.2; s.occlusion = texture(townShade, g / 2.1).a; puddle = soak * 0.3 * stains;
   } else if (kind == 5) {
     vec2 q = abs(n.y) > 0.6 ? g : vec2(v > 0.0 ? v : g.x + g.y, P.y); c = texture(concreteColor, q / 2.6).rgb * vec3(0.80, 0.78, 0.73) * mix(0.72, 1.08, valueNoise(q * vec2(0.5, 0.11)));
-    c *= 1.0 - 0.45 * smoothstep(0.55, 0.9, valueNoise(vec2(q.x * 1.7, P.y * 0.18))) * step(abs(n.y), 0.6); rough = 0.88;
+    c *= 1.0 - 0.45 * smoothstep(0.55, 0.9, valueNoise(vec2(q.x * 1.7, P.y * 0.18))) * step(abs(n.y), 0.6); vec3 cd = texture(concreteDetail, q / 2.6).rgb; rough = cd.z; bump = (cd.xy * 2.0 - 1.0) * 0.8; s.occlusion = texture(townShade, q / 2.6).b;
   } else {
     c = vec3(0.52, 0.54, 0.55) * (0.85 + 0.25 * fine); c = mix(c, vec3(0.26, 0.12, 0.05), smoothstep(0.80, 0.95, stains) * 0.6); s.metallic = 0.75; rough = 0.42;
     // Reflectors every twenty metres.

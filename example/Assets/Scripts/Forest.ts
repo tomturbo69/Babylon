@@ -39,7 +39,10 @@ export default class Forest extends Behaviour {
     const data = await this.world.assets.json<Record<string, Shape>>('Assets/Data/Trees.json'), look = this.material = new PBRMaterial('Forest trees', this.scene)
     const leaves = new Texture(this.world.assets.url('Assets/Textures/Trees.png'), this.scene)
     leaves.hasAlpha = true; leaves.anisotropicFilteringLevel = 4
-    look.albedoTexture = leaves; look.albedoColor = new Color3(1.75, 1.7, 1.5); look.metallic = 0; look.roughness = 0.82; look.transparencyMode = Material.MATERIAL_ALPHATEST; look.alphaCutOff = 0.36; look.backFaceCulling = false; look.twoSidedLighting = false; look.environmentIntensity = 0.75; look.specularIntensity = 0.25
+    look.albedoTexture = leaves; look.albedoColor = new Color3(2.7, 2.55, 2.1); look.metallic = 0; look.roughness = 1; look.transparencyMode = Material.MATERIAL_ALPHATEST; look.alphaCutOff = 0.36; look.backFaceCulling = false; look.twoSidedLighting = false; look.environmentIntensity = 0.75; look.specularIntensity = 0.25
+    const set = (path: string) => { const t = new Texture(this.world.assets.url(path), this.scene); t.anisotropicFilteringLevel = 4; return t }
+    look.bumpTexture = set('Assets/Textures/Trees_n.jpg'); look.metallicTexture = set('Assets/Textures/Trees_orm.jpg')
+    look.useAmbientOcclusionFromMetallicTextureRed = look.useRoughnessFromMetallicTextureGreen = look.useMetallnessFromMetallicTextureBlue = true; look.useRoughnessFromMetallicTextureAlpha = false
     for (const [name, d] of Object.entries(data)) {
       const mesh = new Mesh(`Tree ${name}`, this.scene), v = new VertexData()
       v.positions = d.p; v.normals = d.n; v.uvs = d.t; v.colors = d.c.flatMap(c => [c, c, c, 1]); v.indices = d.c.map((_, k) => k)

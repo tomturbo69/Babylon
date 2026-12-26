@@ -61,7 +61,7 @@ void vertex(inout Vertex v) { v.position += v.normal * sin(time) * 0.02; }
 void surface(inout Surface s) { s.albedo *= tint; s.emissive += tint * helper(s.uv.x); }
 ```
 - `struct Vertex { vec3 position; vec3 normal; vec2 uv; }` (object space)
-- `struct Surface { vec3 albedo; float alpha; float metallic; float roughness; vec3 normal; vec3 emissive; vec2 uv; vec3 worldPosition; vec3 viewDirection; }`
+- `struct Surface { vec3 albedo; float alpha; float metallic; float roughness; float occlusion; vec3 normal; vec3 emissive; vec2 uv; vec3 worldPosition; vec3 viewDirection; }`
   (albedo/emissive linear; normal world space; albedo etc. arrive holding the material's own values.)
 - Globals in both stages: `float time` (seconds), all uniforms (color -> `vec3`, linear) and textures (`sampler2D`).
 - Injected into Babylon's PBR material via MaterialPluginBase, so lights, IBL, shadows, clear coat and fog still apply.
@@ -83,6 +83,9 @@ void surface(inout Surface s) { s.albedo *= tint; s.emissive += tint * helper(s.
 - `installHostGlobals(babylon: object)` sets `globalThis.__STUDIO__ = { babylon, runtime }`.
 - `defaults.ts`: `createEntity(partial)`, `defaultMaterial()`, `defaultLight(kind)`, `defaultCamera()`, `defaultPhysics()`, `defaultEnvironment()`, `defaultPostFx()`, `defaultSettings(name)`, `newId()`.
 - `depthfx.ts`: ambient occlusion and sun shafts (`postFx.ssao`, `postFx.sunShafts`), drawn from a copy of the depth buffer before particles and see-through things. No second geometry pass.
+- `air.ts`: volumetric fog and clouds (`postFx.volumetricFog`, `postFx.clouds`), marched at half or a third of the resolution in the same pass over the depth buffer. The fog takes its light from the sun with its cascaded shadows, from up to four spot lights and from a map of lamps; clouds shade the ground. Scripts set the details in `world.air` in any frame. A `world.detail` below 0.75 switches both off.
+- `lut.ts`: colour tables (`.cube` files, `postFx.lut` and `postFx.lutWeight`). `world.setGrade([{ lut, weight }, ...])` mixes several, `null` gives the camera's own back.
+- `details.ts`: `world.useSurfaces(maps, rule)` gives the materials of models a full set of scanned maps (colour, normals, roughness, occlusion, metal, displacement) without texture coordinates; `world.dressMaterials(materials, model)` does so for materials made by a script.
 - `pacer.ts`: evens out the time steps handed to the game, because the browser calls for frames a little early or late.
 - `instancing.ts` draws equal meshes together; `bundles.ts` copies small, resting ones of a neighbourhood into one mesh (play mode only).
 Runtime code imports Babylon by deep path (`@babylonjs/core/Meshes/mesh`) so the lean player tree-shakes; side-effect imports are explicit.

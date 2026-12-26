@@ -14,6 +14,9 @@
     "sandDetail": "Assets/Textures/Sand_n.jpg",
     "rockColor": "Assets/Textures/Rock_c.jpg",
     "rockDetail": "Assets/Textures/Rock_n.jpg",
-    "floorColor": "Assets/Textures/Forest_c.jpg"
+    "floorColor": "Assets/Textures/Forest_c.jpg",
+    "floorDetail": "Assets/Textures/Forest_n.jpg",
+    "landHeight": "Assets/Textures/HeightLand.png",
+    "landShade": "Assets/Textures/OcclusionLand.png"
   }
 }

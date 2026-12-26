@@ -15,8 +15,8 @@ from works import STATIONS, Tiles, Way, railway
 A = Path(sys.argv[1]); rng = random.Random(77); scan = lambda n: f'Assets/Textures/{n}.jpg'
 def material(name, shader, **p):
     (A / f'Materials/{name}.mat.json').write_text(json.dumps({'color': '#ffffff', 'emissive': '#000000', 'metallic': 0, 'roughness': 0.85, 'clearCoat': 0, 'alpha': 1, 'shader': f'Assets/Shaders/{shader}.pbr.glsl', 'shaderParams': p}, indent=2) + '\n', encoding='utf8'); return f'Assets/Materials/{name}.mat.json'
-GROUND = material('Block_BkkGround', 'Ground', asphaltColor=scan('Asphalt_c'), asphaltDetail=scan('Asphalt_n'), pavingColor=scan('Sidewalk_c'), pavingDetail=scan('Sidewalk_n'), grassColor=scan('Grass_c'), lampMap=scan('BangkokLight'))
-FACADE = material('Building_BkkFacade', 'Facade', plasterColor=scan('Plaster_c'), plasterDetail=scan('Plaster_n'), lampMap=scan('BangkokLight'))
+GROUND = material('Block_BkkGround', 'Ground', asphaltColor=scan('Asphalt_c'), asphaltDetail=scan('Asphalt_n'), pavingColor=scan('Sidewalk_c'), pavingDetail=scan('Sidewalk_n'), grassColor=scan('Grass_c'), grassDetail=scan('Grass_n'), lampMap=scan('BangkokLight'), townHeight='Assets/Textures/HeightTown.png', townShade='Assets/Textures/OcclusionTown.png', landHeight='Assets/Textures/HeightLand.png', landShade='Assets/Textures/OcclusionLand.png')
+FACADE = material('Building_BkkFacade', 'Facade', plasterColor=scan('Plaster_c'), plasterDetail=scan('Plaster_n'), lampMap=scan('BangkokLight'), townHeight='Assets/Textures/HeightTown.png', townShade='Assets/Textures/OcclusionTown.png')
 SIGNS, NAMES = material('Billboard_BkkSigns', 'Signboard', atlas=scan('BangkokSigns')), material('Billboard_BkkNames', 'Signboard', atlas=scan('BangkokNames'))
 WATER = material('Sea.Bangkok', 'Sea', shallow='#5f5b41', deep='#434737', river=1)
 

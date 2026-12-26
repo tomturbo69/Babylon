@@ -5,6 +5,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color'
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder'
 import type { AssetSource } from './assets'
 import { speedUpCloning } from './cloning'
+import type { DetailLibrary } from './details'
 
 interface Entry { container: Promise<AssetContainer>; users: number; dropped: boolean }
 
@@ -13,14 +14,16 @@ export class ModelLibrary {
   private readonly entries = new Map<string, Entry>()
   private missing: PBRMaterial | null = null
   private disposed = false
-  constructor(private readonly scene: Scene, private readonly assets: AssetSource) { speedUpCloning() }
+  constructor(private readonly scene: Scene, private readonly assets: AssetSource, private readonly details?: DetailLibrary) { speedUpCloning() }
 
   private entry(path: string): Entry {
     const known = this.entries.get(path)
     if (known) return known
     const container = (async () => {
       const gltf = await import('./gltf')
-      return gltf.loadModel(this.assets.url(path), path.toLowerCase().endsWith('.gltf') ? '.gltf' : '.glb', this.scene)
+      const model = await gltf.loadModel(this.assets.url(path), path.toLowerCase().endsWith('.gltf') ? '.gltf' : '.glb', this.scene)
+      this.details?.dress(model.materials, path)
+      return model
     })()
     const entry: Entry = { container, users: 0, dropped: false }
     this.entries.set(path, entry)

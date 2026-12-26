@@ -6,7 +6,10 @@ import { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPi
 import '@babylonjs/core/PostProcesses/RenderPipeline/postProcessRenderPipelineManagerSceneComponent'
 import '@babylonjs/core/Rendering/depthRendererSceneComponent'
 import type { Scene } from '@babylonjs/core/scene'
+import { AirSettings } from './air'
+import type { AssetSource } from './assets'
 import { DepthFx } from './depthfx'
+import { type Grade, Grading } from './lut'
 import type { LogFn } from './log'
 import type { PostFx } from './types'
 
@@ -22,11 +25,18 @@ export class PostFxController {
   private depthFx: DepthFx | null = null
   private camera: Camera | null = null
   private applied = ''
-  constructor(private readonly scene: Scene, private readonly supported: boolean, private readonly log: LogFn) {}
+  readonly air = new AirSettings()
+  readonly grading: Grading
+  /** Set by scripts: takes the place of the camera's own colour table. */
+  grades: Grade[] | null = null
+  constructor(private readonly scene: Scene, assets: AssetSource, private readonly supported: boolean, private readonly clock: () => number, private readonly log: LogFn) {
+    this.grading = new Grading(scene, assets, log)
+  }
 
   /** Cheap when nothing changed; called every frame. `key` must change whenever `fx` does. */
   update(camera: Camera | null, fx: PostFx, key: string): void {
-    if (!this.supported || (camera === this.camera && key === this.applied)) return
+    if (!this.supported) return
+    if (camera === this.camera && key === this.applied) { this.grade(fx); return }
     // Every setting below would make Babylon search all meshes once for each material. Once at the end is enough.
     const scene = this.scene as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = scene._blockMaterialDirtyMechanism
     scene._blockMaterialDirtyMechanism = true
@@ -36,6 +46,15 @@ export class PostFxController {
       if (!blocked) this.scene.markAllMaterialsAsDirty(Constants.MATERIAL_ImageProcessingDirtyFlag | Constants.MATERIAL_PrePassDirtyFlag)
     }
     this.updateDepthFx(fx)
+    this.grade(fx)
+  }
+  private grade(fx: PostFx): void {
+    const image = this.pipeline?.imageProcessing?.imageProcessingConfiguration
+    if (!image) return
+    const table = this.grading.mix(this.grades ?? [{ lut: fx.lut, weight: fx.lutWeight }])
+    if (image.colorGradingTexture === table && image.colorGradingEnabled === !!table) return
+    image.colorGradingTexture = table
+    image.colorGradingEnabled = !!table
   }
 
   private apply(camera: Camera | null, fx: PostFx, key: string): void {
@@ -78,13 +97,13 @@ export class PostFxController {
   }
 
   private updateDepthFx(fx: PostFx): void {
-    const wanted = fx.ssao || fx.sunShafts > 0
+    const wanted = fx.ssao || fx.sunShafts > 0 || fx.volumetricFog > 0 || fx.clouds > 0
     if (!wanted || !this.camera) { this.depthFx?.dispose(); this.depthFx = null; return }
     if (!this.depthFx) {
       if (!DepthFx.supported(this.scene)) return
-      this.depthFx = new DepthFx(this.scene, this.camera, message => this.log('warn', `Ambient occlusion and sun shafts are unavailable: ${message}`))
+      this.depthFx = new DepthFx(this.scene, this.camera, this.air, this.clock, message => this.log('warn', `Ambient occlusion, sun shafts, volumetric fog and clouds are unavailable: ${message}`))
     }
-    this.depthFx.settings = { occlusion: fx.ssao, sunShafts: fx.sunShafts }
+    this.depthFx.settings = { occlusion: fx.ssao, sunShafts: fx.sunShafts, fog: fx.volumetricFog, clouds: fx.clouds }
   }
 
   private clear(): void {
@@ -94,5 +113,5 @@ export class PostFxController {
     this.applied = ''
   }
   get renderingPipeline(): DefaultRenderingPipeline | null { return this.pipeline }
-  dispose(): void { this.clear() }
+  dispose(): void { this.clear(); this.grading.dispose() }
 }

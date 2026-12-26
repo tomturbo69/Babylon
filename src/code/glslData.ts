@@ -6,6 +6,7 @@ export const surfaceFields: Docs = {
   alpha: ['float', 'Opacity from 0 to 1.'],
   metallic: ['float', '0 for dielectrics, 1 for metals.'],
   roughness: ['float', '0 is a mirror, 1 is fully matte.'],
+  occlusion: ['float', 'Light from all around that arrives, 0 in deep creases, 1 in the open.'],
   normal: ['vec3', 'World-space normal, normalised.'],
   emissive: ['vec3', 'Light given off by the surface, linear. Values above 1 bloom.'],
   uv: ['vec2', 'First texture coordinate set.'],

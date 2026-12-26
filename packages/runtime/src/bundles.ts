@@ -1,3 +1,4 @@
+import { DETAIL_PLUGIN, detailKey } from './details'
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer'
 import type { Material } from '@babylonjs/core/Materials/material'
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial'
@@ -63,9 +64,9 @@ function lookOf(material: Material | null): string | null {
   const { r, g, b } = m.emissiveColor
   return [...TEXTURES.map(t => m[t]?.uniqueId ?? 0), m.bumpTexture?.level ?? 0, +m.invertNormalMapX, +m.invertNormalMapY, +m.useRoughnessFromMetallicTextureGreen, +m.useRoughnessFromMetallicTextureAlpha, +m.useMetallnessFromMetallicTextureBlue, +m.useAmbientOcclusionFromMetallicTextureRed,
     coat.isEnabled ? `${coat.intensity}/${coat.roughness}/${coat.indexOfRefraction}` : '', m.metallic, m.roughness, r, g, b, m.emissiveIntensity, m.directIntensity, m.environmentIntensity, m.specularIntensity, m.indexOfRefraction, m.metallicF0Factor, +m.backFaceCulling, +m.twoSidedLighting,
-    +m.unlit, +!!m._disableLighting, m.maxSimultaneousLights, +m.fogEnabled, +m.enableSpecularAntiAliasing, m.sideOrientation, m.zOffset].join()
+    +m.unlit, +!!m._disableLighting, m.maxSimultaneousLights, +m.fogEnabled, +m.enableSpecularAntiAliasing, m.sideOrientation, m.zOffset, detailKey(m)].join()
 }
-const BUILT_IN = new Set(['PBRBRDF', 'PBRClearCoat', 'PBRIridescence', 'PBRAnisotropic', 'Sheen', 'PBRSubSurface', 'DetailMap', 'PrePass', 'MRT'])
+const BUILT_IN = new Set([DETAIL_PLUGIN, 'PBRBRDF', 'PBRClearCoat', 'PBRIridescence', 'PBRAnisotropic', 'Sheen', 'PBRSubSurface', 'DetailMap', 'PrePass', 'MRT'])
 
 /** Copies of many small static things, as one mesh. */
 class Bundle {
@@ -192,7 +193,7 @@ export class Bundles {
   update(batches: Iterable<Bundleable>, eye: Vector3 | undefined): void {
     this.frame++
     // Once everything has found its place there is little left to find, and looking takes long in a large scene.
-    if (this.frame % (SEARCH * Math.min(8, 1 + (this.idle >> 2))) === 0 && !this.queue.length) { this.search(batches); this.idle = this.queue.length ? 0 : this.idle + 1 }
+    if (this.frame % (SEARCH * Math.min(8, 1 + (this.idle >> 2))) === 0 && !this.queue.length) { this.search(batches); if (eye) this.nearestLast(eye); this.idle = this.queue.length ? 0 : this.idle + 1 }
     const start = performance.now()
     while (this.queue.length && performance.now() - start < BUDGET) this.build(this.queue.pop()!)
     let n = 0
@@ -246,6 +247,12 @@ export class Bundles {
       this.queue.push(some)
     }
     this.queue = this.queue.filter(g => g.length > 1)
+  }
+
+  /** What is taken from the end is built first. */
+  private nearestLast(eye: Vector3): void {
+    const away = new Map(this.queue.map(group => { const m = group[0]!.batch.parts()[0]?.world.m; return [group, m ? (m[12]! - eye.x) ** 2 + (m[14]! - eye.z) ** 2 : Infinity] as const }))
+    this.queue.sort((a, b) => away.get(b)! - away.get(a)!)
   }
 
   private build(group: Member[]): void {

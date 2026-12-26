@@ -1,5 +1,5 @@
 """Draws the leaves and builds the trees of the country: each once for close by and once as two crossed pictures of itself for far away.
-Usage: python trees.py <Assets>"""
+Usage: python trees.py <Assets> <preview.png> <scans: bark_brown_02_*.jpg of Poly Haven>"""
 import json, math, sys
 from pathlib import Path
 import numpy as np
@@ -27,7 +27,8 @@ def bark(w, h):
     y, x = np.mgrid[0:h, 0:w]; n = nd.gaussian_filter(rng.normal(size=(h, w)), (22, 2.2), mode='wrap'); n /= n.std(); m = nd.gaussian_filter(rng.normal(size=(h, w)), 24, mode='wrap'); m /= m.std(); g = np.clip(.62 + .16 * n + .10 * m, .2, 1); c = np.stack([g * 122, g * 108 + m * 5, g * 88], -1); return Image.fromarray(np.dstack([np.clip(c, 0, 255), np.full((h, w), 255)]).astype(np.uint8), 'RGBA')
 atlas = Image.new('RGBA', (SIZE, SIZE)); SLOT = {}
 def put(name, im, x, y, pad=6): atlas.paste(im, (x, y)); w, h = im.size; SLOT[name] = ((x + pad) / SIZE, (y + pad) / SIZE, (x + w - pad) / SIZE, (y + h - pad) / SIZE)
-put('broad', leaves(330, 512, 512, 40, 17, ((24, 40, 14), (98, 128, 46)), .92), 0, 0); put('fine', leaves(620, 512, 512, 27, 9, ((30, 46, 14), (118, 140, 52)), .9), 512, 0); put('frond', frond(768, 256), 1024, 0); put('bark', bark(256, 512), 1792, 0)
+put('broad', leaves(330, 512, 512, 40, 17, ((24, 40, 14), (98, 128, 46)), .92), 0, 0); put('fine', leaves(620, 512, 512, 27, 9, ((30, 46, 14), (118, 140, 52)), .9), 512, 0); put('frond', frond(768, 256), 1024, 0); bark(256, 512); SCAN = Path(sys.argv[3]); scan = lambda n: Image.open(SCAN / f'bark_brown_02_{n}.jpg').convert('RGB').resize((512, 512), Image.LANCZOS).crop((128, 0, 384, 512))
+put('bark', Image.fromarray(np.clip(np.array(scan('diff')) * .85, 0, 255).astype(np.uint8)).convert('RGBA'), 1792, 0)
 
 class Tree:
     def __init__(self): self.p, self.n, self.t, self.c = [], [], [], []
@@ -84,4 +85,9 @@ for i, (name, make) in enumerate((('broad', broad), ('slim', slim), ('palm', pal
     print(name, len(t.p) // 3, 'triangles', round(top, 1), 'm')
 # Colour runs on below the transparent part, or edges would turn dark in the distance.
 a = np.array(atlas); hole = a[..., 3] < 40; idx = nd.distance_transform_edt(hole, return_distances=False, return_indices=True); a[..., :3] = a[..., :3][tuple(idx)]; Image.fromarray(a).save(A / 'Textures/Trees.png', optimize=True)
+# The rest of the set. Light leaves lie on top, so brightness is height; the bark has scans of its own.
+h = nd.gaussian_filter(a[..., :3].mean(-1).astype(float), .9); gx, gy = np.gradient(h, axis=1), np.gradient(h, axis=0); nz = np.full_like(h, 26.); l = np.sqrt(gx ** 2 + gy ** 2 + nz ** 2); N = np.stack([-gx / l, gy / l, nz / l], -1) * 127.5 + 127.5
+deep = np.clip(1 - (nd.gaussian_filter(h, 7) - h) / 40, .45, 1); O = np.stack([deep * 255, np.clip(190 - (h - h.mean()) * .5, 130, 235), np.zeros_like(h)], -1)
+N[0:512, 1792:2048] = np.array(scan('nor')); arm = np.array(scan('arm')); O[0:512, 1792:2048] = arm * (1, 1, 0)
+Image.fromarray(N.astype(np.uint8)).save(A / 'Textures/Trees_n.jpg', quality=90); Image.fromarray(O.astype(np.uint8)).save(A / 'Textures/Trees_orm.jpg', quality=88)
 (A / 'Data/Trees.json').write_text(json.dumps(out, separators=(',', ':'))); Image.alpha_composite(Image.new('RGBA', atlas.size, (150, 170, 190, 255)), atlas).resize((1000, 1000)).save(sys.argv[2])

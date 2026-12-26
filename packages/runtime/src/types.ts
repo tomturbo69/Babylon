@@ -34,6 +34,12 @@ export interface PostFx {
   sunShafts: number
   /** Crisper edges, 0 to 1. */
   sharpen: number
+  /** Fog in which light and shadow can be seen, 0 to 1. */
+  volumetricFog: number
+  /** How much of the sky volumetric clouds cover, 0 to 1. */
+  clouds: number
+  /** Path of a .cube colour table, or '', and how strongly it is applied, 0 to 1. */
+  lut: string; lutWeight: number
 }
 export interface CameraComponent { fovDeg: number; near: number; far: number; main: boolean; postFx: PostFx }
 export interface PhysicsComponent { body: 'static' | 'dynamic' | 'kinematic'; shape: 'auto' | 'box' | 'sphere' | 'capsule' | 'cylinder' | 'convex' | 'mesh'; mass: number; friction: number; restitution: number; linearDamping?: number; angularDamping?: number; trigger?: boolean }

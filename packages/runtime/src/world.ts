@@ -1,6 +1,7 @@
 import '@babylonjs/core/Culling/ray'
 import '@babylonjs/core/Engines/Extensions/engine.renderTarget'
 import '@babylonjs/core/Materials/standardMaterial'
+import type { Material } from '@babylonjs/core/Materials/material'
 import type { AbstractEngine } from '@babylonjs/core/Engines/abstractEngine'
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture'
 import { TargetCamera } from '@babylonjs/core/Cameras/targetCamera'
@@ -10,7 +11,9 @@ import type { Node } from '@babylonjs/core/node'
 import type { DefaultRenderingPipeline } from '@babylonjs/core/PostProcesses/RenderPipeline/Pipelines/defaultRenderingPipeline'
 import { Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { Scene } from '@babylonjs/core/scene'
+import type { AirSettings } from './air'
 import type { AssetSource } from './assets'
+import { DetailLibrary, type DetailMaps, type DetailRule } from './details'
 import { completeEntity, defaultEnvironment, defaultPostFx } from './defaults'
 import { markMaterialsAtOnce, speedUpDrawing } from './drawcost'
 import { EntityRuntime, type EntityServices } from './entity'
@@ -18,6 +21,7 @@ import { EnvironmentController } from './environment'
 import { GeometryLibrary } from './geometry'
 import { Batcher } from './instancing'
 import type { LogFn, LogLevel, LogSource } from './log'
+import type { Grade } from './lut'
 import { MaterialLibrary } from './materials'
 import { ModelLibrary } from './models'
 import type { PlaySession } from './play'
@@ -42,7 +46,7 @@ const dependsOn = (model: string, path: string) =>
 
 /** Everything bound to one Babylon scene. */
 interface Stage {
-  scene: Scene; materials: MaterialLibrary; models: ModelLibrary; shadows: ShadowController; batcher: Batcher
+  scene: Scene; materials: MaterialLibrary; models: ModelLibrary; details: DetailLibrary; shadows: ShadowController; batcher: Batcher
   environment: EnvironmentController; postFx: PostFxController; instrumentation: SceneInstrumentation; services: EntityServices
 }
 
@@ -91,24 +95,25 @@ export class World {
     // The null engine used by tests and headless checks has no render targets.
     const gpu = !!(engine as { _gl?: unknown })._gl
     const materials = new MaterialLibrary(scene, assets, log, () => this.clock)
-    const models = new ModelLibrary(scene, assets)
+    const details = new DetailLibrary(scene, assets, log), models = new ModelLibrary(scene, assets, details)
     const shadows = new ShadowController(gpu, log, mode === 'play')
     const batcher = new Batcher(scene, mode, materials, shadows)
     return {
-      scene, materials, models, shadows, batcher,
+      scene, materials, models, details, shadows, batcher,
       environment: new EnvironmentController(scene, assets, gpu, log),
-      postFx: new PostFxController(scene, gpu, log),
+      postFx: new PostFxController(scene, assets, gpu, () => this.clock, log),
       instrumentation: new SceneInstrumentation(scene),
       services: { scene, mode, geometry: new GeometryLibrary(scene), materials, models, shadows, batcher, log },
     }
   }
-  private disposeStage({ scene, materials, models, shadows, batcher, environment, postFx, instrumentation }: Stage): void {
+  private disposeStage({ scene, materials, models, details, shadows, batcher, environment, postFx, instrumentation }: Stage): void {
     postFx.dispose()
     environment.dispose()
     batcher.dispose()
     shadows.dispose()
     materials.dispose()
     models.dispose()
+    details.dispose()
     instrumentation.dispose()
     scene.dispose()
   }
@@ -194,7 +199,7 @@ export class World {
 
   /**
    * How much is drawn while playing, from 0.1 to 1. Less shortens draw distances and the reach of the sun's shadows, and below 0.75 leaves
-   * out ambient occlusion and sun shafts. For a graphics setting of the game.
+   * out ambient occlusion, sun shafts, volumetric fog and clouds. For a graphics setting of the game.
    */
   get detail(): number { return this.share }
   set detail(value: number) {
@@ -295,7 +300,7 @@ export class World {
     try {
       this.cameraFx ??= this.findPostFx()
       const { fx, key } = this.cameraFx, plain = this.share < 0.75
-      postFx.update(scene.activeCamera, plain ? { ...fx, ssao: false, sunShafts: 0 } : fx, plain ? `${key}|plain` : key)
+      postFx.update(scene.activeCamera, plain ? { ...fx, ssao: false, sunShafts: 0, volumetricFog: 0, clouds: 0 } : fx, plain ? `${key}|plain` : key)
       scene.render()
     } catch (e) { this.report(e) }
     if (filling) this.drawn = performance.now()
@@ -320,6 +325,17 @@ export class World {
   }
   /** The active camera's post-processing chain, for scripts. */
   get pipeline(): DefaultRenderingPipeline | null { return this.stage.postFx.renderingPipeline }
+  /** Details of the volumetric fog and the clouds that the camera's `volumetricFog` and `clouds` switch on. May change in every frame. */
+  get air(): AirSettings { return this.stage.postFx.air }
+  /**
+   * Gives the materials of models the scans of real surfaces: relief with displacement, roughness, ambient occlusion and metal, without the
+   * models needing texture coordinates. `rule` is asked for every material of every model, those that are there and those that come later.
+   */
+  useSurfaces(maps: Record<string, DetailMaps>, rule: DetailRule): Promise<void> { return this.stage.details.use(maps, rule) }
+  /** Asks the rule given to `useSurfaces` for materials that a script has made; `model` is what the rule gets as the name of the model. */
+  dressMaterials(materials: readonly Material[], model: string): void { this.stage.details.dress(materials, model) }
+  /** Mixes colour tables, for instance those for noon, evening and night, in place of the camera's own; null gives that back. */
+  setGrade(grades: Grade[] | null): void { this.stage.postFx.grades = grades }
 
   /** False while the game still holds its first frame back, see PlaySession. */
   get warm(): boolean { return this.session?.warm ?? true }

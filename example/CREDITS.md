@@ -3,7 +3,7 @@
 - **People and their movements**: [Microsoft Rocketbox Avatar Library](https://github.com/microsoft/Microsoft-Rocketbox), MIT licence, Copyright (c) 2020 Microsoft. Reduced, recoloured and converted with the scripts in `tools/people`.
 - **Map of Bangkok**: streets, canals, railway and building outlines © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), Open Database License (ODbL) 1.0. The extract is `tools/bangkok/osm.json.gz`; what is derived from it (`Assets/Models/Bangkok`, `Assets/Scripts/lib/bangkok-*.ts`, `Assets/Scenes/Bangkok.scene.json`) is available under the same licence.
 - **Lettering on Thai signs**: drawn with fonts from [Google Fonts](https://fonts.google.com), SIL Open Font License 1.1. Only pictures of the lettering are included.
-- **Surface scans and skies**: [Poly Haven](https://polyhaven.com), CC0.
+- **Surface scans and skies**: [Poly Haven](https://polyhaven.com), CC0. The sets in `Assets/Textures/Surfaces` are green_metal_rust, rusty_metal_04, brown_leather, cotton_jersey, bark_brown_02, painted_plaster_wall, mossy_rock and brown_planks_08, packed by `tools/surfaces.py`.
 - Everything else (city, vehicles, weapons, shaders, sounds, music) is made by the code in this folder.
 
 <details><summary>MIT licence of the Rocketbox library</summary>

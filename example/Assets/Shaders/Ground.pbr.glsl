@@ -7,6 +7,11 @@
 // @texture pavingDetail "Pavement normal and roughness"
 // @texture grassColor "Grass"
 // @texture lampMap "Light of the street lamps"
+// @texture grassDetail "Grass normal and roughness"
+// @texture townHeight "Displacement of asphalt, paving, plaster and gravel"
+// @texture townShade "Occlusion of asphalt, paving, plaster and gravel"
+// @texture landHeight "Displacement of grass, sand, rock and leaves"
+// @texture landShade "Occlusion of grass, sand, rock and leaves"
 
 float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float valueNoise(vec2 p) {
@@ -22,11 +27,29 @@ vec3 townLight(vec2 p) {
   return c * c * 13.0;
 }
 
+// Displacement: follows the view down into the relief of a scan and says where it meets it. `pick` is the channel, `deep` metres. Only close by, where one can see it.
+vec2 sink(sampler2D heights, vec4 pick, vec2 p, float size, vec3 v, float deep, float away) {
+  if (away > 13.0 || v.y < 0.05) return p;
+  vec2 lean = v.xz / max(v.y, 0.24) * deep * (1.0 - away / 13.0), gx = dFdx(p) / size, gy = dFdy(p) / size;
+  float before = 0.0, last = 0.0;
+  for (int i = 0; i <= 8; i++) {
+    float t = float(i) / 8.0, low = 1.0 - dot(textureGrad(heights, (p - lean * t) / size, gx, gy), pick);
+    if (t >= low) { float a = last - before, b = t - low; return p - lean * (t - 0.125 * b / max(a + b, 1e-3)); }
+    last = low; before = t;
+  }
+  return p - lean;
+}
 void surface(inout Surface s) {
   float night = clamp(s.emissive.r, 0.0, 1.0), soak = clamp(s.emissive.g, 0.0, 1.0);
   vec3 p = s.worldPosition, n = s.normal; vec2 g = p.xz;
   int kind = int(s.uv.x + 0.5); float along = s.uv.y;
   s.metallic = 0.0;
+  float away = 1.0 / gl_FragCoord.w; vec3 view = s.viewDirection;
+  if (n.y > 0.5) {
+    if (kind <= 2) g = sink(townHeight, vec4(1, 0, 0, 0), g, 3.0, view, 0.014, away);
+    else if (kind == 3 || kind == 10) g = sink(townHeight, vec4(0, 1, 0, 0), g, 2.7, view, 0.012, away);
+    else if (kind == 6) g = sink(landHeight, vec4(1, 0, 0, 0), g, 1.7, view, 0.06, away);
+  }
   float broad = valueNoise(g * 0.07), stains = valueNoise(g * 0.45), fine = valueNoise(g * 2.3), rough = 0.9, puddle = 0.0;
   vec2 bump = vec2(0.0); vec3 c;
   if (kind <= 2) {
@@ -34,7 +57,7 @@ void surface(inout Surface s) {
     vec2 a = g / 3.0, b = vec2(g.y, -g.x) / 7.7; float blend = smoothstep(0.35, 0.65, valueNoise(g * 0.21));
     c = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, b).rgb, blend);
     vec3 d1 = texture(asphaltDetail, a).rgb, d2 = texture(asphaltDetail, b).rgb;
-    bump = mix(d1.xy * 2.0 - 1.0, vec2(1.0 - d2.y * 2.0, d2.x * 2.0 - 1.0), blend); rough = mix(d1.z, d2.z, blend);
+    bump = mix(d1.xy * 2.0 - 1.0, vec2(1.0 - d2.y * 2.0, d2.x * 2.0 - 1.0), blend); rough = mix(d1.z, d2.z, blend); s.occlusion = mix(texture(townShade, a).r, texture(townShade, b).r, blend);
     c *= mix(0.85, 1.25, broad) * (1.0 - 0.22 * smoothstep(0.55, 0.9, stains) - 0.12 * fine);
     float turn = 0.42; vec2 r = vec2(g.x * cos(turn) + g.y * sin(turn), g.y * cos(turn) - g.x * sin(turn)); vec2 patch_ = floor(r / vec2(13.0, 7.0));
     c = mix(c, c * 0.6 + 0.004, step(0.88, hash21(patch_ + 3.0)) * step(0.25, fract(r.x / 13.0)) * step(0.3, fract(r.y / 7.0)) * 0.7);
@@ -52,24 +75,24 @@ void surface(inout Surface s) {
     c = scan * paint * mix(1.0, 0.80 + 0.34 * one, near);
     if (kind == 10) { float stud = near * (1.0 - smoothstep(0.10, 0.16, length(fract(t * 5.0) - 0.5) * 0.5)); c = vec3(0.62, 0.43, 0.10) * (0.7 + 0.4 * scan.r) * (1.0 + 0.25 * stud); }
     c *= (1.0 - 0.5 * joint * near) * mix(0.62, 1.08, stains * 0.5 + broad * 0.5) * (1.0 - 0.35 * smoothstep(0.72, 0.9, fine));
-    bump = (d.xy * 2.0 - 1.0) * 0.8; rough = 0.82; puddle = soak * 0.45 * smoothstep(0.4, 0.8, stains);
+    bump = (d.xy * 2.0 - 1.0) * 0.8; rough = d.z * 0.95; s.occlusion = texture(townShade, g / 2.7).g * (1.0 - 0.5 * joint * near); puddle = soak * 0.45 * smoothstep(0.4, 0.8, stains);
   } else if (kind == 5 && valueNoise(g * 0.017 + 21.0) > 0.42) {
     // Most yards are old asphalt: grey, mended, with oil where cars stand.
     vec2 a = g / 3.4, b = vec2(g.y, -g.x) / 8.3; float blend = smoothstep(0.35, 0.65, valueNoise(g * 0.19 + 5.0));
     vec3 d = texture(asphaltDetail, a).rgb; c = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, b).rgb, blend) * vec3(1.42, 1.36, 1.24) * mix(0.72, 1.2, broad);
     c = mix(c, c * 0.55, smoothstep(0.66, 0.84, valueNoise(g * 0.7 + 40.0)) * 0.6) * (1.0 - 0.14 * fine);
-    bump = (d.xy * 2.0 - 1.0) * (1.0 - blend); rough = 0.88; puddle = soak * 0.6 * smoothstep(0.35, 0.75, stains);
+    bump = (d.xy * 2.0 - 1.0) * (1.0 - blend); rough = d.z; s.occlusion = mix(texture(townShade, a).r, 1.0, blend); puddle = soak * 0.6 * smoothstep(0.35, 0.75, stains);
   } else if (kind == 4 || kind == 5) {
     // Poured concrete with joints, patches and oil.
     vec3 scan = texture(pavingColor, g / 5.3).rgb, d = texture(pavingDetail, g / 5.3).rgb; vec2 t = g / vec2(2.4, 1.8), f = abs(fract(t) - 0.5), w = fwidth(t);
     float joint = max(smoothstep(0.494 - w.x, 0.498, f.x), smoothstep(0.493 - w.y, 0.498, f.y)) * clamp(1.2 - max(w.x, w.y) * 6.0, 0.0, 1.0);
     c = scan * (kind == 4 ? vec3(0.74, 0.72, 0.68) : vec3(0.86, 0.84, 0.79)) * (0.88 + 0.16 * hash21(floor(t))) * mix(0.55, 1.1, stains * 0.55 + broad * 0.45) * (1.0 - 0.3 * joint);
     c = mix(c, c * vec3(0.45, 0.50, 0.40), smoothstep(0.62, 0.85, valueNoise(g * 0.9 + 40.0)) * 0.5);
-    bump = d.xy * 2.0 - 1.0; rough = 0.86; puddle = soak * 0.6 * smoothstep(0.35, 0.75, stains);
+    bump = d.xy * 2.0 - 1.0; rough = d.z * 0.97; s.occlusion = texture(townShade, g / 5.3).g * (1.0 - 0.4 * joint); puddle = soak * 0.6 * smoothstep(0.35, 0.75, stains);
   } else if (kind == 6) {
     vec3 a = texture(grassColor, g / 1.7).rgb, b = texture(grassColor, vec2(g.y, -g.x) / 5.1).rgb;
     c = mix(a, b, 0.45) * mix(vec3(0.42, 0.80, 0.34), vec3(0.62, 0.86, 0.42), broad) * (0.65 + 0.5 * stains);
-    c = mix(c, vec3(0.20, 0.13, 0.075), smoothstep(0.70, 0.86, valueNoise(g * 0.31 + 7.0)) * 0.6); rough = 1.0;
+    c = mix(c, vec3(0.20, 0.13, 0.075), smoothstep(0.70, 0.86, valueNoise(g * 0.31 + 7.0)) * 0.6); vec3 d = texture(grassDetail, g / 1.7).rgb; bump = (d.xy * 2.0 - 1.0) * 1.3; rough = d.z; s.occlusion = texture(landShade, g / 1.7).r;
   } else if (kind == 7) {
     // Kerbs painted red and white, yellow and white, or left alone.
     float zone = hash21(vec2(floor(g / 60.0))), stripe = step(0.5, fract(along / 2.0)); vec3 bare = texture(pavingColor, vec2(along, p.y) / 1.3).rgb * 0.8;

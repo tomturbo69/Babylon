@@ -40,6 +40,7 @@ void surface(inout Surface s)
 | --- | --- |
 | `vec3 albedo`, `vec3 emissive` | Linear colour |
 | `float alpha`, `metallic`, `roughness` | 0 to 1 |
+| `float occlusion` | 1 in the open, less in creases that light from all around does not reach |
 | `vec3 normal` | World space |
 | `vec2 uv`, `vec3 worldPosition`, `vec3 viewDirection` | Inputs; view direction points to the camera |
 

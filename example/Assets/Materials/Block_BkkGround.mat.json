@@ -12,6 +12,11 @@
     "pavingColor": "Assets/Textures/Sidewalk_c.jpg",
     "pavingDetail": "Assets/Textures/Sidewalk_n.jpg",
     "grassColor": "Assets/Textures/Grass_c.jpg",
-    "lampMap": "Assets/Textures/BangkokLight.jpg"
+    "lampMap": "Assets/Textures/BangkokLight.jpg",
+    "grassDetail": "Assets/Textures/Grass_n.jpg",
+    "townHeight": "Assets/Textures/HeightTown.png",
+    "townShade": "Assets/Textures/OcclusionTown.png",
+    "landHeight": "Assets/Textures/HeightLand.png",
+    "landShade": "Assets/Textures/OcclusionLand.png"
   }
 }

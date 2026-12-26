@@ -1,6 +1,6 @@
 // @name Sky
 // Photographs of a day, a sunset and a late evening, turned so that their sun stands where the game's sun stands.
-// Emissive carries values from DayNight.ts: red = night, green = sunset, blue = compass direction of the sun in radians / 2 pi.
+// Emissive carries values from DayNight.ts: red = night, green = sunset, blue = compass direction of the sun in radians / 2 pi, plus 2 where the clouds are drawn as volumes and the photographs only give the blue behind them.
 // @texture dayPhoto "Day"
 // @texture duskPhoto "Sunset"
 // @texture latePhoto "Late evening"
@@ -37,12 +37,15 @@ vec3 milkyWay(vec3 d) {
 void surface(inout Surface s) {
   // The colour carries the weather: red falls from 1 to 0 as clouds close in, green is a flash of lightning.
   float overcast = clamp(1.0 - s.albedo.r, 0.0, 1.0), bolt = s.albedo.g * overcast;
-  float night = clamp(s.emissive.r, 0.0, 1.0), sunset = clamp(s.emissive.g, 0.0, 1.0), turn = s.emissive.b;
+  float night = clamp(s.emissive.r, 0.0, 1.0), sunset = clamp(s.emissive.g, 0.0, 1.0), turn = s.emissive.b, clean = step(1.5, turn);
+  turn -= 2.0 * clean;
   vec3 d = -normalize(s.viewDirection);
   float h = max(d.y, 0.0);
   // Mipmaps would show a line where the angle wraps round.
   float u = atan(d.x, d.z) / 6.2831853 - turn, v = clamp(asin(clamp(d.y, 0.0, 1.0)) / 1.5707963, 0.004, 0.996);
   vec3 day = pow(textureLod(dayPhoto, vec2(u + 0.5947, v), 0.0).rgb, vec3(1.08)) * vec3(0.95, 1.0, 1.06);
+  // Without its clouds: blue that pales towards the horizon.
+  day = mix(day, mix(vec3(0.50, 0.66, 0.82), vec3(0.085, 0.215, 0.52), pow(h, 0.42)) * 1.02, clean * 0.94);
   vec3 dusk = textureLod(duskPhoto, vec2(u + 0.6900, v), 0.0).rgb;
   // Miami: the haze over the sea takes the whole scale from gold through pink to violet.
   float toSun = 0.5 + 0.5 * cos(u * 6.2831853);
@@ -67,7 +70,7 @@ void surface(inout Surface s) {
   float deep = smoothstep(0.6, 1.0, night);
   if (deep > 0.0) {
     // The clouds of the day photograph, lit from below by the city and from above by the moon.
-    float veil = smoothstep(0.62, 0.98, day.r / max(day.b, 0.01)) * smoothstep(0.02, 0.12, h);
+    float veil = smoothstep(0.62, 0.98, day.r / max(day.b, 0.01)) * smoothstep(0.02, 0.12, h) * (1.0 - clean);
     // Where DayNight.ts puts the moonlight.
     const vec3 moonAt = vec3(-0.19209, 0.78333, -0.59119);
     float away = acos(clamp(dot(d, moonAt), -1.0, 1.0));
@@ -91,7 +94,7 @@ void surface(inout Surface s) {
   if (s.albedo.b > 1.5) {
     float bits = floor(s.albedo.b + 0.5);
     vec3 haze = vec3(floor(bits / 65536.0), floor(mod(bits, 65536.0) / 256.0), mod(bits, 256.0)) / 255.0;
-    c = mix(c, haze * haze, exp(-max(d.y, 0.0) * 26.0) * (1.0 - overcast));
+    c = mix(c, haze * haze, (0.55 * exp(-max(d.y, 0.0) * 26.0) + 0.45 * exp(-max(d.y, 0.0) * 6.5)) * (1.0 - overcast));
   }
   c = mix(c, cloud, overcast * 0.94) + vec3(0.55, 0.60, 0.75) * bolt * (0.3 + bank);
   s.albedo = vec3(0.0);

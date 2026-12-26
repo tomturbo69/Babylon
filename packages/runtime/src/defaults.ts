@@ -32,7 +32,7 @@ export const defaultPostFx = (): PostFx => ({
   toneMapping: 'aces', exposure: 1.1, contrast: 1.15,
   bloom: true, bloomWeight: 0.32, bloomThreshold: 0.72,
   vignette: true, vignetteWeight: 1.4, fxaa: true, msaaSamples: 4,
-  chromaticAberration: 0, grain: 0, ssao: false, depthOfField: false, focusDistance: 10, sunShafts: 0, sharpen: 0,
+  chromaticAberration: 0, grain: 0, ssao: false, depthOfField: false, focusDistance: 10, sunShafts: 0, sharpen: 0, volumetricFog: 0, clouds: 0, lut: '', lutWeight: 1,
 })
 
 export const defaultCamera = (): CameraComponent => ({ fovDeg: 60, near: 0.1, far: 500, main: true, postFx: defaultPostFx() })

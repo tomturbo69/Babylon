@@ -105,6 +105,10 @@ const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'aud
     <CheckField label="Ambient Occlusion (SSAO)" :model-value="entity.components.camera.postFx.ssao" @update:model-value="fx('ssao', $event)" />
     <SliderField label="Sun Shafts" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.sunShafts ?? 0" @update:model-value="fx('sunShafts', $event)" />
     <SliderField label="Sharpen" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.sharpen ?? 0" @update:model-value="fx('sharpen', $event)" />
+    <SliderField label="Volumetric Fog" tooltip="Fog in which beams of light and shadows can be seen" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.volumetricFog ?? 0" @update:model-value="fx('volumetricFog', $event)" />
+    <SliderField label="Clouds" tooltip="How much of the sky volumetric clouds cover" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.clouds ?? 0" @update:model-value="fx('clouds', $event)" />
+    <AssetField label="Colour Table (LUT)" tooltip="A .cube file" :types="['other']" :model-value="entity.components.camera.postFx.lut ?? ''" @update:model-value="fx('lut', $event ?? '')" />
+    <SliderField v-if="entity.components.camera.postFx.lut" label="LUT Weight" :max="1" :step="0.05" :model-value="entity.components.camera.postFx.lutWeight ?? 1" @update:model-value="fx('lutWeight', $event)" />
     <CheckField label="Depth of Field" :model-value="entity.components.camera.postFx.depthOfField" @update:model-value="fx('depthOfField', $event)" />
     <SliderField v-if="entity.components.camera.postFx.depthOfField" label="Focus Distance" :min="0.1" :max="100" :step="0.1" soft-max :model-value="entity.components.camera.postFx.focusDistance" @update:model-value="fx('focusDistance', $event)" />
     <CheckField label="FXAA" :model-value="entity.components.camera.postFx.fxaa" @update:model-value="fx('fxaa', $event)" />
