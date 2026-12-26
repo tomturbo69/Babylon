@@ -137,17 +137,18 @@ export default class Vehicle extends Behaviour implements Target {
   private get wheelbase(): number { return this.wheels[0]!.rest.z - this.wheels[2]!.rest.z }
   /** How far the rider has laid it over, in radians to the right. */
   private laid = 0
+  get leaning(): number { return this.laid }
   /**
    * Steers a motorbike. The rider lays it over, which takes a moment, and never further than the tyres can hold; how tight the bend becomes
    * follows from the lean and the speed. Only at a walking pace is it the handlebar that counts.
    */
   private lay(steer: number, fast: number, dt: number) {
-    const wet = 1 - 0.3 * (G.day?.rain.wetness ?? 0), hold = Math.min(this.spec.grip * 0.74 * wet, 1.12) * (this.rear < -0.2 ? 0.25 : 1)
-    const want = steer * Math.atan(hold), player = this.driver === 'player'
+    const wet = 1 - 0.3 * (G.day?.rain.wetness ?? 0), player = this.driver === 'player', hold = Math.min(this.spec.grip * (player ? 0.98 : 0.74) * wet, player ? 1.45 : 1.12) * (this.rear < -0.2 ? 0.25 : 1)
+    const want = steer * Math.atan(hold)
     // Quick to pick up again, slower to lay down, and heavier the faster it goes.
-    const pace = (player ? 2.9 : 5) / (1 + fast * 0.012) * (want * this.laid <= 0 || Math.abs(want) < Math.abs(this.laid) ? 1.35 : 1), step = (want - this.laid) * Math.min(1, (player ? 7 : 12) * dt)
+    const pace = (player ? 5.2 : 5) / (1 + fast * 0.008) * (want * this.laid <= 0 || Math.abs(want) < Math.abs(this.laid) ? 1.35 : 1), step = (want - this.laid) * Math.min(1, (player ? 11 : 12) * dt)
     this.laid += clamp(step, -pace * dt, pace * dt)
-    this.angle = clamp(Math.atan(this.wheelbase * 9.81 * Math.tan(this.laid) / Math.max(fast * fast, 4)), -0.5, 0.5)
+    this.angle = clamp(Math.atan(this.wheelbase * 9.81 * Math.tan(this.laid) / Math.max(fast * fast, 4)), -0.55, 0.55)
   }
   private balanceBike(dt: number) {
     const { tilt, speed } = this
@@ -156,7 +157,7 @@ export default class Vehicle extends Behaviour implements Target {
     if (ridden) this.fallen = 0
     else if (this.wrecked && !this.fallen) this.fallen = 1
     // Gravity and the bend are in balance. Without a rider it rests on its stand.
-    const lean = this.fallen ? this.fallen * 1.36 : ridden ? this.grounded ? -Math.atan(speed * Math.abs(speed) * Math.tan(this.angle) / this.wheelbase / 9.81) * 1.08 : this.bank : 0.12
+    const lean = this.fallen ? this.fallen * 1.36 : ridden ? this.grounded ? -Math.atan(speed * Math.abs(speed) * Math.tan(this.angle) / this.wheelbase / 9.81) : this.bank : 0.12
     this.bank = damp(this.bank, lean, this.fallen ? 5 : 11, dt)
     // A handful of throttle lifts the front wheel, a handful of brake the rear one.
     const fast = Math.abs(speed), lift = this.wheelie && throttle > 0.3 && speed > 3 && this.grounded ? -0.62 : throttle > 0.9 && speed > 1 && fast < 12 ? -0.011 * this.spec.power : throttle < -0.8 && speed > 6 ? 0.05 : 0
@@ -412,6 +413,8 @@ export default class Vehicle extends Behaviour implements Target {
     if (this.tilt) this.lay(live ? this.steer : 0, fast, dt)
     else this.angle = damp(this.angle, (live && !tracks ? this.steer : 0) * (0.62 / (1 + fast * 0.055)), 9, dt)
 
+    // Tyres that hold a hard bend have little left for the engine, and scrub off speed.
+    const bend = this.tilt && this.driver === 'player' ? Math.min(1, (this.laid / 0.9) ** 2) : 0
     this.grounded = 0
     let slide = 0
     // Traffic far away feels for the road less often. In between the road is taken to go on as it was.
@@ -445,7 +448,7 @@ export default class Vehicle extends Behaviour implements Target {
       let grip = spec.grip * (front ? 1.05 : 1) * (1 - 0.16 * (G.day?.rain.wetness ?? 0))
       if (this.handbrake && !front) grip *= this.tilt ? 0.7 : 0.42
       // Something this light would lose the road at every bump.
-      const limit = grip * Math.min(this.tilt ? Math.max(load, quarter * 7) : load, quarter * 16) * dt
+      const limit = grip * (this.tilt ? clamp(load, quarter * 17, quarter * 20) : Math.min(load, quarter * 16)) * dt
       const wanted = -across * quarter * 0.62
       const lateral = clamp(wanted, -limit, limit)
       if (Math.abs(wanted) > limit) slide += Math.abs(across)
@@ -463,7 +466,7 @@ export default class Vehicle extends Behaviour implements Target {
       if (braking) drive = -Math.sign(along) * quarter * 13 * Math.abs(throttle) * dt
       else if (throttle !== 0) {
         const top = throttle > 0 ? spec.top : 11
-        drive = throttle * quarter * spec.power * clamp(1.15 - (fast / top) ** 2 * 1.15, 0, 1) * dt
+        drive = throttle * (1 - 0.8 * bend) * quarter * spec.power * clamp(1.15 - (fast / top) ** 2 * 1.15, 0, 1) * dt
       } else drive = -clamp(along, -1, 1) * quarter * (live ? 0.9 : 2.5) * dt
       if (this.handbrake) drive = -clamp(along * quarter * 0.5, -quarter * (front && live ? 1 : 9) * dt, quarter * (front && live ? 1 : 9) * dt)
       drive = clamp(drive, -limit * 1.4, limit * 1.4)
@@ -485,6 +488,7 @@ export default class Vehicle extends Behaviour implements Target {
 
     // Air drag, a little downforce, and help against tipping over.
     velocity.scaleToRef(-0.00055 * mass * fast * dt, push)
+    if (bend && this.grounded && this.speed > 9) forward.scaleAndAddToRef(-3.2 * bend * Math.min(1, (this.speed - 9) / 5) * mass * dt, push)
     if (this.grounded) up.scaleAndAddToRef(-0.012 * mass * fast * dt, push)
     body.applyImpulse(push, centre)
     if (tracks && this.grounded) {

@@ -69,13 +69,15 @@ export default class CameraRig extends Behaviour {
       const k = this.mouseSensitivity * 0.01 * (player.scoped ? 0.16 : aiming ? 0.6 : 1), dx = input.mouseDelta.x * k + input.padAxis(2) * dt * 2.6, dy = input.mouseDelta.y * k + input.padAxis(3) * dt * 1.7
       this.yaw += dx
       this.pitch = clamp(this.pitch - dy, -1.2, 0.95)
-      this.idle = Math.abs(dx) + Math.abs(dy) > 0.0005 || input.mouseDown() ? 0 : this.idle + dt
+      // On a motorbike a hand that rests on the mouse must not keep the view from following.
+      this.idle = Math.abs(dx) + Math.abs(dy) > (this.car?.spec.bike ? 0.006 : 0.0005) || input.mouseDown() ? 0 : this.idle + dt
     } else if (!G.started) this.yaw += dt * 0.06
 
     const pilot = car && (car.spec.mode === 'heli' || car.spec.mode === 'plane' || car.spec.mode === 'tank')
-    if (car && !pilot && this.idle > 1.1 && Math.abs(car.speed) > 2.5) {
-      const behind = car.yaw + (car.speed < -2.5 ? Math.PI : 0)
-      this.yaw += angleDelta(this.yaw, behind) * (1 - Math.exp(-2.8 * dt))
+    if (car && !pilot && this.idle > (car.spec.bike ? 0.45 : 1.1) && Math.abs(car.speed) > 2.5) {
+      // The rider looks to where the bend leads.
+      const behind = car.yaw + (car.speed < -2.5 ? Math.PI : car.leaning * 0.24)
+      this.yaw += angleDelta(this.yaw, behind) * (1 - Math.exp(-(car.spec.bike ? 5.5 : 2.8) * dt))
       this.pitch = damp(this.pitch, -0.2, 2, dt)
     }
     const f = this.forward
