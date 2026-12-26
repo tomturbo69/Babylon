@@ -50,7 +50,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Skytrain, motorbike taxi, shop'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['F, then Space', 'In the air: jump, open the parachute'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Skytrain, motorbike taxi, shop'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
 /** Colours of the blocks on the map. */
 const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
 /** The big map shows this part of the world. */
@@ -95,7 +95,7 @@ export default class Hud extends Behaviour {
       <div class="nb-foe" data-k="foe"><span data-k="foeName"></span><i><u data-k="foeHealth"></u></i></div><div class="nb-combo" data-k="combo"></div>
       <div class="nb-fade" data-k="fade"></div><div class="nb-big" data-k="big"></div>
       <div class="nb-shop" data-k="shop"></div>
-      <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
+      <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Wheel: zoom &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
       <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small><small data-k="graphics"></small></div></div>
       <div class="nb-title" data-k="title"><div><h1>${town().bangkok ? 'Neon Bay: Bangkok' : 'Neon Bay'}</h1><h2>${town().bangkok ? 'Silom and Sathorn, between the river and the park' : 'Miami, summer of 1980'}</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.el[e.dataset.k!] = e
@@ -253,9 +253,16 @@ export default class Hud extends Behaviour {
     if (this.destination && Math.hypot(player.position.x - this.destination.x, player.position.z - this.destination.z) < 14) { this.destination = null; this.toast('You have arrived.') }
     if ((input.pressed('KeyM') || input.padPressed(8)) && G.started && !this.paused && !this.shopOpen && (this.cityOpen || player.state === 'alive')) this.showCity(!this.cityOpen)
     if (!this.cityOpen) return
-    const { x: X, z: Z, w: W } = this.view, H = W / 1.36, step = W / this.el.cityMap!.clientWidth
-    cursor.x = clamp(cursor.x + (input.mouseDelta.x + input.padAxis(0) * 9) * step, X - W / 2 + 5, X + W / 2 - 5)
-    cursor.z = clamp(cursor.z - (input.mouseDelta.y + input.padAxis(1) * 9) * step, Z - H / 2 + 5, Z + H / 2 - 5)
+    // The wheel zooms around the cursor, and at the edge of the picture the map moves along.
+    const { view } = this, all = town().bangkok ? town().view : CITY, turn = Math.sign(input.wheel) || (+input.padPressed(4) - +input.padPressed(5))
+    const { w: before } = view, step = before / this.el.cityMap!.clientWidth, H = all.w / 1.36
+    cursor.x = clamp(cursor.x + (input.mouseDelta.x + input.padAxis(0) * 9) * step, all.x - all.w / 2 + 5, all.x + all.w / 2 - 5)
+    cursor.z = clamp(cursor.z - (input.mouseDelta.y + input.padAxis(1) * 9) * step, all.z - H / 2 + 5, all.z + H / 2 - 5)
+    view.w = clamp(before * 1.35 ** turn, Math.min(700, all.w), all.w)
+    const zoom = view.w / before, w = view.w / 2, h = w / 1.36, rim = view.w * 0.02
+    view.x = cursor.x + (view.x - cursor.x) * zoom; view.z = cursor.z + (view.z - cursor.z) * zoom
+    view.x = clamp(clamp(view.x, cursor.x - w + rim, cursor.x + w - rim), all.x - all.w / 2 + w, all.x + all.w / 2 - w)
+    view.z = clamp(clamp(view.z, cursor.z - h + rim, cursor.z + h - rim), all.z - H / 2 + h, all.z + H / 2 - h)
     if (input.mousePressed() || input.padPressed(0)) { this.destination = { ...cursor }; Sound.click() }
     if (input.mousePressed('right') || input.padPressed(1)) this.destination = null
     this.drawCity()
@@ -274,7 +281,9 @@ export default class Hud extends Behaviour {
     this.line(g, way, Math.max(5, 4 / scale))
     g.setTransform(1, 0, 0, 1, 0, 0)
     g.lineJoin = 'round'
-    for (const q of Object.values(town().places)) if (q.icon) {
+    // From far away the names of the town would lie on top of each other.
+    const near = W < 6500 || !town().bangkok, country = town().bangkok ? COUNTRY.spots : []
+    for (const q of [...(near ? Object.values(town().places) : []), ...country]) if (q.icon && (near || q.icon !== 'F')) {
       this.dot(g, px(q.x), py(q.z), { ...q, letter: q.icon }, 1.25)
       g.font = '600 19px "Segoe UI"'; g.textAlign = 'center'; g.textBaseline = 'top'
       g.lineWidth = 5; g.strokeStyle = 'rgba(20,14,34,.85)'; g.strokeText(q.name, px(q.x), py(q.z) + 20)
@@ -365,6 +374,9 @@ export default class Hud extends Behaviour {
     g.fillStyle = '#c9c1b2'; g.fillRect(EDGE.x0 - 650, EDGE.z0 - 650, EDGE.x1 - EDGE.x0 + 1300, EDGE.z1 - EDGE.z0 + 1300)
     // The picture has north at the top, the map's z grows upwards: turned over once more. See tools/land/build.py for its size.
     if (this.relief.complete && this.relief.naturalWidth) { g.save(); g.scale(1, -1); g.drawImage(this.relief, -5605, -8205, 12410, 12410); g.restore() }
+    // The large airport: apron, taxiway and runway, see tools/land/design.py.
+    g.fillStyle = '#b4b1aa'; g.fillRect(3330, -1719, 1650, 439); g.fillRect(2988, -1742, 2334, 23)
+    g.fillStyle = '#6d6a70'; g.fillRect(2980, -1930, 2350, 60)
     fill('#2b8fa8', BKK.river); fill('#8fb87a', BKK.green)
     g.fillStyle = '#8f9a6d'; g.fillRect(a.x - a.w / 2, a.z - a.l / 2, a.w, a.l)
     g.fillStyle = '#56505f'; g.fillRect(a.runway - 15, a.z - a.l / 2 + 15, 30, a.l - 30)

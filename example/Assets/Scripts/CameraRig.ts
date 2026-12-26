@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import { G } from './lib/state'
 import { trace, type Shooter } from './lib/trace'
+import { town } from './lib/town'
 import { angleDelta, cast, clamp, damp } from './lib/util'
 import type Vehicle from './Vehicle'
 
@@ -106,6 +107,8 @@ export default class CameraRig extends Behaviour {
     const node = this.node
     node.position.copyFrom(focus); f.scaleAndAddToRef(-this.distance, node.position)
     if (node.position.y < -0.9) node.position.y = -0.9
+    // From high up one sees over the roofs: then everything is drawn from further away.
+    this.world.sight = town().bangkok ? Math.round(clamp(1 + (node.position.y - 24) / 45, 1, 5) * 4) / 4 : 1
     // Far away things need the depth buffer more than the bonnet does.
     camera.minZ = pilot ? 0.7 : car ? 0.3 : 0.15
 

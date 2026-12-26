@@ -203,8 +203,20 @@ export class World {
     this.share = share
     this.applyDetail()
   }
+  /**
+   * How much further than their draw distance things are drawn, from 0.1 to 10. Shadows stay as they are. For open worlds: 1 in the streets,
+   * where houses hide what lies behind, and more for the view from a mountain or an aeroplane.
+   */
+  get sight(): number { return this.sightShare }
+  set sight(value: number) {
+    const share = Math.min(10, Math.max(0.1, value))
+    if (!(share !== this.sightShare)) return
+    this.sightShare = share
+    this.applyDetail()
+  }
   private share = 1
-  private applyDetail(): void { this.stage.batcher.reach = this.share; this.stage.shadows.setReach(this.share) }
+  private sightShare = 1
+  private applyDetail(): void { this.stage.batcher.reach = this.share * this.sightShare; this.stage.shadows.setReach(this.share) }
 
   getNode(id: string): TransformNode | undefined { return this.entities.get(id)?.node }
   /** The entity a Babylon node belongs to, e.g. a mesh deep inside a model. */

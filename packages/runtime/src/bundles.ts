@@ -78,7 +78,7 @@ class Bundle {
   live = false
   private readonly indices: Uint32Array
 
-  constructor(scene: Scene, members: Member[], material: PBRMaterial, readonly drawDistance: number) {
+  constructor(scene: Scene, members: Member[], material: PBRMaterial, readonly drawDistance: number, keepVertices: boolean) {
     const parts = members.map(m => m.batch.parts())
     let vertices = 0, length = 0
     members.forEach(({ batch: { mesh } }, i) => { vertices += mesh.getTotalVertices() * parts[i]!.length; length += mesh.getTotalIndices() * parts[i]!.length })
@@ -125,6 +125,8 @@ class Bundle {
     mesh.freezeWorldMatrix()
     mesh.buildBoundingInfo(this.min, this.max, mesh.getWorldMatrix())
     setMaterial(mesh, material)
+    // The graphics card has the vertices now. The copies in main memory would add up to a gigabyte in a large city, and nothing reads them.
+    if (!keepVertices) for (const kind of geometry.getVerticesDataKinds()) (geometry.getVertexBuffer(kind) as unknown as { _buffer: { _data: unknown } })._buffer._data = null
     this.members.push(...members)
   }
   remove(member: Member): void {
@@ -154,7 +156,15 @@ export class Bundles {
   /** Searches in a row that have found nothing to do. */
   private idle = 0
 
-  constructor(private readonly scene: Scene, private readonly shadows: ShadowController) {}
+  /** `keepVertices` leaves the vertices of bundles readable, for tests. */
+  constructor(private readonly scene: Scene, private readonly shadows: ShadowController, private readonly keepVertices = false) {
+    const lost = scene.getEngine().onContextRestoredObservable, observer = lost.add(() => this.restore())
+    scene.onDisposeObservable.addOnce(() => { lost.remove(observer) })
+  }
+  /** A lost graphics context took the vertices of the bundles along: the batches draw themselves again until there are new ones. */
+  private restore(): void {
+    for (const bundle of [...this.bundles]) for (const member of [...bundle.members]) { this.release(member.batch); member.left-- }
+  }
 
   /** Whether something else draws the batch. */
   draws(batch: Bundleable): boolean { return !!this.members.get(batch)?.bundle?.live }
@@ -241,7 +251,7 @@ export class Bundles {
   private build(group: Member[]): void {
     const members = group.filter(m => this.members.get(m.batch) === m && !m.bundle && this.fits(m) && m.batch.isAtRest())
     if (members.length < 2) return
-    const bundle = new Bundle(this.scene, members, this.material(members[0]!), Math.max(...members.map(m => m.batch.drawDistance)))
+    const bundle = new Bundle(this.scene, members, this.material(members[0]!), Math.max(...members.map(m => m.batch.drawDistance)), this.keepVertices)
     for (const m of members) m.bundle = bundle
     bundle.mesh.isVisible = false
     this.bundles.add(bundle)

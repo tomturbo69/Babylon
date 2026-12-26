@@ -1,6 +1,6 @@
 # Neon Bay
 
-An open-world action game made with BabylonUnity Studio. It plays in a part of central Bangkok: Silom, Sathorn and Bang Rak, about four by two kilometres at full size, with streets, canals and house outlines from OpenStreetMap. Open this folder as a project and press Play, or build it for the desktop.
+An open-world action game made with BabylonUnity Studio. It plays in a part of central Bangkok: Silom, Sathorn and Bang Rak, about four by two kilometres at full size, with streets, canals and house outlines from OpenStreetMap. Around it lies an invented country, eleven by eleven kilometres: suburbs, an airport, a bay with a beach and islands, and mountains with roads to the top. Open this folder as a project and press Play, or build it for the desktop.
 
 Rico starts on Silom Road with a tuk-tuk. Twelve missions for Ploy and Uncle Lek lead from there to the unfinished tower by the river. Progress, money and weapons are saved after each mission. Everything can also be driven, flown or blown up without any mission.
 
@@ -22,7 +22,8 @@ The first version of the game, set in Miami in 1980, is still there as `Assets/S
 | Left button, right button | Fire, aim | Fire, rockets or cannon |
 | Space | Jump | Handbrake; helicopters climb |
 | Shift | Sprint | Helicopters descend |
-| F | Get in | Get out |
+| F | Get in | Get out; from an aircraft in the air you jump, with a parachute on your back |
+| In the air | Space opens the parachute (it opens by itself close to the ground), W A S D steer, F lets go | |
 | E | Gun shop, skytrain, motorcycle taxi | Start a taxi shift |
 | With fists (1): left, right button | Punch, kick; mix them for combinations, hold left for a haymaker, sprint into either | |
 | Q | Cover up; just in time it stuns the attacker | |
@@ -45,6 +46,8 @@ Gamepads work as well.
 - `Assets/Scripts/lib/layout.ts`: the street grid and the places on the map. The world generator and the game both read it.
 - `Assets/Scripts/lib/net.ts`: the graph of streets that traffic, police and routes follow. `Train.ts` holds the timetable.
 - `tools/bangkok`: makes the Bangkok scene. `buildings.py`, `ground.py`, `works.py` (viaduct and stations), `beyond.py` (surroundings), `props.py` and `parked.py` write models, `town.py` the street graph, `scene.py` the scene, in that order. They need Python with numpy, scipy, shapely, pillow, mapbox-earcut and fast-simplification.
+- `Assets/Scripts/Country.ts`, `Forest.ts`, `lib/land.ts`, `lib/country-map.ts`: the country around the town, its trees, its heights and its roads. `lib/chute.ts` is the parachute.
+- `tools/land`: makes that country: mountains with rain-carved valleys, roads that find their own way up, the lake, bay and islands, suburbs, villages, the airport and the temple. `bash all.sh <python> roads` runs everything and puts the result into the Bangkok scene; it needs the packages above and Node. `design.py` holds the plan.
 - `tools`: everything that made the other assets. `node tools/build-world.mjs` writes the scene, materials and prefabs again, and replaces changes made to them in the editor.
   - `vehicles/*.py`, `nature/trees.py` run in Blender; `nature/leaves.py`, `signs.py`, `ads.py`, `banner.py`, `containers.py`, `skies.py` paint textures; `people/` converts the characters.
 

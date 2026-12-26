@@ -6,6 +6,7 @@ import { G, type Attacker } from './lib/state'
 import type { Lane, Point, Sample, Spot3 } from './lib/net'
 import { anyone, personFile, type Part } from './lib/people'
 import { Figure, Rider } from './lib/riders'
+import { landHeight } from './lib/land'
 import { town } from './lib/town'
 import { angleDelta, cast, clamp, flatDistance, pick, rand } from './lib/util'
 import Npc, { type Role } from './Npc'
@@ -400,8 +401,10 @@ export default class Traffic extends Behaviour {
   /** Somewhere on a road, `least` to `most` metres away and out of view. */
   ambush(least: number, most: number): { x: number; y: number; z: number; yaw: number } | null {
     const p = G.player?.position
+    // On a viaduct or under it, but on any slope.
+    const high = p ? p.y - landHeight(p.x, p.z) : 0
     for (let n = 0; n < 30 && p; n++) {
-      const s = this.spot(least, q => q.lane.street.kind > 1 && Math.abs(q.y - p.y) < 4, 1)
+      const s = this.spot(least, q => q.lane.street.kind > 1 && Math.abs(q.y - landHeight(q.x, q.z) - high) < 4 && Math.abs(q.y - p.y) < 30, 1)
       if (s && Math.hypot(s.x - p.x, s.z - p.z) < most) { const q = town().net.beside(s, town().net.offset(s.lane, 0)); return { x: q.x, y: q.y, z: q.z, yaw: s.yaw } }
     }
     return null

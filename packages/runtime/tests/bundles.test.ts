@@ -11,11 +11,12 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { Bundles, type Bundleable, type Part } from '../src/bundles'
 import type { ShadowController } from '../src/shadows'
 
-let scene: Scene, bundles: Bundles, casters: Set<unknown>
+let scene: Scene, bundles: Bundles, casters: Set<unknown>, shadows: ShadowController
 beforeEach(() => {
   scene = new Scene(new NullEngine())
   casters = new Set()
-  bundles = new Bundles(scene, { setCaster: (mesh: unknown, casts: boolean) => { if (casts) casters.add(mesh); else casters.delete(mesh) } } as unknown as ShadowController)
+  shadows = { setCaster: (mesh: unknown, casts: boolean) => { if (casts) casters.add(mesh); else casters.delete(mesh) } } as unknown as ShadowController
+  bundles = new Bundles(scene, shadows, true)
 })
 
 /** A box that stands for a batch with the given copies. */
@@ -31,6 +32,21 @@ async function settle(all: Bundleable[], frames = 400) { for (let i = 0; i < fra
 const result = () => scene.meshes.filter(m => m.name === '__bundle') as Mesh[]
 
 describe('bundles', () => {
+  it('keeps no second copy of the vertices in main memory, and starts again after a lost graphics context', async () => {
+    bundles = new Bundles(scene, shadows)
+    const all = [batch('#ff0000', [at(5)]), batch('#00ff00', [at(20)])]
+    await settle(all)
+    const mesh = result()[0]!
+    expect(mesh.getVerticesData(VertexBuffer.PositionKind)).toBeNull()
+    expect(mesh.getTotalVertices()).toBe(48)
+    scene.getEngine().onContextRestoredObservable.notifyObservers(scene.getEngine())
+    expect(result()).toHaveLength(0)
+    expect(all.map(b => bundles.draws(b))).toEqual([false, false])
+    expect(all.every(b => casters.has(b.mesh))).toBe(true)
+    await settle(all)
+    expect(result()).toHaveLength(1)
+    expect(all.map(b => bundles.draws(b))).toEqual([true, true])
+  })
   it('copies resting batches of a neighbourhood into one mesh, colours included', async () => {
     const all = [batch('#ff0000', [at(5), at(9)]), batch('#00ff00', [at(20)]), batch('#0000ff', [at(500)])]
     await settle(all)

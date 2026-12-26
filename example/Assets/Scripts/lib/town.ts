@@ -150,7 +150,7 @@ function bangkok(): Town {
     standing: ['WinBike', 'ThaiTaxi', 'TukTuk', 'WinBike', 'DeliveryBike', 'Altis', 'WinBike', 'ThaiPickup', 'DeliveryBike', 'TukTuk', 'Superbike', 'ThaiSuv', 'WinBike', 'Enduro', 'ThaiTaxiDuo', 'WinBike'],
     lampsNear: cells(lamps, 64), inCity, onLand: p => onField(p) || (inCity(p) || !landReady() ? dry(p) : landHeight(p.x, p.z) > -1.2),
     ashore: p => { const land = inCity(p) ? null : dryLand(p); if (land) return land; let best: Point = places.start, least = Infinity; for (const l of MAP.paths) for (let k = 1; k < l.length; k += 2) { const d = Math.hypot(l[k]! - p.x, l[k + 1]! - p.z); if (d < least) { least = d; best = { x: l[k]!, z: l[k + 1]! } } } return best },
-    view: { x: 600, z: 2000, w: 12600 }, lawn: (x, z) => BKK.green.some(g => within(x, z, g)), goods: BKK.goods, tapes: BKK.tapes,
+    view: { x: 600, z: 2000, w: 16900 }, lawn: (x, z) => BKK.green.some(g => within(x, z, g)), goods: BKK.goods, tapes: BKK.tapes,
   }
 }
 export { RAIL, MAP, BKK, COUNTRY }

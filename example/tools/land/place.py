@@ -52,9 +52,9 @@ def scene():
         if solid: c['physics'] = dict(body='static', shape='mesh', mass=1, friction=0.8, restitution=0.02)
         L.append(dict(id=id, name=name, parent=parent, enabled=True, static=True, transform=one(), components=c))
     add('land_', 'Country', None); del L[-1]['static']; L[-1]['components']['scripts'] = [dict(src=f'Assets/Scripts/{n}.ts', enabled=True) for n in ('Country', 'Forest')]; by['barriers']['components']['mesh']['src'] = 'Assets/Models/Country/Barriers.glb'
-    add('land_ground', 'Land', mesh='Ground', mat='Block_Country', solid=True); add('land_roads', 'Country roads', mesh='Roads', mat='Block_Road', solid=True, far=3200); add('land_bridges', 'Country bridges', mesh='Bridges', mat='Block_Road', solid=True, shadow=True)
-    add('land_rails', 'Guard rails', mesh='Rails', mat='Block_Road', solid=True, far=420, shadow=True); add('land_walks', 'Suburb pavements', mesh='Walks', mat='Block_BkkGround', solid=True, far=1400)
-    add('land_homes', 'Suburbs and villages', mesh='Homes', mat='Building_BkkFacade', solid=True, far=6000, shadow=True); add('land_dressing', 'Boats, awnings and fences', mesh='Dressing', mat='Building_BkkFacade', solid=True, far=700, shadow=True); add('land_lamps', 'Country lamps', mesh='Lamps', mat='Building_BkkFacade', solid=True, far=600)
+    add('land_ground', 'Land', mesh='Ground', mat='Block_Country', solid=True); add('land_roads', 'Country roads', mesh='Roads', mat='Block_Road', solid=True, far=1500); add('land_bridges', 'Country bridges', mesh='Bridges', mat='Block_Road', solid=True, shadow=True, far=2000)
+    add('land_rails', 'Guard rails', mesh='Rails', mat='Block_Road', solid=True, far=420, shadow=True); add('land_walks', 'Suburb pavements', mesh='Walks', mat='Block_BkkGround', solid=True, far=700)
+    add('land_homes', 'Suburbs and villages', mesh='Homes', mat='Building_BkkFacade', solid=True, far=1300, shadow=True); add('land_dressing', 'Boats, awnings and fences', mesh='Dressing', mat='Building_BkkFacade', solid=True, far=700, shadow=True); add('land_lamps', 'Country lamps', mesh='Lamps', mat='Building_BkkFacade', solid=True, far=600)
     add('land_airport', 'Airport ground', mesh='Airport', mat='Block_Road', solid=True); add('land_lake', 'Lake', mesh='Lake', mat='Sea.Lake'); add('land_islands', 'Islands', mesh='Islands', mat='Block_Country', solid=True)
     models = dict(parasol=('ParasolPink', 'ParasolTeal', 'ParasolYellow'), lounger=('LoungerBlue', 'LoungerRed'), spirit=('Bangkok/SpiritHouse',))
     for k, (kind, x, y, z, yaw) in enumerate(PL['things']):
@@ -67,6 +67,8 @@ def scene():
         if like == 'Helicopter' and k == 4: x, z = near_summit(); y = float(Y_at(x, z))
         if like == 'Skyhopper' and k == 3: continue
         e = json.loads(json.dumps(e)); e.update(id=f'land_vehicle_{k}', name=f'{like} {k}'); e['transform']['position'] = dict(x=float(x), y=(2.8 if z < 0 else -0.9 if like == 'Speedboat' else y) + .25, z=float(z)); e['transform']['rotation'] = dict(x=0.0, y=float(yaw), z=0.0); L.append(e)
+    # What stands in the town is drawn as far as streets let one see; CameraRig.ts multiplies that by up to five high up.
+    for k, far in dict(ground=1300, decks=1300, works=1300, houses=900, towers=2400, canals=900).items(): by[k]['components']['mesh']['drawDistance'] = far
     cam = by['camera']['components']['camera']; cam['far'] = 11000; s = by['sky']['transform']['scale']; s.update(x=-9500, y=9500, z=9500); sea = by['sea']; sea['transform']['scale'].update(x=19000.0, z=19000.0); sea['components']['material'] = 'Assets/Materials/Sea.Ocean.mat.json'
     d['entities'] = L; SCENE.write_text(json.dumps(d, separators=(',', ':'), ensure_ascii=False), encoding='utf8'); print(len(L), 'entities')
 if __name__ == '__main__':

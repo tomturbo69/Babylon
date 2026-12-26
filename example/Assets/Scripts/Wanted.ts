@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour } from '@studio/runtime'
 import type { Point } from './lib/net'
 import { G } from './lib/state'
+import { landHeight } from './lib/land'
 import { town } from './lib/town'
 import { angleDelta, cast, clamp, flatDistance } from './lib/util'
 import Aircraft from './Aircraft'
@@ -125,23 +126,31 @@ export default class Wanted extends Behaviour {
       if (!p || !h) return
       const a = Math.random() * 6.28
       h.reset()
-      h.place(p.x + Math.sin(a) * 210, 70, p.z + Math.cos(a) * 210, a + Math.PI)
+      const x = p.x + Math.sin(a) * 210, z = p.z + Math.cos(a) * 210
+      h.place(x, Math.max(70, p.y + 45, landHeight(x, z) + 45), z, a + Math.PI)
       h.driver = 'cop'
       h.revs = 1
     } finally { this.heliBusy = false }
   }
+  /** The highest ground on the next 300 m of the way to a place. */
+  private hills(h: Aircraft, x: number, z: number): number {
+    const { x: x0, z: z0 } = h.node.position, d = Math.hypot(x - x0, z - z0) || 1, n = Math.min(d, 300)
+    let top = -Infinity
+    for (let k = 0; k <= 6; k++) { const s = n * k / 6 / d; top = Math.max(top, landHeight(x0 + (x - x0) * s, z0 + (z - z0) * s)) }
+    return top
+  }
   private updateHeli(dt: number) {
     const h = this.heli, player = G.player!
     this.heliWait -= dt
-    if (this.stars >= 4 && !this.heliBusy && this.heliWait < 0 && (!h || h.wrecked || h.driver !== 'cop' || h.node.position.y < -3) && h !== player.car) { this.heliWait = 45; void this.callHeli() }
+    if (this.stars >= 4 && !this.heliBusy && this.heliWait < 0 && (!h || h.wrecked || h.driver !== 'cop' || h.node.position.y < -3) && (!h || h !== player.car)) { this.heliWait = 45; void this.callHeli() }
     if (!h || h.wrecked || h.driver !== 'cop') return
     const p = player.position
-    if (this.stars < 4) { h.steerTo(p.x + 600, 120, p.z + 600, p.x + 600, p.z + 600); if (flatDistance(h.node.position, p) > 400) { h.driver = 'none'; h.place(0, -40, 0, 0) } return }
+    if (this.stars < 4) { h.steerTo(p.x + 600, Math.max(120, this.hills(h, p.x + 600, p.z + 600) + 60), p.z + 600, p.x + 600, p.z + 600); if (flatDistance(h.node.position, p) > 400) { h.driver = 'none'; h.place(0, -40, 0, 0) } return }
     this.circle += dt * 0.22
     const x = p.x + Math.sin(this.circle) * 34, z = p.z + Math.cos(this.circle) * 34, q = h.node.position
     // Rooftops first, then come down to the street.
     const roof = cast(this.scene, a.set(q.x, q.y - 3, q.z), b.set(q.x, 0, q.z), h.body)
-    h.steerTo(x, Math.max(p.y + 24, (roof && roof.point.y > 3 ? roof.point.y + 14 : 0)), z, p.x, p.z)
+    h.steerTo(x, Math.max(p.y + 24, this.hills(h, x, z) + 20, (roof && roof.point.y > 3 ? roof.point.y + 14 : 0)), z, p.x, p.z)
     if (flatDistance(q, p) > 95) return
     const hit = cast(this.scene, a.set(q.x, q.y - 1, q.z), b.set(p.x, p.y + 1.1, p.z), h.body)
     if (hit && !G.targets.get(hit.id ?? '')) return

@@ -205,7 +205,7 @@ export class HumanRig {
     for (const n of node.getDescendants(false)) (n as TransformNode).computeWorldMatrix(true)
     skin.skeleton.prepare(true)
     const world = skin.getWorldMatrix().multiply(node.getWorldMatrix().clone().invert()).multiply(Matrix.Translation(0, -low, 0))
-    const data = new VertexData(), positions = [...skin.getPositionData(true, true)!], normals = [...skin.getNormalsData(true, true)!]
+    const data = new VertexData(), positions = Float32Array.from(skin.getPositionData(true, true)!), normals = Float32Array.from(skin.getNormalsData(true, true)!)
     const p = new Vector3()
     for (let i = 0; i < positions.length; i += 3) {
       Vector3.TransformCoordinatesFromFloatsToRef(positions[i]!, positions[i + 1]!, positions[i + 2]!, world, p); positions[i] = p.x; positions[i + 1] = p.y; positions[i + 2] = p.z
@@ -213,8 +213,8 @@ export class HumanRig {
     }
     data.positions = positions
     data.normals = normals
-    data.uvs = [...skin.getVerticesData(VertexBuffer.UVKind)!]
-    data.indices = [...skin.getIndices()!]
+    data.uvs = Float32Array.from(skin.getVerticesData(VertexBuffer.UVKind)!)
+    data.indices = Uint32Array.from(skin.getIndices()!)
     const mesh = new Mesh('driver', skin.getScene())
     data.applyToMesh(mesh)
     mesh.material = skin.material
