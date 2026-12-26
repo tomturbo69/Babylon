@@ -107,6 +107,27 @@ def landmarks(m, d, b):
             a0, a1 = i / n * math.pi, (i + 1) / n * math.pi; f = lambda a, x: at(x, math.cos(a) * R, y + math.sin(a) * R * 1.25); g = (a0 + a1) / 2; no = np.array((-uz * math.cos(g), math.sin(g), ux * math.cos(g))); m.quad(f(a0, -w / 2), f(a0, w / 2), f(a1, w / 2), f(a1, -w / 2), gay[0] if i % 2 else gay[3], (L,) * 4, no)
             for s in (-1, 1): m.add([at(s * w / 2, 0, y), f(a0, s * w / 2), f(a1, s * w / 2)], (ux * s, 0, uz * s), gay[4], L)
         for i in range(5): m.lathe(at((i - 2) * w / 5.4, 0, y + R * 1.25 - 0.05), [(0.2, 0), (0.27, 0.22), (0.1, 0.45), (0.17, 0.62), (0.02, 1.25)], gold, 9, M)
+def untangle(blocks):
+    """No part twice, no two houses in one place, and towers begin on the roof below them."""
+    seen, out = set(), []
+    for b in blocks:
+        if b.part and b.id in seen: continue
+        seen.add(b.id); out.append(b)
+    tree = STRtree([b.shape for b in out]); dead = set()
+    for i, b in enumerate(out):
+        for k in tree.query(b.shape):
+            o = out[k]
+            if k == i or i in dead or k in dead or min(b.top, o.top) - max(b.base, o.base) < 0.3: continue
+            a = b.shape.intersection(o.shape).area
+            if a < 0.5: continue
+            if o.base <= b.base + 0.01 and o.top >= b.top - 0.01:
+                # The larger one swallows what it covers of this.
+                if (o.base, o.top) == (b.base, b.top) and o.shape.area < b.shape.area: continue
+                rest = max(polys(b.shape.difference(o.shape.buffer(0.01, join_style='mitre')).buffer(-0.4, join_style='mitre').buffer(0.4, join_style='mitre')), key=lambda p: p.area, default=Polygon())
+                if rest.area < max(12, 0.08 * b.shape.area): dead.add(i)
+                else: b.shape = rest.simplify(0.05)
+            elif b.base < o.base < b.top < o.top and a > 0.97 * o.shape.area: o.base = b.top - (0.9 if b.top - b.base > 8 else 0)
+    print(len(blocks) - len(out), 'doubled parts,', len(dead), 'houses inside others'); return [b for i, b in enumerate(out) if i not in dead]
 _blocks = Path(tempfile.gettempdir()) / 'neon-bay-blocks.pickle'
 def survey():
     """Style, height, colour and final outline of every house."""
@@ -154,7 +175,7 @@ def survey():
             while slim.area > 0.42 * a and slim.area > 900: slim = max(polys(slim.buffer(-1.5, join_style='mitre')), key=lambda p: p.area, default=Polygon())
             if slim.area > 500: b = make(h, slim.simplify(0.3), rng.choice([24.0, 28.0, 32.0]), e, rng); b.whole = h; out.append(b); e = b.base
         b = make(h, s, 0, max(3.2, e), rng); b.whole = h; out.append(b)
-    out += fill(out, make)
+    out = untangle(out); out += fill(out, make)
     group = {}
     for b in out:
         rng = random.Random(b.seed * 977 + int(b.shape.area)); a, t, k = b.shape.area, b.top - b.base, b.kind; tall = b.top
@@ -191,30 +212,51 @@ def survey():
         b.tint = tone(b.color, rng, 0.02 if key in group else 0.06); b.rng = rng
     return [b for b in out if b.shape.area > 8]
 
+def roof_of(b):
+    """What is under this height behind the walls of a house cannot be seen from outside."""
+    return b.top - (1.6 if b.style == TEMPLE else 0.1 if b.style == HOUSE or b.top - b.base <= 8 else 0.95)
+
+def covered(p, q, normal, base, near):
+    """Cuts a wall where the houses against it begin and end: (from, to, height up to which it is hidden) along the wall."""
+    d = math.dist(p, q); nx, nz = normal[0] * 0.06, normal[1] * 0.06; line = LineString([(p[0] + nx, p[1] + nz), (q[0] + nx, q[1] + nz)]); spans = []; cuts = {0.0, d}
+    for o in near:
+        if o.shape.distance(line) > 0: continue
+        for g in getattr(line.intersection(o.shape), 'geoms', None) or [line.intersection(o.shape)]:
+            if g.geom_type != 'LineString' or g.length < 0.02: continue
+            a, b = sorted(math.dist(c, line.coords[0]) for c in (g.coords[0], g.coords[-1])); spans.append((a, b, o.base, roof_of(o))); cuts |= {a, b}
+    out = []; cuts = sorted(cuts)
+    for a, b in zip(cuts, cuts[1:]):
+        if b - a < 0.02: continue
+        h, m = base, (a + b) / 2
+        for lo, hi in sorted((y0, y1) for s0, s1, y0, y1 in spans if s0 <= m <= s1):
+            if lo <= h + 0.1: h = max(h, hi)
+        # Slivers go with the piece next to them of which more shows.
+        if out and (abs(out[-1][2] - h) < 0.05 or min(b - a, out[-1][1] - out[-1][0]) < 0.25): out[-1] = (out[-1][0], b, min(out[-1][2], h))
+        else: out.append((a, b, h))
+    if out: out[0] = (0.0, *out[0][1:]); out[-1] = (out[-1][0], d, out[-1][2])
+    return out
+
 def facade(m, b, blocks, tree, streets):
     """Walls that show. Returns those that look at a street, as (a, b, bays, floors)."""
     st = b.style; bay, storey = BAY.get(st, 4.0), STOREY.get(st, 3.4)
     fronts = []; parapet = 0.9 if b.top - b.base > 8 and st not in (TEMPLE, HOUSE) else 0.0; roof = b.top - parapet
     ground = b.base == 0 and st in (SHOP, OFFICE, CONDO, HOTEL, MALL, GLASS, DARK)
     g = GROUND + (1.6 if st in (MALL, GLASS, DARK) and b.top > 15 else 0) if ground and roof > GROUND + 2 else 0
-    floors = max(1, round((roof - b.base - g) / storey)); near = [blocks[k] for k in tree.query(b.shape.buffer(1.2)) if blocks[k] is not b and blocks[k].top > b.base]
-    for q in near: shapely.prepare(q.shape)
+    floors = max(1, round((roof - b.base - g) / storey)); near = [blocks[k] for k in tree.query(b.shape.buffer(0.2)) if blocks[k] is not b and blocks[k].top > b.base]
     for hole, r in enumerate((b.shape.exterior, *b.shape.interiors)):
         c = list(shapely.orient_polygons(Polygon(r)).exterior.coords)[::-1 if hole else 1]
         s = b.seed % 7
+        pieces = []
         for p, q in zip(c, c[1:]):
             d = math.dist(p, q)
-            if d < 0.05: continue
-            nx, nz = (q[1] - p[1]) / d, -(q[0] - p[0]) / d
-            # What stands right against this wall hides it up to its own height.
-            hidden = b.base
-            samples = [(p[0] + (q[0] - p[0]) * f + nx * 0.5, p[1] + (q[1] - p[1]) * f + nz * 0.5) for f in (0.15, 0.5, 0.85)]
-            tops = [max((o.top for o in near if o.base <= b.base + 0.1 and shapely.contains_xy(o.shape, x, z)), default=b.base) for x, z in samples]
-            hidden = min(tops); part = max(tops) > b.base
+            if d < 0.01: continue
+            nx, nz = (q[1] - p[1]) / d, -(q[0] - p[0]) / d; to = lambda s: (p[0] + (q[0] - p[0]) * s / d, p[1] + (q[1] - p[1]) * s / d)
+            pieces += [(to(s0), to(s1), s1 - s0, nx, nz, h, s0 > 0 or s1 < d) for s0, s1, h in covered(p, q, (nx, nz), b.base, near)]
+        for p, q, d, nx, nz, hidden, part in pieces:
             if hidden >= b.top - 0.05: continue
             n = max(1, round(d / bay)); u0 = s % 100; s += n
             mid = ((p[0] + q[0]) / 2 + nx * 3, (p[1] + q[1]) / 2 + nz * 3)
-            open_ = not part and streets(mid[0], mid[1], 13)
+            open_ = hidden < b.base + 0.5 and streets(mid[0], mid[1], 13)
             seed = b.seed + (1 if ground and open_ and st != HOUSE else 0); V = 256 * seed; tint = b.tint
             if hidden > b.base + 0.5 and d > 1.1 and roof - hidden > storey * 1.5 and st not in (TEMPLE, HOUSE):
                 # Windows begin on the first floor above the neighbour's roof.
@@ -234,8 +276,8 @@ def facade(m, b, blocks, tree, streets):
 def pitched(m, b, rng):
     """A gable or hip roof over the smallest rectangle around the house."""
     r = b.shape.minimum_rotated_rectangle
-    if r.geom_type != 'Polygon' or b.shape.area < 0.72 * r.area: return False
-    c = list(r.exterior.coords)[:4]
+    if r.geom_type != 'Polygon' or b.shape.area < 0.88 * r.area: return False
+    c = list(shapely.orient_polygons(r, exterior_cw=False).exterior.coords)[:4]
     if math.dist(c[0], c[1]) < math.dist(c[1], c[2]): c = c[1:] + c[:1]
     a = np.array([(p[0], p[1]) for p in c]); mid = a.mean(0); L, W = a[1] - a[0], a[3] - a[0]; l, w = np.linalg.norm(L), np.linalg.norm(W)
     if w > 16 or w < 2.5: return False
@@ -243,15 +285,21 @@ def pitched(m, b, rng):
     q = lambda i, k, up: (mid[0] + L[0] * i + W[0] * k, y + up, mid[1] + L[1] * i + W[1] * k)
     hip = rng.random() < 0.5 and l > w * 1.15; k = w * 0.9 if hip else 0.0; low = -0.35
     style = TILES if rng.random() < 0.55 else SHEET; col = linear(rng.choice(['#8a4a34', '#9c5a3c', '#7a3f30', '#5f7466', '#7d5a48', '#a0623f'] if style == TILES else ['#8e8b84', '#7a7f80', '#5f7f70', '#6f8ea0', '#8f5f48', '#9a9a92'])); S = 256 * style; slope = math.hypot(w, h)
+    if not hip:
+        for s in (-1, 1): m.quad(q(-l * s, -w * s, low), q(-l * s, 0, h), q(l * s, 0, h), q(l * s, -w * s, low), linear('#a08f78'), ((256 * PLAIN, 0),) * 4, np.array((W[0] * s * h, -w, W[1] * s * h)) / math.hypot(w, h))
     for s in (-1, 1): m.quad(q(-l * s, -w * s, low), q(l * s, -w * s, low), q((l - k) * s, 0, h), q(-(l - k) * s, 0, h), col, ((S, 0), (S + 2 * l, 0), (S + 2 * l - k, slope), (S + k, slope)))
     for s in (-1, 1):
         if hip: t = [q(l * s, -w * s, low), q(l * s, w * s, low), q((l - k) * s, 0, h)]; n = np.cross(np.subtract(t[2], t[0]), np.subtract(t[1], t[0])); m.add(t, n / np.linalg.norm(n), col, [(S, 0), (S + 2 * w, 0), (S + w, slope)])
-        else: t = [q((l - e) * s, -(w - e) * s, 0), q((l - e) * s, (w - e) * s, 0), q((l - e) * s, 0, h * (1 - e / w))]; m.add(t, (L[0] * s, 0, L[1] * s), b.tint, (256 * BLANK + 1, 256 * b.seed + b.top))
+        else:
+            t = [q((l - e) * s, -(w - e) * s, 0), q((l - e) * s, (w - e) * s, 0), q((l - e) * s, 0, h * (1 - e / w))]
+            for o in (1, -1): m.add(t, (L[0] * s * o, 0, L[1] * s * o), b.tint, (256 * BLANK + 1, 256 * b.seed + b.top))
+    # Boards under the eaves.
+    m.quad(q(-l, -w, low), q(-l, w, low), q(l, w, low), q(l, -w, low), linear('#a08f78'), ((256 * PLAIN, 0),) * 4, (0, -1, 0))
     return True
 
 def temple(m, b, rng):
     """Three roofs of glazed tiles, one above the other, with golden edges and curved finials."""
-    r = b.shape.minimum_rotated_rectangle; c = list(r.exterior.coords)[:4]
+    r = b.shape.minimum_rotated_rectangle; c = list(shapely.orient_polygons(r, exterior_cw=False).exterior.coords)[:4]
     if math.dist(c[0], c[1]) < math.dist(c[1], c[2]): c = c[1:] + c[:1]
     a = np.array([(p[0], p[1]) for p in c]); mid = a.mean(0); L, W = a[1] - a[0], a[3] - a[0]; l0, w0 = np.linalg.norm(L), np.linalg.norm(W); L, W = L / l0, W / w0
     orange, green_, gold = linear('#c8571e'), linear('#1f6b48'), linear('#d9a636'); y = b.top - 1.5; S = 256 * TILES
@@ -261,6 +309,7 @@ def temple(m, b, rng):
         for s in (-1, 1):
             for (k0, y0, k1, y1, c0) in ((w, 0, w * 0.55, h * 0.34, green_), (w * 0.55, h * 0.34, 0, h, orange)):
                 m.quad(q(-l * s, -k0 * s, y0), q(l * s, -k0 * s, y0), q(l * s, -k1 * s, y1), q(-l * s, -k1 * s, y1), c0, ((S, 0), (S + 2 * l, 0), (S + 2 * l, 3), (S, 3)))
+            if t == 0: m.quad(q(-l, -w, 0), q(-l, w, 0), q(l, w, 0), q(l, -w, 0), linear('#7a3b28'), ((256 * PLAIN, 0),) * 4, (0, -1, 0))
             m.add([q(l * s * 0.985, -w * s, 0), q(l * s * 0.985, w * s, 0), q(l * s * 0.985, 0, h)], (L[0] * s, 0, L[1] * s), gold, (256 * PLAIN, 0))
             for e in (-1, 1): m.tube([q(l * s, e * w, 0), q(l * s, e * w * 0.55, h * 0.34), q(l * s, 0, h)], 0.14, gold, 4, (256 * METAL, 0))
             m.tube([q(l * s, 0, h), q(l * s * 1.01, 0, h + 0.8), q(l * s * 1.05, 0, h + 1.5), q(l * s * 1.03, 0, h + 2.2)], 0.09, gold, 4, (256 * METAL, 0))
@@ -352,7 +401,7 @@ def sign(m, kind, at, w, h, yaw, rng, cell=None):
     q = lambda i, j, k: (x + i * w / 2 * c + k * D * s, y + j * h / 2, z - i * w / 2 * s + k * D * c)
     m.quad(q(-1, -1, -1), q(1, -1, -1), q(1, 1, -1), q(-1, 1, -1), (255, 255, 255), ((l, b), (r, b), (r, t), (l, t)), (-s, 0, -c))
     m.quad(q(1, -1, 1), q(-1, -1, 1), q(-1, 1, 1), q(1, 1, 1), (255, 255, 255), ((l, b), (r, b), (r, t), (l, t)), (s, 0, c))
-    for f in (((1, -1, -1), (1, -1, 1), (1, 1, 1), (1, 1, -1)), ((-1, -1, 1), (-1, -1, -1), (-1, 1, -1), (-1, 1, 1)), ((-1, 1, -1), (1, 1, -1), (1, 1, 1), (-1, 1, 1))): m.quad(*[q(*k) for k in f], (120, 120, 120), ((-1, -1),) * 4)
+    for f in (((1, -1, -1), (1, -1, 1), (1, 1, 1), (1, 1, -1)), ((-1, -1, 1), (-1, -1, -1), (-1, 1, -1), (-1, 1, 1)), ((-1, 1, -1), (1, 1, -1), (1, 1, 1), (-1, 1, 1)), ((-1, -1, 1), (1, -1, 1), (1, -1, -1), (-1, -1, -1))): m.quad(*[q(*k) for k in f], (120, 120, 120), ((-1, -1),) * 4)
 
 CHUNK = 1000
 def piece(key):
@@ -384,12 +433,26 @@ def piece(key):
             for p in polys(b.shape): m.flat(p, b.base, b.tint, (256 * PLAIN, V), up=False)
         for f in fronts: (x, z), (x1, z1) = f[0], f[1]; dress(det, sg, b, f, rng, sign, any(LOW[k].kind > 1 and LOW[k].line.distance(Point((x + x1) / 2, (z + z1) / 2)) < LOW[k].width / 2 + 14 for k in lines.query(box(min(x, x1) - 25, min(z, z1) - 25, max(x, x1) + 25, max(z, z1) + 25))))
     return low, towers, details, signs
+def standing(blocks, parts, name):
+    """Every house has to be there: as much roof or wall under its outline as it should have."""
+    p = np.vstack([np.vstack(m.p) for _, m in parts.values()]); tree = STRtree(shapely.points(p[:, 0], p[:, 2])); lost = []
+    for b in blocks:
+        if (b.top > 38) != (name == 'Towers'): continue
+        k = tree.query(b.shape, predicate='dwithin', distance=0.05); y = p[k, 1]
+        if not len(y) or y.max() < b.top - 1.7: lost.append(b.id)
+    if lost: raise SystemExit(f'{len(lost)} houses are missing in {name}: {lost[:20]}')
 def build(out):
-    # Every square of a kilometre by its own process; the tiles of all kinds end at its edges.
+    # Every square of a kilometre by its own process.
     blocks = survey(); _blocks.write_bytes(pickle.dumps(blocks)); keys = sorted({(math.floor(b.shape.centroid.x / CHUNK), math.floor(b.shape.centroid.y / CHUNK)) for b in blocks})
     with Pool(6) as pool: made = pool.map(piece, keys, chunksize=1)
     for k, name in enumerate(('Houses', 'Towers', 'Details', 'Signs')):
-        parts = {n: v for m in made for n, v in m[k].items() if v[1].count}
+        parts = {}
+        for m in made:
+            for n, (origin, mesh) in m[k].items():
+                # A tile may lie in two of the squares.
+                if n in parts: parts[n][1].take(mesh)
+                elif mesh.count: parts[n] = (origin, mesh)
+        if name in ('Houses', 'Towers'): standing(blocks, parts, name)
         # No file may become too large for Git, so the small things in the west have their own.
         if name == 'Details': write(f'{out}/DetailsWest.glb', {n: v for n, v in parts.items() if v[0][0] < -400}); parts = {n: v for n, v in parts.items() if v[0][0] >= -400}
         write(f'{out}/{name}.glb', parts)

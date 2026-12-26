@@ -71,6 +71,7 @@ class Mesh:
                 a, b, c, d = (x + r0 * c0, y + y0, z + r0 * s0), (x + r0 * c1, y + y0, z + r0 * s1), (x + r1 * c1, y + y1, z + r1 * s1), (x + r1 * c0, y + y1, z + r1 * s0)
                 n0, n1 = (c0 * out, up, s0 * out), (c1 * out, up, s1 * out)
                 self.add([a, b, c, a, c, d], [n0, n1, n1, n0, n1, n0], color, uv)
+    def take(self, m): self.p += m.p; self.n += m.n; self.c += m.c; self.t += m.t; self.count += m.count
     def arrays(self): return np.vstack(self.p), np.vstack(self.n), np.vstack(self.c), np.vstack(self.t)
 
 def write(path, nodes, materials=None):

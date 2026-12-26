@@ -172,12 +172,14 @@ vec2 sizeOf(int k) {
 }
 float box2(vec2 q, vec2 half_, vec2 w) { return inBand(q.x, half_.x, w.x) * inBand(q.y, half_.y, w.y); }
 // The town that stands in the panes: roofs against the sky.
-vec3 across(vec3 back, float y, float blur) {
+vec4 across(vec3 back, float y, float blur) {
   float way = atan(back.x, back.z) * 7.0, rise = back.y / max(length(back.xz), 0.05);
   float roof = (0.08 + 0.55 * hash21(vec2(floor(way), 3.0)) - 0.12 * step(0.7, fract(way * 2.0))) * clamp(1.2 - y / 110.0, 0.12, 1.0);
   float panes = step(0.42, fract(way * 9.0)) * step(0.45, fract(rise * 26.0));
   vec3 c = mix(vec3(0.36, 0.33, 0.31), vec3(0.55, 0.50, 0.44), hash21(vec2(floor(way), 8.0))) * (1.0 - 0.45 * panes * (1.0 - blur));
-  return mix(vec3(1.0), c, smoothstep(0.012, -0.012, rise - roof));
+  // Haze takes the edge off the roofs the higher the pane is, for then they are far away.
+  float soft = mix(0.012, 0.10, clamp(y / 90.0, 0.0, 1.0)), town = smoothstep(soft, -soft, rise - roof);
+  return vec4(mix(vec3(1.0), mix(c * 1.5, vec3(0.86, 0.90, 0.94), clamp(y / 160.0, 0.0, 0.6)), town), town);
 }
 void fitting(inout Surface s, int style, float u, float v, float seed, float night, float dither) {
   vec3 p = s.worldPosition, n = s.normal, tint = s.albedo;
@@ -300,7 +302,7 @@ void surface(inout Surface s) {
     // Curtain walls. Panes one and a half metres wide, a dark strip in front of every ceiling.
     float bars = max(1.0 - inBand(q.x, 0.5 - 0.03 / size.x, w.x), 1.0 - inBand(q.y, 0.5 - 0.035 / size.y, w.y)), strip = smoothstep(0.27 - w.y, 0.27 + w.y, q.y) * (style == 3 ? 1.0 : 0.6);
     vec2 tilt = (vec2(rnd, rnd2) - 0.5) * 0.022;
-    vec3 bent = normalize(n + (tangent * tilt.x + vec3(0.0, tilt.y, 0.0)) * (1.0 - blur * 0.7)), view = across(reflect(ray, bent), p.y, blur);
+    vec3 bent = normalize(n + (tangent * tilt.x + vec3(0.0, tilt.y, 0.0)) * (1.0 - blur * 0.7)), view; vec4 mirror = across(reflect(ray, bent), p.y, blur); view = mirror.rgb;
     view = mix(view, vec3(dot(view, vec3(0.3, 0.6, 0.1))), 0.35);
     vec3 tone = tint * mix(1.0, 0.6, strip) * (0.9 + 0.2 * rnd);
     float metal = bars * (1.0 - blur * 0.75);
@@ -309,6 +311,8 @@ void surface(inout Surface s) {
     vec3 inside = blur > 0.98 ? vec3(0.4) : mix(room(q * size, into, size * 0.5, 6.0, 0.2 + 0.2 * rnd), vec3(0.4), blur);
     vec3 office = mix(vec3(1.0, 0.84, 0.62), vec3(0.84, 0.96, 1.0), step(0.4, hash21(vec2(cell.y, seed + 5.0))));
     s.emissive = inside * office * mix(lit, 0.40, blur) * (1.0 - strip) * (1.0 - metal) * night * 0.95;
+    // The probe knows nothing but dark ground below the horizon; by day the town there is as bright as this one.
+    s.emissive += tone * view * mirror.a * (1.0 - metal) * (1.0 - night) * 0.20;
     s.emissive += s.albedo * lamps * 0.3; return;
   }
   vec2 half_ = style == 0 ? vec2(0.37, 0.27) : style == 1 ? vec2(0.27, 0.22) : style == 2 ? vec2(0.47, 0.26) : style == 4 ? vec2(0.44, 0.40) : style == 5 ? vec2(0.36, 0.34) : style == 6 ? vec2(0.0) : style == 7 ? vec2(0.42, 0.30) : style == 8 ? vec2(0.47, 0.30) : style == 9 ? vec2(0.41, 0.38) : vec2(0.15, 0.34);
