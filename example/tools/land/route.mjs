@@ -45,15 +45,15 @@ function find([x0, z0], [x1, z1], { grade, along = 1, bridge = false, from, to, 
   return out.reverse()
 }
 const ways = []
+/** Later roads keep some distance, and so do later parts of the same one, except near both ends, where they meet. */
+const mark = way => way.forEach(([x, z], k) => { if (k < 6 || k > way.length - 7) return; const i = Math.round((x - ox) / cell), j = Math.round((z - oz) / cell); for (let a = -3; a <= 3; a++) for (let b = -3; b <= 3; b++) used[(j + b) * n + i + a] = 1 })
 for (const w of wishes) {
   const way = []; let bad = 0
   for (let k = 1; k < w.via.length; k++) {
     const a = w.via[k - 1], b = w.via[k], back = way.length > 1 ? [way.at(-1)[0] - way.at(-2)[0], way.at(-1)[1] - way.at(-2)[1]] : w.from, part = find(a, b, { ...w, from: back, to: k === w.via.length - 1 ? w.to : undefined })
     if (!part) { bad++; console.log('no way', w.name, a, b); continue }
-    way.push(...(way.length ? part.slice(1) : part))
+    way.push(...(way.length ? part.slice(1) : part)); mark(part)
   }
-  // Later roads keep some distance, except near both ends, where they meet.
-  way.forEach(([x, z], k) => { if (k < 6 || k > way.length - 7) return; const i = Math.round((x - ox) / cell), j = Math.round((z - oz) / cell); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) used[(j + b) * n + i + a] = 1 })
   ways.push(way); let l = 0; way.forEach((p, k) => { if (k) l += Math.hypot(p[0] - way[k - 1][0], p[1] - way[k - 1][1]) }); console.log(w.name, (l / 1000).toFixed(1), 'km', bad ? 'BROKEN' : '')
 }
 writeFileSync(`${dir}/ways.json`, JSON.stringify(ways))

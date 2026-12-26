@@ -1,0 +1,8 @@
+{
+  "shader": "Assets/Shaders/Sea.pbr.glsl",
+  "shaderParams": {
+    "shallow": "#3f7f6a",
+    "deep": "#173f45",
+    "river": 1
+  }
+}

@@ -3,12 +3,13 @@ import { Behaviour } from '@studio/runtime'
 import { along, attract, impact, type Blow, type Outcome } from './lib/fists'
 import { HumanRig, type BodyHit } from './lib/human'
 import { CURB } from './lib/layout'
-import { landHeight } from './lib/land'
+import { Chute } from './lib/chute'
+import { lakeAt, landHeight } from './lib/land'
 import { town } from './lib/town'
 import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
 import { Ragdoll } from './lib/ragdoll'
-import { Sound } from './lib/sound'
+import { Sound, type Loop } from './lib/sound'
 import type Train from './Train'
 import { G, type Attacker, type Target } from './lib/state'
 import { angleDelta, cast, clamp, damp, flatDistance, ghost, personBody, rand } from './lib/util'
@@ -80,6 +81,20 @@ export default class Player extends Behaviour implements Target {
   private stagger = 0
   private dodge = 0
   private readonly lunge = new Vector3()
+  // --- Parachute ---
+  /** On the back. Everyone who boards an aircraft gets one. */
+  hasChute = false
+  private chute: Chute | null = null
+  private canopy = false
+  /** Falls from high up. */
+  private diving = false
+  private bearing = 0
+  private bankTo = 0
+  private brakes = 0
+  /** Metres to whatever is below, while falling. */
+  private below = 0
+  private wind: Loop | null = null
+  get parachuting(): boolean { return this.canopy }
   private station = Math.floor(Math.random() * STATIONS.length)
 
   onStart() {
@@ -95,6 +110,8 @@ export default class Player extends Behaviour implements Target {
   }
   onDestroy() {
     this.stopRadio?.()
+    this.wind?.stop()
+    this.chute?.dispose()
     G.targets.delete(this.entity.id)
     if (G.player === this) G.player = null
   }
@@ -155,6 +172,7 @@ export default class Player extends Behaviour implements Target {
     this.grounded = landed
     this.vertical = velocity.y
     this.fall = landed ? 0 : wasFalling
+    if (this.glide(dt, landed)) return
     if (this.state !== 'alive') { this.crouch = 0; if (landed) body.setLinearVelocity(velocity.set(0, velocity.y, 0)); return }
 
     const { input } = this, yaw = G.camera?.yaw ?? 0
@@ -190,6 +208,56 @@ export default class Player extends Behaviour implements Target {
     G.game?.pushOut(p, 0.35)
   }
 
+  /** Metres of air below, up to so many. */
+  private drop(most: number): number {
+    const p = this.node.position, hit = cast(this.scene, a.set(p.x, p.y + 0.5, p.z), b.set(p.x, p.y - most, p.z), this.body)
+    return hit ? p.y - hit.point.y : Math.min(most, p.y + 1.3)
+  }
+  /** Falling with a parachute and flying under it. True while it decides where the hero goes. */
+  private glide(dt: number, landed: boolean): boolean {
+    const { body, input } = this
+    if (landed || this.state !== 'alive' || !body) {
+      if (this.canopy) this.chute?.drop()
+      if (this.canopy || this.diving) this.hasChute = this.hasChute && !this.canopy
+      this.canopy = this.diving = false
+      return false
+    }
+    if (!this.canopy && (!this.hasChute || (velocity.y > -5 && !this.diving))) return false
+    this.below = this.drop(140)
+    if (!this.canopy && !this.diving) { if (this.below < 14) return false; this.diving = true; this.bearing = this.rig.yaw; G.hud?.toast('Space opens the parachute.') }
+    const x = G.started ? input.axis('horizontal') : 0, z = G.started ? input.axis('vertical') : 0
+    if (!this.canopy) {
+      const yaw = this.bearing = G.camera?.yaw ?? this.bearing, k = 1 - Math.exp(-0.7 * dt), s = Math.sin(yaw), c = Math.cos(yaw)
+      velocity.x += ((s * Math.max(0.15, z) + c * x) * 21 - velocity.x) * k; velocity.z += ((c * Math.max(0.15, z) - s * x) * 21 - velocity.z) * k
+      velocity.y = Math.max(velocity.y, -54)
+      this.rig.yaw += angleDelta(this.rig.yaw, yaw) * (1 - Math.exp(-4 * dt))
+      body.setLinearVelocity(velocity)
+      // Nobody has to die because a key was missed.
+      if (this.below < 60 && velocity.y < -20) this.openChute()
+      return true
+    }
+    this.bankTo = damp(this.bankTo, x, 2.6, dt)
+    this.brakes = damp(this.brakes, Math.max(0, -z), 4, dt)
+    this.bearing += this.bankTo * (0.95 + 0.35 * Math.max(0, z)) * dt
+    const dive = Math.max(0, z), full = this.chute?.open ?? 1, ahead = (8.6 + 5.4 * dive - 5.4 * this.brakes) * full, sink = 4.4 + 4.2 * dive - 2.1 * this.brakes + Math.abs(this.bankTo) * 1.7, k = 1 - Math.exp(-(0.6 + 1.8 * full) * dt)
+    velocity.x += (Math.sin(this.bearing) * ahead - velocity.x) * k; velocity.z += (Math.cos(this.bearing) * ahead - velocity.z) * k
+    velocity.y += (-sink - velocity.y) * (1 - Math.exp(-(0.4 + 3.4 * full) * dt)) + 9.81 * full * dt
+    this.rig.yaw = this.bearing
+    body.setLinearVelocity(velocity)
+    return true
+  }
+  openChute() {
+    if (this.canopy || !this.hasChute || this.grounded || this.car) return
+    this.chute ??= new Chute(this.scene)
+    this.chute.unfold()
+    this.canopy = true; this.diving = false; this.bankTo = this.brakes = 0
+    this.bearing = Math.hypot(velocity.x, velocity.z) > 4 ? Math.atan2(velocity.x, velocity.z) : this.rig.yaw
+    Sound.canopy(); G.camera?.shake(0.35)
+    G.hud?.toast('A and D steer, S brakes, W goes faster. F lets go.')
+  }
+  /** Lets go of the wing in the air, for whoever dares. */
+  private cutAway() { this.chute?.drop(); this.canopy = false; this.hasChute = false }
+
   /** Feet meet the ground at so many metres per second. */
   private touchDown(speed: number) {
     const hard = clamp((speed - 3) / 8, 0, 1)
@@ -208,16 +276,24 @@ export default class Player extends Behaviour implements Target {
     this.cooldown -= dt
     this.calm += dt
     this.hurt += dt
+    if (this.hasChute || this.chute) {
+      this.chute ??= new Chute(this.scene)
+      this.chute.update(dt, this.node.position, this.rig.yaw, this.hasChute && !this.car && !this.train && this.state === 'alive', this.bankTo, this.brakes, this.rig.dive)
+    }
+    const rush = this.car || this.grounded ? 0 : clamp((velocity.length() - 5) / 48, 0, 1)
+    if ((this.diving || this.canopy) && !this.wind) this.wind = Sound.wind()
+    if (this.wind) { this.wind.set(rush, 1, 0); if (!this.diving && !this.canopy) { this.wind.stop(); this.wind = null } }
     this.raised = Math.max(0, this.raised - dt)
     if (this.state === 'alive' && this.hurt > 6 && this.health < 60) this.health = Math.min(60, this.health + dt * 4)
-    if (this.node.position.y < -2.2 && this.car?.spec.mode !== 'boat') this.rescue()
+    if (this.car?.spec.mode !== 'boat' && this.node.position.y < (lakeAt(this.node.position.x, this.node.position.z) ?? -1.3) - 0.9) this.rescue()
 
     if (this.state === 'alive' && G.started && !G.hud?.shopOpen) {
-      if (input.pressed('KeyF') || input.pressed('KeyE') || input.padPressed(3)) { if (!G.game?.interact(input.pressed('KeyE'))) { if (this.car) this.leaveCar(); else if (!this.train) this.enterCar() } }
+      if (this.canopy) { if (input.pressed('KeyF')) this.cutAway() } else if (input.pressed('KeyF') || input.pressed('KeyE') || input.padPressed(3)) { if (!G.game?.interact(input.pressed('KeyE'))) { if (this.car) this.leaveCar(); else if (!this.train) this.enterCar() } }
       if (this.train) return
       this.updateFight(dt)
       this.updateWeapon(dt)
       if (this.car) this.drive()
+      else if ((input.pressed('Space') || input.padPressed(0)) && this.diving) this.openChute()
       else if (input.pressed('Space') || input.padPressed(0)) { if (!this.sidestep()) this.jump = 0.15 }
     } else if (this.car) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true }
 
@@ -228,7 +304,7 @@ export default class Player extends Behaviour implements Target {
     if (foe && (square || (this.rig.striking && !this.landed)) && !this.aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(foe.node.position.x - this.node.position.x, foe.node.position.z - this.node.position.z)) * (1 - Math.exp(-16 * dt))
     if (this.aiming && G.camera) this.rig.yaw += angleDelta(this.rig.yaw, G.camera.yaw) * (1 - Math.exp(-22 * dt))
     const speed = this.pace = Math.hypot(velocity.x, velocity.z)
-    this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0, rising: this.vertical, crouch: this.crouch > 0,
+    this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0, rising: this.canopy ? -2 : this.vertical, crouch: this.crouch > 0, hang: this.canopy, dive: this.diving,
       fight: square || this.blocking || this.stagger > 0, block: this.blocking, back: (square || this.stagger > 0) && velocity.x * Math.sin(this.rig.yaw) + velocity.z * Math.cos(this.rig.yaw) < -0.3 })
     if (this.grounded && speed > 1 && (this.steps += speed * dt) > 2.1) { this.steps = 0; Sound.step(0.5 + speed / 16) }
   }
@@ -306,6 +382,7 @@ export default class Player extends Behaviour implements Target {
     this.raised = 0
     if (this.body) ghost(this.body)
     if (best.spec.bike) Sound.stand(); else Sound.door()
+    if (/^(plane|heli)$/.test(best.spec.mode ?? '') && !this.hasChute) { this.hasChute = true; G.hud?.toast('Parachute on your back. Jump out with F, open it with Space.') }
     G.camera?.follow(best)
     if (!this.stopRadio && !best.spec.bike && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
     G.missions?.enteredCar(best)
@@ -339,7 +416,7 @@ export default class Player extends Behaviour implements Target {
     this.rig.yaw = car.yaw
     this.node.rotationQuaternion?.set(0, 0, 0, 1)
     this.rig.hold(this.weapon)
-    const keep = car.body?.getLinearVelocity().scale(0.6) ?? Vector3.Zero()
+    const keep = car.body?.getLinearVelocity().scale(car.spec.mode === 'plane' || car.spec.mode === 'heli' ? 0.95 : 0.6) ?? Vector3.Zero()
     this.car = null
     car.driver = 'none'
     car.throttle = car.steer = 0
@@ -347,7 +424,7 @@ export default class Player extends Behaviour implements Target {
     if (this.body) { personBody(this.body, this.scene, true); this.body.setLinearVelocity(keep) }
     this.stopRadio?.()
     this.stopRadio = null
-    if (!thrown && Math.abs(car.speed) > 11 && car.spec.mode !== 'boat' && p.y < 4) this.damage((Math.abs(car.speed) - 9) * 2.2, 'world')
+    if (!thrown && Math.abs(car.speed) > 11 && car.spec.mode !== 'boat' && !(this.hasChute && this.drop(9) > 8.9)) this.damage((Math.abs(car.speed) - 9) * 2.2, 'world')
     if (!car.spec.bike) Sound.door(); else if (!thrown) Sound.stand()
     G.camera?.follow(null)
   }
@@ -644,6 +721,8 @@ export default class Player extends Behaviour implements Target {
   warp(x: number, z: number, yaw = Math.PI) {
     if (this.car) this.leaveCar()
     if (this.train) { this.train = null; this.rig.visible = true }
+    if (this.canopy) this.cutAway()
+    this.diving = false
     this.node.position.set(x, this.floorAt(x, z), z)
     this.node.rotationQuaternion?.set(0, 0, 0, 1)
     this.doll.stop()

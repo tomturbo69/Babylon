@@ -22,7 +22,21 @@ void surface(inout Surface s) {
   vec3 P = s.worldPosition, n = normalize(s.normal); vec2 g = P.xz; float u = s.uv.x, v = s.uv.y, w = max(fwidth(u), 0.0005), wv = fwidth(v);
   float broad = valueNoise(g * 0.07), stains = valueNoise(g * 0.45), fine = valueNoise(g * 2.3), rough = 0.9, puddle = 0.0; vec2 bump = vec2(0.0); vec3 c;
   s.metallic = 0.0; s.emissive = vec3(0.0);
-  if (kind <= 3) {
+  if (kind >= 9) {
+    // Airport: runway, taxiways, apron.
+    vec2 a = g / 3.4; vec3 tar = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, vec2(g.y, -g.x) / 8.3).rgb, 0.5), slab = texture(concreteColor, g / 3.1).rgb * vec3(0.42, 0.41, 0.39); float wide = code.r / 2.0, long_ = code.b * 20.0, x = abs(u), white = 0.0, yellow = 0.0; rough = 0.9;
+    c = kind == 11 ? slab * mix(0.82, 1.08, broad) * (1.0 - 0.25 * smoothstep(0.6, 0.95, stains)) : tar * mix(0.9, 1.25, broad) * (kind == 9 ? 0.85 : 1.1);
+    if (kind == 11) { vec2 q = abs(fract(g / 7.5) - 0.5) * 7.5; c *= 1.0 - 0.45 * max(stripe(3.75 - q.x, 0.06, w), stripe(3.75 - q.y, 0.06, w)); yellow = stripe(u + wide - 62.0, 0.3, w); }
+    if (kind == 10) yellow = max(stripe(u, 0.3, w), max(stripe(x - wide + 1.2, 0.16, w), stripe(x - wide + 0.8, 0.16, w)));
+    if (kind == 9) {
+      float e = min(v, 2350.0 - v); c *= 1.0 - 0.5 * exp(-pow((x - 5.0) / 5.5, 2.0)) * smoothstep(120.0, 260.0, e) * smoothstep(800.0, 420.0, e) * (0.6 + 0.4 * stains);
+      white = max(stripe(x - wide + 1.4, 0.9, w), stripe(u, 0.5, w) * dashes(v, 30.0, 20.0, wv) * step(75.0, e));
+      if (e > 8.0 && e < 46.0 && x < 27.0 && x > 1.8) white = max(white, step(0.5, fract(x / 3.6 + 0.25)));
+      if (x > 8.0 && x < 14.0 && e > 300.0 && e < 350.0) white = 1.0;
+      if (x > 6.0 && x < 15.0 && e > 150.0 && e < 173.0) white = max(white, step(0.35, fract(x / 3.0)));
+    }
+    c = mix(c, vec3(0.66), white * (0.7 + 0.3 * fine)); c = mix(c, vec3(0.72, 0.47, 0.05), yellow); puddle = max(soak * smoothstep(0.6, 0.72, stains * 0.6 + broad * 0.5), soak * 0.45);
+  } else if (kind <= 3) {
     vec2 a = g / 3.0, b = vec2(g.y, -g.x) / 7.7; float blend = smoothstep(0.35, 0.65, valueNoise(g * 0.21));
     c = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, b).rgb, blend); vec3 d1 = texture(asphaltDetail, a).rgb, d2 = texture(asphaltDetail, b).rgb;
     bump = mix(d1.xy * 2.0 - 1.0, vec2(1.0 - d2.y * 2.0, d2.x * 2.0 - 1.0), blend); rough = mix(d1.z, d2.z, blend);

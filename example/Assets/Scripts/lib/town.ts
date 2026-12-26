@@ -134,6 +134,7 @@ function bangkok(): Town {
   }
   const lamps: LampSpot[] = []
   for (let k = 0; k < MAP.lamps.length; k += 3) { const t = MAP.lamps[k + 2]! * Math.PI / 180; lamps.push({ x: MAP.lamps[k]! + Math.sin(t) * 2, y: 6.2, z: MAP.lamps[k + 1]! + Math.cos(t) * 2 }) }
+  for (let k = 0; k < COUNTRY.lamps.length; k += 3) lamps.push({ x: COUNTRY.lamps[k]!, y: COUNTRY.lamps[k + 1]!, z: COUNTRY.lamps[k + 2]! })
   for (const [x, z] of miami.FLOODS) lamps.push({ x: x + shift, y: 13.6, z, flood: true })
   const airfield = { ...AIRFIELD, x: AIRFIELD.x + shift, runway: AIRFIELD.runway + shift }, onField = (p: Point) => Math.abs(p.x - airfield.x) < airfield.w / 2 && Math.abs(p.z) < airfield.l / 2
   const inCity = (p: Point) => p.x > EDGE.x0 && p.x < EDGE.x1 && p.z > EDGE.z0 && p.z < EDGE.z1
@@ -152,7 +153,7 @@ function bangkok(): Town {
     view: { x: 600, z: 2000, w: 12600 }, lawn: (x, z) => BKK.green.some(g => within(x, z, g)), goods: BKK.goods, tapes: BKK.tapes,
   }
 }
-export { RAIL, MAP, BKK }
+export { RAIL, MAP, BKK, COUNTRY }
 
 let made: { scene: Scene | null; town: Town } | null = null
 /** The town of the scene that runs. Bangkok is told by the entity of that name. */

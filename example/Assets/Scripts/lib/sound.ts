@@ -304,6 +304,28 @@ export const Sound = {
       stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.3); source.stop(c.currentTime + 1.5) },
     }
   },
+  /** Air rushing past; 1 is a fall from high up. */
+  wind(): Loop {
+    const c = ready()
+    if (!c) return SILENT
+    const source = c.createBufferSource(), band = c.createBiquadFilter(), gain = c.createGain()
+    source.buffer = noise; source.loop = true
+    band.type = 'bandpass'; band.frequency.value = 400; band.Q.value = 0.6
+    gain.gain.value = 0
+    source.connect(band).connect(gain).connect(master)
+    source.start()
+    return {
+      set(volume) { gain.gain.setTargetAtTime(volume * 0.42, c.currentTime, 0.15); band.frequency.setTargetAtTime(260 + 900 * volume, c.currentTime, 0.2) },
+      stop() { gain.gain.setTargetAtTime(0, c.currentTime, 0.15); source.stop(c.currentTime + 0.9) },
+    }
+  },
+  /** A parachute fills with air. */
+  canopy(): void {
+    const c = ready()
+    if (!c) return
+    burst(c, { volume: 0.5, length: 0.5, from: 1600, to: 180 })
+    burst(c, { volume: 0.55, length: 0.35, from: 500, to: 60, delay: 0.32 })
+  },
   thunder(): void {
     const c = ready()
     if (!c) return

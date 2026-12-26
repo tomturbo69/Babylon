@@ -28,9 +28,9 @@ void surface(inout Surface s) {
   float broad = valueNoise(p * 0.011) * 0.6 + valueNoise(p * 0.047) * 0.4, mid = valueNoise(p * 0.21), fine = valueNoise(p * 0.9), near = clamp(1.0 - far * 1.4, 0.0, 1.0), blend = smoothstep(0.3, 0.7, valueNoise(p * 0.33));
   float steep = 1.0 - n.y; vec3 bump = vec3(0.0); float rough = 0.93;
   // Meadow.
-  vec3 c = broken(grassColor, p, 1.9, blend) * mix(vec3(0.46, 0.72, 0.30), vec3(0.95, 1.00, 0.52), broad) * (0.78 + 0.34 * mid);
+  vec3 c = broken(grassColor, p, 1.9, blend) * mix(vec3(0.36, 0.52, 0.24), vec3(0.70, 0.74, 0.40), broad) * (0.78 + 0.34 * mid);
   float dry = smoothstep(0.55, 0.82, valueNoise(p * 0.019 + 31.0) * 0.7 + fine * 0.3);
-  c = mix(c, dot(c, vec3(0.4, 0.5, 0.1)) * vec3(1.45, 1.16, 0.62), dry * 0.55);
+  c = mix(c, dot(c, vec3(0.4, 0.5, 0.1)) * vec3(1.20, 0.98, 0.58), dry * 0.6);
   vec3 gd = texture(grassDetail, p / 1.9).xyz; bump = vec3(gd.x - 0.5, 0.0, gd.y - 0.5) * 0.9;
   // Fields: long plots behind low dikes, each at another stage: young rice under water, green, ripe, stubble.
   if (field > 0.02) {
@@ -51,8 +51,8 @@ void surface(inout Surface s) {
     vec3 leaf = broken(floorColor, p, 3.1, blend) * vec3(0.52, 0.56, 0.36) * (0.6 + 0.6 * mid);
     vec2 t = p / 9.0, id = floor(t); float crown = 0.0, tone = 0.0;
     for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++) { vec2 o = vec2(i, j), k = id + o; float r = 0.42 + 0.36 * hash21(k + 3.0), d = length(t - k - 0.2 - 0.6 * vec2(hash21(k), hash21(k + 7.0))), h = r * sqrt(max(0.0, 1.0 - d * d / (r * r * 1.7))) * (0.75 + 0.5 * hash21(k + 19.0)); if (h > crown) { crown = h; tone = hash21(k + 29.0); } }
-    vec3 top = mix(vec3(0.030, 0.062, 0.016), vec3(0.085, 0.150, 0.032), clamp(crown * 1.35, 0.0, 1.0)) * mix(0.62, 1.42, tone) * mix(vec3(1.0), vec3(1.25, 1.05, 0.65), step(0.86, tone)) * (0.72 + 0.55 * broad);
-    float away = smoothstep(130.0, 420.0, distance(P, s.worldPosition + s.viewDirection * 0.0 + vec3(0.0)) + far * 900.0);
+    vec3 top = mix(vec3(0.030, 0.062, 0.016), vec3(0.085, 0.150, 0.032), clamp(crown * 1.35, 0.0, 1.0)) * mix(0.62, 1.42, tone) * mix(vec3(1.0), vec3(1.15, 1.02, 0.75), step(0.9, tone)) * (0.72 + 0.55 * broad);
+    float away = smoothstep(0.35, 0.9, far);
     top = mix(top, vec3(0.050, 0.092, 0.022) * (0.65 + 0.7 * broad), smoothstep(3.0, 9.0, far));
     vec3 lit = mix(leaf, top, away); float cover = smoothstep(0.18, 0.5, forest + (mid - 0.5) * 0.25);
     c = mix(c, lit, cover); bump = mix(bump, vec3(dFdx(crown), 0.0, dFdy(crown)) * 0.0, cover); rough = mix(rough, 0.95, cover);
@@ -72,6 +72,8 @@ void surface(inout Surface s) {
     vec3 sand = broken(sandColor, p, 2.3, blend) * vec3(1.10, 1.02, 0.86) * (0.9 + 0.16 * broad), sd = texture(sandDetail, p / 2.3).xyz; float wetSand = smoothstep(-0.62, -1.0, P.y + 0.12 * sin(p.x * 0.07 + p.y * 0.09 + time * 0.35));
     sand *= mix(1.0, 0.52, wetSand); c = mix(c, sand, beach); bump = mix(bump, vec3(sd.x - 0.5, 0.0, sd.y - 0.5) * (1.0 - wetSand) * 1.1, beach); rough = mix(rough, mix(0.95, 0.24, wetSand), beach);
   }
+  // Bushes cling to the cliffs of the islands.
+  if (shore < -40.0 && P.y > 3.0) { float green = smoothstep(0.50, 0.62, valueNoise(vec2(p.x + p.y, P.y * 0.7) * 0.075) * 0.55 + fine * 0.2 + mid * 0.25 + n.y * 0.35 + P.y * 0.0009); c = mix(c, vec3(0.045, 0.085, 0.022) * (0.55 + 0.9 * fine), green); rough = mix(rough, 0.95, green); }
   c *= 1.0 - 0.3 * soak; rough = mix(rough, 0.5, soak * 0.5 * n.y);
   s.albedo = c; s.metallic = 0.0; s.roughness = rough; s.normal = normalize(n + bump * near); s.emissive = vec3(0.0);
 }

@@ -16,6 +16,8 @@ float valueNoise(vec2 p) {
 // Light of all street lamps and shop windows, worked out once by tools/bangkok/town.py. One picture covers the whole town.
 vec3 townLight(vec2 p) {
   vec2 at = (p - vec2(-2050.0, -930.0)) / vec2(4040.0, 2020.0);
+  // Outside the picture lie the suburbs, a little darker.
+  if (at.x < 0.0 || at.y < 0.0 || at.x > 1.0 || at.y > 1.0) return vec3(0.42, 0.27, 0.13) * (0.35 + 0.4 * valueNoise(p * 0.06));
   vec3 c = texture(lampMap, at).rgb;
   return c * c * 13.0;
 }

@@ -18,8 +18,8 @@ WISHES = [
     wish('Bangna Highway', 'highway', 'east', 'airport', **{'from': [1, 0]}), wish('Bangna Highway', 'highway', 'airport', 'shore'), wish('Sunrise Highway', 'highway', 'shore', 'southbay'), wish('Sunrise Highway', 'highway', 'southbay', 'bay'), wish('Beach Road', 'coast', 'bay', 'bayroad'),
     wish('Cape Road', 'coast', 'bayroad', 'headland'), wish('Cape Road', 'coast', 'headland', 'capes'), wish('North Shore Road', 'coast', 'capes', 'northbay'), wish('North Shore Road', 'coast', 'northbay', 'nw'), wish('Sunset Road', 'coast', 'nw', 'westsea'), wish('Sunset Road', 'coast', 'westsea', 'westvillage'),
     wish('Sunset Road', 'coast', 'westvillage', 'sw'), wish('River Mouth Road', 'coast', 'sw', 'mouth'), wish('Gulf Road', 'coast', 'mouth', 'sands'), wish('Gulf Road', 'coast', 'sands', 'aside'), wish('Gulf Road', 'coast', 'aside', 'tip'), wish('Gulf Road', 'coast', 'tip', 'shore'),
-    wish('Phaya Hill Road', 'mountain', 'saddle', 'headland', side=0.6), wish('Phaya Hill Road', 'mountain', 'village', 'mid'), wish('Phaya Hill Road', 'mountain', 'mid', 'saddle'), wish('Summit Road', 'lane', 'saddle', 'summit'), wish('Hill Village Road', 'coast', 'north', 'village', **{'from': [0, 1]}),
-    wish('Rice Road', 'coast', 'rice', 'fields', **{'from': [0, 1]}), wish('Lake Road', 'coast', 'fields', 'lake'), wish('Lake Road', 'mountain', 'lake', 'lakeeast'), wish('Lake Road', 'mountain', 'lakeeast', 'northbay'), wish('Forest Road', 'mountain', 'lakeeast', 'mid'),
+    wish('Phaya Hill Road', 'mountain', 'saddle', (3700, 4120), 'headland', side=0.25, **{'from': [1, -0.3]}), wish('Phaya Hill Road', 'mountain', 'village', 'mid', to=[0, 1]), wish('Phaya Hill Road', 'mountain', 'mid', 'saddle', to=[1, 0.3], **{'from': [1, 0]}), wish('Summit Road', 'lane', 'saddle', 'summit', **{'from': [0, 1]}), wish('Hill Village Road', 'coast', 'north', 'village', **{'from': [0, 1]}),
+    wish('Rice Road', 'coast', 'rice', 'fields', **{'from': [0, 1]}), wish('Lake Road', 'coast', 'fields', 'lake'), wish('Lake Road', 'mountain', 'lake', 'lakeeast'), wish('Lake Road', 'mountain', 'lakeeast', 'northbay'), wish('Forest Road', 'mountain', 'lakeeast', 'mid', to=[0, -1]),
     wish('West Road', 'coast', 'west', 'westvillage', **{'from': [-1, 0]}), wish('Gulf Highway', 'highway', 'south', 'sands', **{'from': [0, -1]}), wish('Pier Road', 'coast', 'pier', 'mouth', **{'from': [0, -1]}), wish('Orchard Road', 'coast', 'farm', 'orchard', **{'from': [1, 0]}), wish('Orchard Road', 'mountain', 'orchard', 'southbay'),
     wish('Fields Lane', 'lane', 'village', 'fields'), wish('Village Road', 'coast', 'village', 'orchard'), wish('Elephant Pass', 'mountain', 'westsea', (-2700, 5330), 'northbay'), wish('Long Bridge Road', 'coast', 'fields', 'westsea'), wish('Airport Road', 'highway', 'port', 'gatehouse', **{'from': [1, 0]}), wish('Airport Road', 'highway', 'gatehouse', 'airport')]
 def search():
@@ -28,6 +28,8 @@ def search():
     if True:
         # The very top, a little below the highest rock.
         t = np.unravel_index(np.argmax(np.where(np.hypot(XX - 2800, ZZ - 4700) < 900, nd.gaussian_filter(h, 4), 0)), h.shape); J['summit'] = (float(X[t[1]]), float(Z[t[0]]))
+        # Room for the temple up there.
+        lv = float(h[t]) - 22; h = h + (lv - h) * smooth(150, 62, np.hypot(XX - J['summit'][0], ZZ - J['summit'][1]))
         for w in WISHES: w['via'] = [J[w['ends'][0]], *w['via'][1:-1], J[w['ends'][1]]]
     # A gap in front of every place where a road leaves the ring.
     XS, ZS = XX[::step, ::step], ZZ[::step, ::step]
@@ -52,14 +54,33 @@ class Edge: pass
 def edge(a, b, pts, name, kind, lanes, width, grade, one=False, urban=False, raw=False, cls=''):
     e = Edge(); e.a, e.b, e.name, e.kind, e.lanes, e.width, e.grade, e.one, e.urban, e.cls = a, b, name, kind, lanes, width, grade, one, urban, cls; e.p = np.asarray(pts, float) if raw else resample(pts); e.fixed = None; return e
 
+def leftovers():
+    """Houses of the town that reach over its edge."""
+    import struct; out = []
+    for name in ('Houses', 'Towers'):
+        b = (Path(__file__).parent / f'../../Assets/Models/Bangkok/{name}.glb').read_bytes(); n = struct.unpack('<I', b[12:16])[0]; g = json.loads(b[20:20 + n]); data = b[28 + n:]
+        for node in g['nodes']:
+            if 'mesh' not in node: continue
+            for q in g['meshes'][node['mesh']]['primitives']:
+                read = lambda a, kind, w: np.frombuffer(data, kind, a['count'] * w, g['bufferViews'][a['bufferView']].get('byteOffset', 0) + a.get('byteOffset', 0)).reshape(-1, w)
+                a = g['accessors'][q['attributes']['POSITION']]
+                if g['bufferViews'][a['bufferView']].get('byteStride', 12) != 12 or a['componentType'] != 5126: raise ValueError('another layout than expected')
+                v = read(a, '<f4', 3) + np.array(node.get('translation', (0, 0, 0))); v = v * (-1, 1, 1)
+                if 'indices' in q: i = g['accessors'][q['indices']]; v = v[read(i, {5123: '<u2', 5125: '<u4'}[i['componentType']], 1).ravel()]
+                t = v.reshape(-1, 3, 3); x, z = t[..., 0], t[..., 2]; X0, Z0, X1, Z1 = CITY.bounds; far = ((x < X0 - 1) | (x > X1 + 1) | (z < Z0 - 1) | (z > Z1 + 1)).any(1); t = t[far & (t[..., 1].min(1) < 25)]
+                out += [LineString(p[[0, 1, 2], ][:, [0, 2]]).buffer(1.5) for p in t]
+    return unary_union(out).buffer(2).buffer(-1)
+OUTSIDE = None
 def suburbs(gates, edges, nodes):
     """Streets around the town that go on where the map of the town ends: a street along the edge, a loose grid, and a ring."""
     rng = np.random.default_rng(12); K = {}; E = []; X0, Z0, X1, Z1 = CITY.bounds
     def node(x, z, y=0.0): k = (round(x, 1), round(z, 1)); K.setdefault(k, y); return k
     wet = ribbon(curve(NORTH)).union(ribbon(curve(SOUTH))); shut = unary_union([wet.buffer(12), FIELD.buffer(45), box(-2300, -900, -2150, 900)])
+    global OUTSIDE; OUTSIDE = leftovers(); shapely.prepare(OUTSIDE)
+    from plan import HIGH
     def street(a, b, kind, lanes, width, name='', one=False, soft=False, bend=0.0):
         if a == b: return
-        if not soft and LineString([a, b]).intersects(shut): return
+        if not soft and (LineString([a, b]).intersects(shut) or LineString([a, b]).buffer(width / 2 + 1).intersects(OUTSIDE)): return
         E.append(edge(a, b, [a, b], name, kind, lanes, width, 0.055, one, True))
     # Which gates belong to which side: x or z along the edge, whether cars leave or enter there.
     sides = {'n': [], 's': [], 'e': [], 'w': []}; high = []
@@ -72,6 +93,8 @@ def suburbs(gates, edges, nodes):
         x, y, z = nodes[g]; a, b = ('gate', g), k
         if way < 0: a, b = b, a
         pa = (x, z) if a == ('gate', g) else a; pb = (x, z) if b == ('gate', g) else b
+        # Closed off instead, see closed() in build.py.
+        if LineString([pa, pb]).buffer(q['width'] * .3).intersects(OUTSIDE): return
         e = edge(a, b, [pa, pb], q['name'], q['kind'], q['lanes'], q['width'], 0.055, q['one'], True); E.append(e)
     ends = {'n': (-1790, X1 + NEAR), 's': (-1700, X1 + NEAR), 'e': (Z0 - NEAR, Z1 + NEAR), 'w': (Z0 - NEAR, Z1 + NEAR)}
     lines = {'n': [-1552, -1345, -1060, -740, -375, -120, 53, 300, 610, 850, 1084, 1397, 1660, 1884], 's': [-1562, -1296, -923, -600, -348, -61, 220, 502, 814, 1138, 1420, 1700], 'e': [-861, -632, -361, -110, 83, 280, 467, 660, 848], 'w': [-861, -690, -420, 476, 640, 780, 960]}
@@ -111,19 +134,43 @@ def suburbs(gates, edges, nodes):
     # The expressway comes down to the ring.
     for t, g, q, way in high:
         x, y, z = nodes[g]; s = 'w' if x < X0 + 9 else 's' if z < 0 else 'n'
-        if s == 'w': k = node(W0, -505); far = [(W0 + 60, z)]
-        elif s == 's': k = min((k for _, k in join['s']), key=lambda k: abs(k[0] - x)); far = [(x, S0 + 60)]
-        elif q['width'] > 10: k = (-1060.0, float(N0)); far = [(x, N0 - 70)]
-        else: k = min((k for k in K if 1280 < k[1] < 1380), key=lambda k: abs(k[0] - x)); far = [(x, Z1 + 70)]
-        a, b = ('gate', g), k; pts = [(x, z), *far, k]
+        if s == 'w': k = node(W0, -505); far = [(X0 - 260, z)]
+        elif s == 's': k = min((k for _, k in join['s']), key=lambda k: abs(k[0] - x)); far = [(x, Z0 - 330)]
+        else: k = min((k for _, k in join['n']), key=lambda k: abs(k[0] - x)); far = [(x, Z1 + 330)]
+        # First along the piece of the old viaduct that sticks out over the edge.
+        line = min((r.line for r in HIGH), key=lambda l: l.distance(Point(x, z))); s0 = line.project(Point(x, z)); own = [line.interpolate(s0 + o * d) for o in ((1,) if not CITY.contains(line.interpolate(s0 + 6)) else (-1,)) for d in range(8, 49, 8) if 0 < s0 + o * d < line.length]
+        own = [(p.x, p.y) for p in own if not CITY.buffer(-1).contains(p)]; shift = own[-1] if own else (x, z); far = [(f[0] + (shift[0] - x if s != 'w' else 0), f[1] + (shift[1] - z if s == 'w' else 0)) for f in far]
+        a, b = ('gate', g), k; pts = [(x, z), *own, *far, k]
         if way < 0: a, b, pts = b, a, pts[::-1]
         e = edge(a, b, soften(pts, 9), q['name'], q['kind'], q['lanes'], q['width'], 0.055, True, False); e.fixed = y; e.high = True; e.gate = way; E.append(e)
+    # No side street crosses where a ramp is on its way down.
+    ramps = unary_union([LineString(e.p[(t > 95) & (t < 225)][:, :2]).buffer(e.width / 2 + 1.5) for e in E if getattr(e, 'high', 0) for t in [np.arange(len(e.p)) * STEP if e.gate > 0 else (len(e.p) - 1 - np.arange(len(e.p))) * STEP]])
+    E[:] = [e for e in E if getattr(e, 'high', 0) or e.name == 'Outer Ring Road' or not LineString(e.p[:, :2]).buffer(e.width / 2).intersects(ramps)]
     # The ring has a corner there too.
     if any(getattr(e, 'high', 0) and (W0, -505.0) in (e.a, e.b) for e in E):
         for e in list(E):
             if e.name == 'Outer Ring Road' and e.p[0][0] == W0 == e.p[-1][0] and min(e.p[0][1], e.p[-1][1]) < -505 < max(e.p[0][1], e.p[-1][1]): E.remove(e); street(e.a, (W0, -505.0), 4, 2, 15.6, e.name, soft=True); street((W0, -505.0), e.b, 4, 2, 15.6, e.name, soft=True)
     return K, E
 
+def spread(wild, rounds=90):
+    """Pushes roads, and the legs of hairpins, apart until there is room for a slope between them."""
+    who = np.concatenate([np.full(len(e.p), i) for i, e in enumerate(wild)]); at = np.concatenate([np.arange(len(e.p)) for e in wild]) * STEP; long = np.array([len(e.p) for e in wild])[who] * STEP; half = np.array([e.width / 2 + 5.5 for e in wild])[who]; pts = np.vstack([e.p[:, :2] for e in wild]); begin = np.r_[0, np.cumsum([len(e.p) for e in wild])]
+    A, B = [np.array([hash(q) for q in v])[who] for v in ([e.a for e in wild], [e.b for e in wild])]; hold = np.minimum(1, np.minimum(at, long - at - STEP) / 60)[:, None] ** 1.5
+    def pairs():
+        a, b = cKDTree(pts).query_pairs(2 * half.max(), output_type='ndarray').T; v = pts[b] - pts[a]; d = np.linalg.norm(v, axis=1); need = half[a] + half[b]; ok = d < need
+        # Neighbours along the same road, and roads that part at a corner, may touch.
+        ok &= (who[a] != who[b]) | (np.abs(at[a] - at[b]) > 52); fork = np.zeros(len(a), bool)
+        for P, p in ((A, at), (B, long - at)):
+            for Q, q in ((A, at), (B, long - at)): fork |= (P[a] == Q[b]) & (who[a] != who[b]) & (p[a] < 70) & (q[b] < 70)
+        ok &= ~fork; return a[ok], b[ok], v[ok] / np.maximum(d[ok], .1)[:, None], (need - d)[ok]
+    for _ in range(rounds):
+        a, b, v, gap = pairs()
+        if not len(a) or gap.max() < .8: break
+        push = np.zeros_like(pts); n = np.full(len(pts), 1e-6); w = v * gap[:, None] * .5; np.add.at(push, a, -w); np.add.at(push, b, w); np.add.at(n, a, 1); np.add.at(n, b, 1); push = push / np.maximum(n, 1)[:, None] * 2.4
+        for i in range(len(wild)): s = slice(begin[i], begin[i + 1]); push[s] = nd.gaussian_filter1d(push[s], 7.0, axis=0, mode='nearest')
+        pts += push * hold
+    a, b, v, gap = pairs(); print('roads that still lack room:', len(a), round(float(gap.max()), 1) if len(a) else 0)
+    for i, e in enumerate(wild): q = pts[begin[i]:begin[i + 1]]; w = nd.gaussian_filter1d(np.vstack([np.repeat(q[:1], 9, 0), q, np.repeat(q[-1:], 9, 0)]), 1.2, axis=0)[9:-9]; w[0], w[-1] = q[0], q[-1]; e.p = resample(w)
 def network(s, h):
     """All edges with their heights, and the corners where they meet."""
     from town import network as town_
@@ -131,6 +178,7 @@ def network(s, h):
     for w, p in zip(WISHES, ways):
         kind, lanes, width, grade, radius = CLASS[w['cls']]; a, b = (tuple(float(v) for v in J[k]) for k in w['ends']); p = [a, *[tuple(q) for q in p[1:-1]], b]
         q = soften(p, {'highway': 75, 'coast': 48, 'mountain': 13, 'lane': 12, 'track': 11}[w['cls']]); E.append(edge(a, b, q, w['name'], kind, lanes, width, grade, cls=w['cls']))
+    spread([e for e in E if not e.urban and not getattr(e, 'high', 0)])
     ends = defaultdict(list)
     for e in E: ends[e.a].append((e, 1)); ends[e.b].append((e, -1))
     look = lambda a, x, z: nd.map_coordinates(a, [(np.asarray(z) - OZ) / CELL, (np.asarray(x) - OX) / CELL], order=1, mode='nearest')
@@ -154,18 +202,29 @@ def network(s, h):
         e.cut = (a, b); e.length = l; profile(e, Y[e.a], Y[e.b], look, h, s, [len(ends[k]) == 1 and k[0] != 'gate' for k in (e.a, e.b)])
         for k, i in ((e.a, 0), (e.b, -1)):
             if len(ends[k]) == 1 and k[0] != 'gate': Y[k] = float(e.y[i])
+    # Where two roads, or two legs of one, run so close that they touch, they are one surface.
+    wild = [e for e in E if not e.urban and not getattr(e, 'high', 0)]; who = np.concatenate([np.full(len(e.p), i) for i, e in enumerate(wild)]); k = np.concatenate([np.arange(len(e.p)) for e in wild]); pts = np.vstack([e.p[:, :2] for e in wild]); half = np.array([e.width / 2 + 1.6 for e in wild]); near = cKDTree(pts).query_pairs(2 * half.max(), output_type='ndarray'); a, b = near.T
+    close = np.linalg.norm(pts[a] - pts[b], axis=1) < half[who[a]] + half[who[b]]; arc = (who[a] != who[b]) | (np.abs(k[a] - k[b]) * STEP > 45); a, b = a[close & arc], b[close & arc]
+    for _ in range(6):
+        y = np.concatenate([e.y for e in wild]); total, n = y.copy(), np.ones(len(y)); np.add.at(total, a, y[b]); np.add.at(total, b, y[a]); np.add.at(n, a, 1); np.add.at(n, b, 1); mean = np.where(n > 1, total / n, np.nan)
+        for i in np.unique(who[np.unique(np.r_[a, b])]): e = wild[i]; profile(e, Y[e.a], Y[e.b], look, h, s, [len(ends[q]) == 1 and q[0] != 'gate' for q in (e.a, e.b)], mean[who == i])
+    y = np.concatenate([e.y for e in wild]); print('touching roads differ by at most', round(float(np.abs(y[a] - y[b]).max()), 2), 'm,', int((np.abs(y[a] - y[b]) > .4).sum()), 'of', len(a))
+    for e in wild:
+        for q, i in ((e.a, 0), (e.b, -1)):
+            if len(ends[q]) == 1 and q[0] != 'gate': Y[q] = float(e.y[i])
     return nodes, gates, K, E, ends, Y
 
-def profile(e, ya, yb, look, h, s, loose=(False, False)):
+def profile(e, ya, yb, look, h, s, loose=(False, False), same=None):
     """Heights along an edge: near the ground, no steeper than allowed, level at the junctions, high over water."""
     p = e.p; n = len(p); d = np.linspace(0, e.length, n); step = d[1]; land = np.array(look(nd_soft(h), p[:, 0], p[:, 1])); wet = look(s['river'], p[:, 0], p[:, 1]); water = (wet <= 1) & (np.abs(land) < 30)
     want = land + 0.15 if not e.urban else np.zeros(n); want = np.maximum(want, 0.9 if not e.urban else 0)
     near = nd.binary_dilation(water, iterations=max(1, int(26 / step))); want[near] = 8.2; weight = np.where(near, 40.0, 1.0)
     if getattr(e, 'high', 0):
-        g = 0 if e.gate > 0 else n - 1; t = np.abs(np.arange(n) - g) * step; want = e.fixed * (1 - smooth(25, 330, t)); weight[:] = 60
+        g = 0 if e.gate > 0 else n - 1; t = np.abs(np.arange(n) - g) * step; want = e.fixed * (1 - smooth(50, 235, t)); weight[:] = 60
     pin = ((d < e.cut[0] + 5) & (not loose[0])) | ((d > e.length - e.cut[1] - 5) & (not loose[1]))
     if not loose[0]: want[d < e.cut[0] + 5] = ya
     if not loose[1]: want[d > e.length - e.cut[1] - 5] = yb
+    if same is not None: on = np.isfinite(same) & ~pin; want[on] = same[on]; weight[on] = 600
     weight[pin] = 1e4
     from scipy.sparse import diags; from scipy.sparse.linalg import spsolve
     lam = {1: 60, 2: 90, 3: 900, 4: 3000, 5: 900}[e.kind] * (4 / step) ** 2 if not e.urban else 400
@@ -207,7 +266,9 @@ class Carver:
         return np.where(on, under, out)
 
 if __name__ == '__main__':
-    s, h = search(); net = network(s, h); nodes, gates, K, E, ends, Y = net; carve = Carver(E, ends, Y); done = h.copy(); near = distance(inside(unary_union([LineString(e.p).buffer(20) for e in E]))) < 90; done[near] = carve(XX[near], ZZ[near], h[near])
+    s, h = search(); net = network(s, h); up = next(e for e in net[3] if e.name == 'Summit Road'); top = up.b if sum(q.a == up.b or q.b == up.b for q in net[3]) == 1 else up.a
+    # Level ground for the temple at the end of its road.
+    end = up.p[-6:, :2] if top == up.b else up.p[5::-1, :2]; out = end[-1] - end[0]; centre = end[-1] + out / np.linalg.norm(out) * 27; h = h + (net[5][top] - .1 - h) * smooth(120, 42, np.hypot(XX - centre[0], ZZ - centre[1])); nodes, gates, K, E, ends, Y = net; carve = Carver(E, ends, Y); done = h.copy(); near = distance(inside(unary_union([LineString(e.p).buffer(20) for e in E]))) < 90; done[near] = carve(XX[near], ZZ[near], h[near])
     np.save(WORK / 'natural.npy', h.astype(np.float32)); np.save(WORK / 'carved.npy', done.astype(np.float32)); pickle.dump(net, open(WORK / 'roads.pickle', 'wb'))
     print(len(E), 'edges', round(sum(e.length for e in E) / 1000, 1), 'km, bridges', round(sum(e.bridge.sum() * e.length / len(e.p) for e in E)), 'm, highest road', round(max(e.y.max() for e in E)))
     for e in E:

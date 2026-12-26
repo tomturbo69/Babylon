@@ -46,10 +46,12 @@ def terrain(shore, river, lake):
     corners = []
     for k, poly in PATCH.items():
         ring = poly.buffer(1.4 if not URBAN[k] else 3.0, quad_segs=3).exterior; corners.append(np.array([ring.interpolate(s).coords[0] for s in np.arange(0, ring.length, 3.5)]))
+    edges_ = [b for _, b in paved()]; rows += [np.array(b.buffer(o, join_style='mitre').exterior.segmentize(18).coords)[:-1] for b in edges_ for o in (.4, -2)]
     frame_ = [CITY.exterior.segmentize(20), FIELD.exterior.segmentize(20)]; edges = np.vstack([np.array(f.coords)[:-1] for f in frame_])
     P = np.vstack([base, *rows, *corners, edges]); P = P[shapely.disjoint(CITY.union(FIELD).buffer(-0.5), shapely.points(P))]
     _, u = np.unique(np.round(P / 0.6), axis=0, return_index=True); P = P[np.sort(u)]
     T = Delaunay(P).simplices; c = P[T].mean(1); y = height(P[:, 0], P[:, 1]); edge_ = shapely.dwithin(shapely.points(P), CITY.exterior, 0.6) | shapely.dwithin(shapely.points(P), FIELD.exterior, 0.6); y[edge_] = np.minimum(y[edge_], -0.06)
+    pave = unary_union([b for _, b in paved()]).buffer(-1); shapely.prepare(pave); y[shapely.contains_xy(pave, P[:, 0], P[:, 1])] -= 1.3
     # Nothing below the asphalt, inside the town, or far out in the sea.
     out = shapely.contains_xy(CITY, c[:, 0], c[:, 1]) | shapely.contains_xy(FIELD, c[:, 0], c[:, 1]) | (look(shore, c[:, 0], c[:, 1]) < -300)
     dd, ii = t.query(c, distance_upper_bound=40); ok = np.isfinite(dd); on = np.zeros(len(c), bool); on[ok] = dd[ok] < np.where(centre[ii[ok], 2] - 2.4 - 0.5 > 0, centre[ii[ok], 2] - 2.4 - 0.45, 0)
@@ -101,8 +103,8 @@ def closed():
     """Red and white blocks across the lanes that still end at the edge of the town, before the airfield."""
     from town import network; _, edges, _ = network(); m = Mesh(); used = {k[1] for e in E for k in (e.a, e.b) if k[0] == 'gate'}; from buildings import PLAIN
     for g in set(gates) - used:
-        e = next(e for e in edges if g in (e['a'], e['b'])); x, y, z = nodes[g]; k, i = -e['width'] / 2 - 1.6, 0
-        while k < e['width'] / 2 + 1.6: m.box((x - 1, y, z + k + .75), (1.46, .95, .45), linear('#c8321f' if i % 2 else '#e6e2d8'), -math.pi / 2, (256 * PLAIN, 0)); k += 1.5; i += 1
+        e = next(e for e in edges if g in (e['a'], e['b'])); x, y, z = nodes[g]; k, i = -e['width'] / 2 - 1.6, 0; X0, Z0, X1, Z1 = CITY.bounds; ox, oz = (-1, 0) if x < X0 + 9 else (1, 0) if x > X1 - 9 else (0, -1) if z < Z0 + 9 else (0, 1)
+        while k < e['width'] / 2 + 1.6: m.box((x + ox + abs(oz) * (k + .75), y, z + oz + abs(ox) * (k + .75)), (1.46, .95, .45), linear('#c8321f' if i % 2 else '#e6e2d8'), math.atan2(ox, oz), (256 * PLAIN, 0)); k += 1.5; i += 1
     (A / 'Models/Country').mkdir(exist_ok=True); write(A / 'Models/Country/Barriers.glb', {'Barriers': ((0, 0, 0), m)})
 def build_roads():
     R, B, G, W = Tiles('Road'), Tiles('Bridge'), Tiles('Rail', 400), Tiles('Walk'); rail_m = 0
@@ -176,14 +178,29 @@ def pictures(s):
     forest = np.clip(hill * (0.92 + 0.25 * clump) + smooth(0.25, 0.7, clump) * 0.75 * (1 - hill), 0, 1) * smooth(-1.1, 1.2, done) * smooth(25, 90, shore) * (1 - urban) * smooth(2, 14, road) * smooth(1.5, 1.05, steep) * (1 - 0.94 * smooth(-60, 30, -distance(inside(AIRPORT.buffer(60))) + 30)) * (s['lake'] > 1.08) * (s['river'] > 12)
     for x, z, a, b, _ in LEVEL[1:]: forest *= 1 - 0.8 * smooth(90, 0, np.maximum(np.abs(XX - x) - a, np.abs(ZZ - z) - b))
     forest *= 1 - 0.9 * smooth(260, 170, distance(inside(BAY)))
+    forest = np.maximum(forest, urban * np.clip(.10 + .5 * clump, .03, .4) * smooth(1, 8, road) * (shapely.contains_xy(CITY.buffer(3), XX, ZZ) == 0) * (s['river'] > 12))
     field = (1 - hill) * (1 - urban) * smooth(150, 260, shore) * (1 - smooth(0.3, 0.6, forest)) * (s['river'] > 40) * (distance(inside(AIRPORT)) > 80) * smooth(0.12, 0.05, steep)
     for x, z, a, b, _ in LEVEL[1:]: field *= smooth(0, 60, np.maximum(np.abs(XX - x) - a, np.abs(ZZ - z) - b))
     B = np.clip(128 + shore / 2, 0, 255); B = np.where(s['river'] < 60, np.minimum(B, np.clip(128 + (s['river'] - distance(s['river'] > 0)) / 2, 0, 255)), B)
     im = np.stack([forest * 255, field * 255, B], -1); Image.fromarray(np.round(im).astype(np.uint8)[::-1]).save(A / 'Textures/Country.png', optimize=True)
     (A / 'Data').mkdir(exist_ok=True)
-    with open(A / 'Data/Country.bin', 'wb') as f: f.write(np.round(done * 32).astype('<i2').tobytes()); f.write(np.round(forest * 255).astype(np.uint8).tobytes()); f.write(np.round(field * 255).astype(np.uint8).tobytes())
+    # Zero is where nothing may grow, not even a single tree: roads, houses, runways.
+    free = (distance(inside(unary_union([*[b for _, b in paved()], pickle.load(open(WORK / 'built.pickle', 'rb')).buffer(2)]))) > 5) & (road > 5) & (distance(inside(AIRPORT)) > 5)
+    with open(A / 'Data/Country.bin', 'wb') as f: f.write(np.round(done * 32).astype('<i2').tobytes()); f.write((np.maximum(np.round(forest * 255), 2) * free).astype(np.uint8).tobytes()); f.write(np.round(field * 255).astype(np.uint8).tobytes())
+    # The map in the corner of the screen: relief, water, woods, fields.
+    n = 1 / np.sqrt(gx * gx + gz * gz + 1); light = np.clip((-gx * -.55 - gz * .5 + .67) * n, 0, 1.2)[..., None]; c = lambda *v: np.array(v, float); img = c(196, 193, 158) * np.ones((N, N, 1)); img += (c(206, 200, 140) - img) * (field[..., None] * .55); img += (c(134, 162, 112) - img) * (forest[..., None] * .85); img += (c(172, 160, 138) - img) * smooth(330, 600, done)[..., None] * .7; img = img * (.52 + .72 * light); sand = smooth(1.3, .3, done) * smooth(90, 50, shore); img += (c(232, 217, 176) - img) * sand[..., None]
+    img = np.where(((done < -1.1) | (s['lake'] < 1.0))[..., None], c(43, 143, 168) + (c(92, 186, 190) - c(43, 143, 168)) * smooth(-140, 0, shore)[..., None], img); town_ = inside(SUBURB)[..., None]; img = np.where(town_ & (done > -1)[..., None], c(201, 193, 178), img)
+    Image.fromarray(np.clip(img, 0, 255).astype(np.uint8)[::-1]).resize((2048, 2048), Image.LANCZOS).save(A / 'Textures/CountryMap.jpg', quality=88)
     np.save(WORK / 'forest.npy', forest); np.save(WORK / 'field.npy', field)
+def lake(s):
+    """The water of the mountain lake: squares where the ground lies lower."""
+    level = LAKE[4] - 0.4; done = np.load(WORK / 'carved.npy'); m = Mesh(); on = nd.binary_dilation((s['lake'] < 1.02) & (done < level), iterations=2) & (s['lake'] < 1.3); c = on[:-1, :-1] | on[1:, :-1] | on[:-1, 1:] | on[1:, 1:]
+    for j in np.flatnonzero(c.any(1)):
+        i = np.flatnonzero(c[j])
+        for run in np.split(i, np.flatnonzero(np.diff(i) > 1) + 1):
+            for k in range(run[0], run[-1] + 1, 12): a, b, z = X[k], X[min(k + 12, run[-1] + 1)], Z[j]; m.quad((a, level, z), (b, level, z), (b, level, z + CELL), (a, level, z + CELL), (255, 255, 255), ((0, 0),) * 4, (0, 1, 0))
+    write(A / 'Models/Country/Lake.glb', {'Lake': ((0, 0, 0), m)})
 if __name__ == '__main__':
     # Every part can also be made alone: python build.py <Assets> roads
-    s = shape(); parts = {'roads': build_roads, 'ground': lambda: terrain(s['shore'], s['river'], s['lake']), 'pictures': lambda: pictures(s)}
+    s = shape(); parts = {'lake': lambda: lake(s), 'roads': build_roads, 'ground': lambda: terrain(s['shore'], s['river'], s['lake']), 'pictures': lambda: pictures(s)}
     for k in sys.argv[2:] or parts: parts[k]()

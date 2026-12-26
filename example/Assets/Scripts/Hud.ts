@@ -1,7 +1,7 @@
 import { Behaviour } from '@studio/runtime'
 import { AIRFIELD, blockKind, BLOCKS, LAND, PITCH, ROAD, roadLine, type BlockKind } from './lib/layout'
 import { length, type Point } from './lib/net'
-import { BKK, EDGE, RAIL, town } from './lib/town'
+import { BKK, COUNTRY, EDGE, RAIL, town } from './lib/town'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { clamp } from './lib/util'
@@ -361,7 +361,10 @@ export default class Hud extends Behaviour {
       g.fillStyle = color
       for (const r of rings) { g.beginPath(); for (let k = 0; k < r.length; k += 2) g.lineTo(r[k]!, r[k + 1]!); g.fill() }
     }
-    g.fillStyle = '#c9c1b2'; g.fillRect(EDGE.x0 - 2300, EDGE.z0 - 2300, EDGE.x1 - EDGE.x0 + 4600, EDGE.z1 - EDGE.z0 + 4600)
+    if (!this.relief) { this.relief = new Image(); this.relief.src = this.world.assets.url('Assets/Textures/CountryMap.jpg') }
+    g.fillStyle = '#c9c1b2'; g.fillRect(EDGE.x0 - 650, EDGE.z0 - 650, EDGE.x1 - EDGE.x0 + 1300, EDGE.z1 - EDGE.z0 + 1300)
+    // The picture has north at the top, the map's z grows upwards: turned over once more. See tools/land/build.py for its size.
+    if (this.relief.complete && this.relief.naturalWidth) { g.save(); g.scale(1, -1); g.drawImage(this.relief, -5605, -8205, 12410, 12410); g.restore() }
     fill('#2b8fa8', BKK.river); fill('#8fb87a', BKK.green)
     g.fillStyle = '#8f9a6d'; g.fillRect(a.x - a.w / 2, a.z - a.l / 2, a.w, a.l)
     g.fillStyle = '#56505f'; g.fillRect(a.runway - 15, a.z - a.l / 2 + 15, 30, a.l - 30)
@@ -373,6 +376,7 @@ export default class Hud extends Behaviour {
     g.strokeStyle = '#0d7a3f'; g.lineWidth = reach === Infinity ? 7 : 4; g.stroke()
     for (const [x, z] of this.stations ??= stations()) { g.beginPath(); g.arc(x, z, reach === Infinity ? 13 : 9, 0, 7); g.fillStyle = '#fff'; g.fill(); g.lineWidth = 4; g.stroke() }
   }
+  private relief: HTMLImageElement | null = null
   private stations: (readonly [number, number])[] | null = null
 
   /** North turns with the camera; the hero stays in the middle. */
@@ -389,7 +393,7 @@ export default class Hud extends Behaviour {
     this.ground(g, 340)
     this.line(g, this.way(), 6)
 
-    const blips: Blip[] = [...Object.values(town().places).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
+    const blips: Blip[] = [...Object.values(town().places).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(town().bangkok ? COUNTRY.spots.map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })) : []), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
     if (this.destination) blips.push({ ...this.destination, color: '#ff4fd8', big: true })
     if (this.time.elapsed % 0.6 < 0.4) for (const c of G.wanted?.police ?? []) blips.push({ x: c.node.position.x, z: c.node.position.z, color: '#3f7bff' })
     const cos = Math.cos(yaw), sin = Math.sin(yaw)

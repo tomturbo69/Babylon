@@ -24,6 +24,10 @@ export interface Pose {
   rising?: number
   /** Bends the knees for a jump. */
   crouch?: boolean
+  /** Hangs below a parachute, hands at the straps. */
+  hang?: boolean
+  /** Falls through the air, belly down. */
+  dive?: boolean
   /** At the wheel. */
   sit?: boolean
   /** Fists up, left foot ahead. */
@@ -109,6 +113,9 @@ const target = new Vector3(), hand = new Vector3(), dir = new Vector3(), aimDir 
  */
 export class HumanRig {
   yaw = 0
+  /** How far the body lies on the air, 0 to 1. */
+  dive = 0
+  private hang = 0
   weapon: WeaponId = 'fists'
   private readonly joints: TransformNode[] = []
   private readonly meshes: AbstractMesh[]
@@ -536,6 +543,8 @@ export class HumanRig {
     this.landTime += dt
     this.crouch = damp(this.crouch, pose.crouch ? 1 : 0, 26, dt)
     this.air = damp(this.air, pose.grounded ? 0 : 1, pose.grounded ? 26 : 17, dt)
+    this.hang = damp(this.hang, pose.hang ? 1 : 0, 7, dt)
+    this.dive = damp(this.dive, pose.dive ? 1 : 0, 4, dt)
     this.sit = pose.sit ? 1 : 0
     this.swing = Math.max(0, this.swing - dt * 3)
     this.kick = damp(this.kick, 0, 16, dt)
@@ -626,8 +635,8 @@ export class HumanRig {
     const { flight: f, leftLeads } = this, down = -this.falling / this.spring
     airborne(down > 1 ? 1 + Math.min(1, (down - 1) / 1.2) : Math.max(-1, down), this.rush, f)
     // Nobody hangs still during a long fall.
-    const wild = clamp(down - 1.25, 0, 1)
-    this.lean(0, 1, 0, 0, f.lean * 0.45 * air)
+    const wild = clamp(down - 1.25, 0, 1) * (1 - Math.max(this.hang, this.dive))
+    this.lean(0, 1, 0, 0, (f.lean * 0.45 * (1 - Math.max(this.hang, this.dive)) + 1.25 * this.dive) * air)
     this.legs()
     for (let k = 0; k < 2; k++) {
       const first = (k === 0) === leftLeads, to = first ? f.lead : f.trail, leg = k ? THIGH_R : THIGH_L, side = k ? -1 : 1, pedal = Math.sin(this.clock * 8 + k * Math.PI) * wild
@@ -644,6 +653,17 @@ export class HumanRig {
   }
   /** Arms drive a jump and keep the balance. Whoever carries something keeps hold of it. */
   private swingArms(): void {
+    const up = Math.max(this.hang, this.dive)
+    if (up > 0.02) {
+      const h = this.hang / (this.hang + this.dive)
+      for (let k = 0; k < 2; k++) {
+        const side = k ? -1 : 1
+        // At the straps beside the head, or stretched out to both sides with the hands ahead.
+        this.place(NECK, target).addInPlaceFromFloats(side * (0.27 * h + 0.52 * (1 - h)), 0.36 * h + (-0.12 + 0.02 * Math.sin(this.clock * 11 + k)) * (1 - h), 0.1 * h + 0.24 * (1 - h))
+        this.reach(k ? ARM_R : ARM_L, side * 0.9, up, -0.6, -0.2)
+      }
+      return
+    }
     const { flight: f, leftLeads } = this, air = this.move ? 0 : this.air * (1 - this.stance)
     const wind = this.crouch * (1 - air) * (1 - 0.6 * clamp(this.speed / 4, 0, 1)), land = absorb(this.landTime, this.landing) * (1 - 0.5 * this.rush) * (1 - air)
     const free = (1 - this.aim) * (1 - this.stance), weight = Math.max(air, wind, Math.min(1, land * 1.6)) * free

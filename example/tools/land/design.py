@@ -30,6 +30,10 @@ RIDGES = [([(1500, 3500, 330), (2100, 4050, 560), (2700, 4500, 780), (3300, 4250
           ([(5150, 1900, 150), (5600, 2150, 170)], 420), ([(600, 5900, 190), (300, 5500, 200)], 560)]
 """Where people live or land; level ground is needed there: x, z, half sizes, height."""
 AIRPORT = box(2900, -2420, 5480, -620)
+RUN, RX0, RX1 = -1900, 2980, 5330
+def paved():
+    """Everything the ground has to keep below: tools/land/build.py lowers it there."""
+    return [('runway', box(RX0, RUN - 30, RX1, RUN + 30)), ('taxi', box(RX0 + 8, RUN + 158, RX1 - 8, RUN + 181)), *[('link', box(x - 12, RUN + 30, x + 12, RUN + 158)) for x in (RX0 + 20, 3560, 4155, 4750, RX1 - 20)], ('apron', box(3330, RUN + 181, 4980, RUN + 620)), ('forecourt', box(3560, RUN + 620, 4760, -780))]
 LEVEL = [(4190, -1520, 1330, 940, 2.6), (1560, 2560, 330, 240, 14.0), (-800, 2850, 340, 260, 5.0), (-4080, 900, 330, 300, 4.0), (-1450, -2560, 420, 250, 1.6), (520, -2620, 620, 190, 1.8), (-220, 6680, 360, 200, 5.0), (-3650, -1700, 300, 260, 3.0), (3350, 1250, 380, 280, 9.0)]
 """The bay below the mountains: a strip of flat land behind the beach."""
 BAY = LineString([(5560, 620), (5440, 1250)]).union(LineString([(5500, 2700), (5240, 3250), (5150, 3900), (5290, 4560)]))

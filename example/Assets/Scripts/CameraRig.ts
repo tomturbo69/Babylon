@@ -97,7 +97,7 @@ export default class CameraRig extends Behaviour {
     const ignore = car ? car.body : player.body
     if (this.shoulder > 0.05 && !cast(this.scene, focus, a.set(focus.x + rx * 1.4, focus.y, focus.z + rz * 1.4), ignore)) { focus.x += rx; focus.z += rz }
 
-    const far = !G.started ? 9 : player.train ? 0.05 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : this.walkDistance - 1.1 * this.close
+    const far = !G.started ? 9 : player.train ? 0.05 : car ? (car.spec.view ?? this.carDistance + (car.spec.size[2] - 5) * 0.6) + Math.abs(car.speed) * 0.035 : player.scoped ? 0.05 : aiming ? 2 : (player.parachuting ? 11 : this.walkDistance) - 1.1 * this.close
     wanted.copyFrom(focus); f.scaleAndAddToRef(-far, wanted)
     const wall = player.train ? null : cast(this.scene, focus, wanted, ignore)
     const free = wall && G.targets.get(wall.id ?? '') === undefined ? Math.max(0.5, wall.distance - 0.3) : far
