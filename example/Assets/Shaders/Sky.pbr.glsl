@@ -87,6 +87,12 @@ void surface(inout Surface s) {
   // Rain clouds swallow sun, stars and colour, and move a little.
   float bank = textureLod(dayPhoto, vec2(u + 0.5947 + time * 0.0006, max(v * 0.8, 0.12)), 2.0).g;
   vec3 cloud = mix(vec3(0.24, 0.27, 0.31), vec3(0.42, 0.45, 0.49), smoothstep(0.2, 0.9, bank)) * mix(1.0, 0.075, night) * mix(1.0, 0.8, sunset) * mix(1.15, 0.8, h);
+  // Far away the land takes the colour of the haze, and so does the sky where it meets it. Blue carries that colour, three times eight bits; 1 means none.
+  if (s.albedo.b > 1.5) {
+    float bits = floor(s.albedo.b + 0.5);
+    vec3 haze = vec3(floor(bits / 65536.0), floor(mod(bits, 65536.0) / 256.0), mod(bits, 256.0)) / 255.0;
+    c = mix(c, haze * haze, exp(-max(d.y, 0.0) * 26.0) * (1.0 - overcast));
+  }
   c = mix(c, cloud, overcast * 0.94) + vec3(0.55, 0.60, 0.75) * bolt * (0.3 + bank);
   s.albedo = vec3(0.0);
   s.metallic = 1.0;

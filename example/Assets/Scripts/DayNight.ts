@@ -125,7 +125,9 @@ export default class DayNight extends Behaviour {
     this.grade(dusk, wet)
     this.sky?.emissiveColor.set(this.night, dusk, (0.55 + 0.9 * clamp(angle / Math.PI, 0, 1)) / 2)
     // The sky's own colour is free, so it says how overcast it is.
-    this.sky?.albedoColor.set(1 - wet, rain.flash, 1)
+    // In the open country it also learns the colour of the haze: linear, as square roots in eight bits each, which are fine enough for the dark.
+    const far = scene.fogColor.toLinearSpace(), bits = (v: number) => Math.round(Math.sqrt(clamp(v, 0, 1)) * 255)
+    this.sky?.albedoColor.set(1 - wet, rain.flash, town().bangkok ? Math.max(2, bits(far.r) * 65536 + bits(far.g) * 256 + bits(far.b)) : 1)
     for (const m of this.shaded) m.emissiveColor.set(this.night, rain.wetness, 0)
     if (eye && this.sea) { this.sea.position.x = eye.x; this.sea.position.z = eye.z }
     if (eye) this.node.position.set(eye.x + sun.x * 120, 120, eye.z + sun.z * 120)
