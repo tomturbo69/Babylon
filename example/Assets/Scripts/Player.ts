@@ -3,6 +3,7 @@ import { Behaviour } from '@studio/runtime'
 import { along, attract, impact, type Blow, type Outcome } from './lib/fists'
 import { HumanRig, type BodyHit } from './lib/human'
 import { CURB } from './lib/layout'
+import { landHeight } from './lib/land'
 import { town } from './lib/town'
 import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
@@ -643,13 +644,19 @@ export default class Player extends Behaviour implements Target {
   warp(x: number, z: number, yaw = Math.PI) {
     if (this.car) this.leaveCar()
     if (this.train) { this.train = null; this.rig.visible = true }
-    this.node.position.set(x, CURB + 0.05, z)
+    this.node.position.set(x, this.floorAt(x, z), z)
     this.node.rotationQuaternion?.set(0, 0, 0, 1)
     this.doll.stop()
     this.rig.calmDown()
     this.rig.yaw = yaw
     if (this.body) { personBody(this.body, this.scene, true); this.body.setLinearVelocity(Vector3.Zero()); this.body.setAngularVelocity(Vector3.Zero()) }
     if (G.camera) G.camera.yaw = yaw
+  }
+  /** Where someone stands there: on the pavement in town, on whatever is there outside. */
+  private floorAt(x: number, z: number): number {
+    if (town().inCity({ x, z })) return CURB + 0.05
+    const y = landHeight(x, z), hit = cast(this.scene, a.set(x, y + 6, z), b.set(x, y - 6, z), this.body)
+    return (hit ? hit.point.y : Math.max(y, CURB)) + 0.05
   }
   private rescue() {
     if (this.state !== 'alive') return

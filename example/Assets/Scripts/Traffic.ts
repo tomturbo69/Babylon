@@ -182,18 +182,20 @@ export default class Traffic extends Behaviour {
     const eye = G.camera
     if (!eye) return true
     const dx = x - eye.node.position.x, dz = z - eye.node.position.z, d = Math.hypot(dx, dz)
-    return d > 125 || Math.abs(angleDelta(eye.yaw, Math.atan2(dx, dz))) > 1.05
+    return d > 125 * this.wide || Math.abs(angleDelta(eye.yaw, Math.atan2(dx, dz))) > 1.05
   }
   private clear(x: number, z: number, space: number): boolean {
     for (const c of G.cars) if (Math.hypot(c.node.position.x - x, c.node.position.z - z) < space) return false
     return true
   }
+  /** In the open country one sees further, and there are fewer roads: everything happens in a wider circle. */
+  private get wide(): number { const p = G.player?.position; return p && !town().inCity(p) ? 1.7 : 1 }
   /** A stretch of road near the hero but out of sight. */
   private spot(least: number, fits: (s: Sample) => boolean, tries = 40, aside = 0): Sample | null {
     const p = G.player?.position, { net } = town()
     if (!p) return null
     for (let n = 0; n < tries; n++) {
-      const s = net.random(p, 190, q => !q.lane.street.quiet && q.s > q.lane.cut[0] + 3 && q.s < q.lane.length - q.lane.cut[1] - 3 && fits(q))
+      const s = net.random(p, 190 * this.wide, q => !q.lane.street.quiet && q.s > q.lane.cut[0] + 3 && q.s < q.lane.length - q.lane.cut[1] - 3 && fits(q))
       if (!s) continue
       const q = aside ? net.beside(s, net.hand * aside) : s, d = Math.hypot(q.x - p.x, q.z - p.z)
       if (d < least || (this.time.elapsed > 3 && !this.hidden(q.x, q.z)) || !this.clear(q.x, q.z, 9)) continue
@@ -319,7 +321,7 @@ export default class Traffic extends Behaviour {
       const scene = c.runaway > 0 || c.riders.some(r => r.dead) || c.hitByHero
       const strayed = used && list === this.fleet && !this.routes.has(c), stuck = d > 45 && (this.routes.get(c)?.lost ?? 0) > 12, left = d > (scene ? 150 : 90) && (c.wrecked || !used)
       // Nothing ever goes away before the eyes of the hero.
-      if (d > 215 || y < -3 || (((strayed && !scene && d > 40) || stuck || left) && this.hidden(x, z))) place.call(this, c)
+      if (d > 215 * this.wide || y < -3 || (((strayed && !scene && d > 40) || stuck || left) && this.hidden(x, z))) place.call(this, c)
     }
     for (const n of this.crowd) if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
     for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20))) n.remove()

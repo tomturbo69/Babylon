@@ -108,7 +108,7 @@ export default class Aircraft extends Vehicle {
     if (!flying) { if (ground) { v.x *= 0.9; v.z *= 0.9; body.setLinearVelocity(v) } return }
     const yaw = Math.atan2(f.x, f.z), s = Math.sin(yaw), c = Math.cos(yaw), top = this.spec.top
     // Low over a roof it does not matter; high up the air gets too thin.
-    const rise = this.climb * 11 - Math.max(0, p.y - 190) * 0.4
+    const rise = this.climb * 11 - Math.max(0, p.y - 1300) * 0.4
     goal.set((s * this.throttle * top) + c * this.steer * 16, rise, (c * this.throttle * top) - s * this.steer * 16)
     const k = 1 - Math.exp(-0.75 * dt), ky = 1 - Math.exp(-2.4 * dt)
     v.set(v.x + (goal.x - v.x) * k, v.y + (goal.y - v.y) * ky, v.z + (goal.z - v.z) * k)
@@ -143,7 +143,7 @@ export default class Aircraft extends Vehicle {
     if (!on || share < 0.55) return
     const yaw = Math.atan2(f.x, f.z), bend = clamp(angleDelta(yaw, this.heading) + this.steer * 0.7, -1.2, 1.2)
     let pitch = clamp(this.pitchTo, -0.9, 0.6)
-    if (this.node.position.y > 330) pitch = Math.min(pitch, -0.05)
+    if (this.node.position.y > 1500) pitch = Math.min(pitch, -0.05)
     if (share < 0.95) pitch = Math.min(pitch, -0.12 + share * 0.2)
     if (!this.airborne) { if (pitch < 0.03 || share < 0.95) return; pitch = Math.max(pitch, 0.16) }
     Quaternion.RotationYawPitchRollToRef(yaw + bend * 0.5, -pitch, this.airborne ? -bend * 0.95 : 0, wanted)

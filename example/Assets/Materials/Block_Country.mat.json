@@ -1,0 +1,19 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.9,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Country.pbr.glsl",
+  "shaderParams": {
+    "mapPhoto": "Assets/Textures/Country.png",
+    "grassColor": "Assets/Textures/Grass_c.jpg",
+    "grassDetail": "Assets/Textures/Grass_n.jpg",
+    "sandColor": "Assets/Textures/Sand_c.jpg",
+    "sandDetail": "Assets/Textures/Sand_n.jpg",
+    "rockColor": "Assets/Textures/Rock_c.jpg",
+    "rockDetail": "Assets/Textures/Rock_n.jpg",
+    "floorColor": "Assets/Textures/Forest_c.jpg"
+  }
+}

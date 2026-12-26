@@ -1,6 +1,8 @@
 import { EngineStore, type Scene, type Vector3 } from '@babylonjs/core'
 import { MAP } from './bangkok-map'
 import { BKK } from './bangkok-places'
+import { COUNTRY } from './country-map'
+import { dryLand, landHeight, landReady } from './land'
 import { RAIL } from './bangkok-rail'
 import { WINS } from './bangkok-wins'
 import * as miami from './layout'
@@ -122,6 +124,14 @@ function bangkok(): Town {
     const offsets = MAP.offsets[streets.length]
     streets.push({ a, b, mid, lanes: offsets?.length ?? lanes, one: !!one, kind, width, name: MAP.names[name]!, offsets })
   }
+  // The country around: gates of the town are numbered -1, -2 ...
+  const base = nodes.length, corner = (k: number) => k < 0 ? -1 - k : base + k
+  for (let k = 0; k < COUNTRY.nodes.length; k += 3) nodes.push({ x: COUNTRY.nodes[k]!, y: COUNTRY.nodes[k + 1]!, z: COUNTRY.nodes[k + 2]! })
+  for (const [a, b, lanes, one, kind, width, name, ...m] of COUNTRY.edges as [number, number, number, number, number, number, number, ...number[]][]) {
+    const mid: Spot3[] = []
+    for (let k = 0; k < m.length; k += 3) mid.push({ x: m[k]!, y: m[k + 1]!, z: m[k + 2]! })
+    streets.push({ a: corner(a), b: corner(b), mid, lanes, one: !!one, kind, width, name: COUNTRY.names[name]! })
+  }
   const lamps: LampSpot[] = []
   for (let k = 0; k < MAP.lamps.length; k += 3) { const t = MAP.lamps[k + 2]! * Math.PI / 180; lamps.push({ x: MAP.lamps[k]! + Math.sin(t) * 2, y: 6.2, z: MAP.lamps[k + 1]! + Math.cos(t) * 2 }) }
   for (const [x, z] of miami.FLOODS) lamps.push({ x: x + shift, y: 13.6, z, flood: true })
@@ -131,15 +141,15 @@ function bangkok(): Town {
   for (const [id, p] of Object.entries(BKK.places)) places[id as PlaceId] = p
   const dry = (p: Point) => !BKK.river.some(r => within(p.x, p.z, r))
   return {
-    bangkok: true, places, net: new Net(nodes, streets, -1), walks: new Walks(MAP.paths.map(([closed, ...at]) => ({ closed: !!closed, at: dense(at, !!closed) }))), airfield, shift,
+    bangkok: true, places, net: new Net(nodes, streets, -1), walks: new Walks([...MAP.paths, ...COUNTRY.paths].map(([closed, ...at]) => ({ closed: !!closed, at: dense(at, !!closed) }))), airfield, shift,
     // Side streets are too narrow for that, big ones have a lane for it.
     kerb: (s, bike) => bike ? (s.kind < 5 ? s.width / 2 + 0.7 : null) : s.kind < 5 && s.lanes > 2 ? s.width / 2 - 1.3 : null,
     crowd: { cars: 30, parked: 16, people: 46 }, police: 'ThaiPolice', taxis: ['ThaiTaxi', 'ThaiTaxiDuo', 'TukTuk'], cast: THAI, wins: WINS, winners: THAI.win, starters: BKK.kerbs,
     cars: ['ThaiTaxi', 'WinBike', 'ThaiTaxiDuo', 'Altis', 'WinBike', 'TukTuk', 'ThaiPickup', 'ThaiTaxi', 'DeliveryBike', 'ThaiSuv', 'ThaiTaxiDuo', 'WinBike', 'CityBus', 'ThaiTaxi', 'TukTuk', 'Altis', 'WinBike', 'ThaiTaxi', 'DeliveryBike', 'ThaiPickup', 'ThaiTaxiDuo', 'Altis', 'WinBike', 'ThaiSuv', 'ThaiTaxi', 'TukTuk', 'CityBus', 'WinBike', 'Van', 'ThaiTaxiDuo'],
     standing: ['WinBike', 'ThaiTaxi', 'TukTuk', 'WinBike', 'DeliveryBike', 'Altis', 'WinBike', 'ThaiPickup', 'DeliveryBike', 'TukTuk', 'Superbike', 'ThaiSuv', 'WinBike', 'Enduro', 'ThaiTaxiDuo', 'WinBike'],
-    lampsNear: cells(lamps, 64), inCity, onLand: p => onField(p) || dry(p),
-    ashore: p => { let best: Point = places.start, least = Infinity; for (const l of MAP.paths) for (let k = 1; k < l.length; k += 2) { const d = Math.hypot(l[k]! - p.x, l[k + 1]! - p.z); if (d < least) { least = d; best = { x: l[k]!, z: l[k + 1]! } } } return best },
-    view: { x: -140, z: 80, w: 4400 }, lawn: (x, z) => BKK.green.some(g => within(x, z, g)), goods: BKK.goods, tapes: BKK.tapes,
+    lampsNear: cells(lamps, 64), inCity, onLand: p => onField(p) || (inCity(p) || !landReady() ? dry(p) : landHeight(p.x, p.z) > -1.2),
+    ashore: p => { const land = inCity(p) ? null : dryLand(p); if (land) return land; let best: Point = places.start, least = Infinity; for (const l of MAP.paths) for (let k = 1; k < l.length; k += 2) { const d = Math.hypot(l[k]! - p.x, l[k + 1]! - p.z); if (d < least) { least = d; best = { x: l[k]!, z: l[k + 1]! } } } return best },
+    view: { x: 600, z: 2000, w: 12600 }, lawn: (x, z) => BKK.green.some(g => within(x, z, g)), goods: BKK.goods, tapes: BKK.tapes,
   }
 }
 export { RAIL, MAP, BKK }

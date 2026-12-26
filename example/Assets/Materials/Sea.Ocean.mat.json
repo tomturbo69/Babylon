@@ -1,0 +1,15 @@
+{
+  "color": "#ffffff",
+  "emissive": "#000000",
+  "metallic": 0,
+  "roughness": 0.9,
+  "clearCoat": 0,
+  "alpha": 1,
+  "shader": "Assets/Shaders/Ocean.pbr.glsl",
+  "shaderParams": {
+    "mapPhoto": "Assets/Textures/Country.png",
+    "shallow": "#2ab7a8",
+    "deep": "#0b4668",
+    "mud": "#575238"
+  }
+}

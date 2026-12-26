@@ -1,0 +1,64 @@
+// @name Country road
+// Asphalt with its lines, verges, bridges and steel rails. The colour of a corner says what it belongs to, see tools/land/build.py: red = half the width times 20, green = kind times 20, blue = lanes times 40.
+// Texture coordinates are metres: across from the middle, and along. Emissive red is the amount of night and green how wet it is, both set by DayNight.ts.
+// @texture asphaltColor "Asphalt"
+// @texture asphaltDetail "Asphalt normal and roughness"
+// @texture concreteColor "Concrete"
+// @texture gravelColor "Gravel"
+// @texture grassColor "Grass"
+
+float hash21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float valueNoise(vec2 p) {
+  vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash21(i), hash21(i + vec2(1, 0)), f.x), mix(hash21(i + vec2(0, 1)), hash21(i + vec2(1, 1)), f.x), f.y);
+}
+// A line so wide around a place, no thinner than a pixel but paler instead.
+float stripe(float at, float wide, float w) { float half_ = max(wide * 0.5, w * 0.5); return (1.0 - smoothstep(half_ - w * 0.5, half_ + w * 0.5, abs(at))) * min(1.0, wide / max(w, 0.001)); }
+float dashes(float along, float on, float gap, float w) { float t = on + gap; return mix(smoothstep(on * 0.5 + w * 0.5, on * 0.5 - w * 0.5, abs(mod(along, t) - on * 0.5)), on / t, clamp(w / t * 1.5, 0.0, 1.0)); }
+
+void surface(inout Surface s) {
+  float night = clamp(s.emissive.r, 0.0, 1.0), soak = clamp(s.emissive.g, 0.0, 1.0);
+  vec3 code = s.albedo * 255.0; float half_ = code.r / 20.0; int kind = int(code.g / 20.0), lanes = int(code.b / 40.0 + 0.1);
+  vec3 P = s.worldPosition, n = normalize(s.normal); vec2 g = P.xz; float u = s.uv.x, v = s.uv.y, w = max(fwidth(u), 0.0005), wv = fwidth(v);
+  float broad = valueNoise(g * 0.07), stains = valueNoise(g * 0.45), fine = valueNoise(g * 2.3), rough = 0.9, puddle = 0.0; vec2 bump = vec2(0.0); vec3 c;
+  s.metallic = 0.0; s.emissive = vec3(0.0);
+  if (kind <= 3) {
+    vec2 a = g / 3.0, b = vec2(g.y, -g.x) / 7.7; float blend = smoothstep(0.35, 0.65, valueNoise(g * 0.21));
+    c = mix(texture(asphaltColor, a).rgb, texture(asphaltColor, b).rgb, blend); vec3 d1 = texture(asphaltDetail, a).rgb, d2 = texture(asphaltDetail, b).rgb;
+    bump = mix(d1.xy * 2.0 - 1.0, vec2(1.0 - d2.y * 2.0, d2.x * 2.0 - 1.0), blend); rough = mix(d1.z, d2.z, blend);
+    c *= mix(0.85, 1.25, broad) * (1.0 - 0.22 * smoothstep(0.55, 0.9, stains) - 0.12 * fine);
+    if (half_ < 12.0) {
+      float x = abs(u), free = half_ - 0.45, white = 0.0, yellow = 0.0, lane = kind == 2 ? free / float(max(lanes, 1)) : kind == 3 ? 2.0 * free / float(max(lanes, 1)) : free;
+      // Where wheels roll it is darker and smoother, along the middle of a lane there is oil.
+      float inLane = kind == 3 ? abs(fract((u + free) / lane) - 0.5) * lane : abs(mod(x, lane) - lane * 0.5), wheel = exp(-pow((inLane - 0.78) / 0.32, 2.0));
+      c *= 1.0 - 0.17 * wheel - 0.10 * exp(-inLane * inLane * 9.0) * stains; rough -= 0.06 * wheel;
+      // Cracks filled with tar, and patches.
+      float crack = smoothstep(0.035, 0.0, abs(valueNoise(vec2(u * 0.9, v * 0.16)) - 0.5)) * smoothstep(0.62, 0.8, valueNoise(vec2(v * 0.02, 5.0)));
+      c = mix(c, c * 0.35, crack * clamp(1.0 - w * 12.0, 0.0, 1.0));
+      if (kind > 0) {
+        white = stripe(x - free, 0.13, w);
+        if (kind == 1) yellow = stripe(u, 0.12, w) * dashes(v, 3.0, 6.0, wv);
+        if (kind == 2) { yellow = stripe(x - 0.16, 0.12, w); for (int k = 1; k < 4; k++) if (k < lanes) white = max(white, stripe(x - lane * float(k), 0.12, w) * dashes(v, 3.0, 6.0, wv)); }
+        if (kind == 3) for (int k = 1; k < 5; k++) if (k < lanes) white = max(white, stripe(u + free - lane * float(k), 0.12, w) * dashes(v, 3.0, 6.0, wv));
+      }
+      float wear = 0.62 + 0.38 * smoothstep(0.15, 0.6, fine * 0.6 + stains * 0.5);
+      c = mix(c, vec3(0.62, 0.61, 0.57), white * wear); c = mix(c, vec3(0.70, 0.44, 0.05), yellow * wear); rough = mix(rough, 0.55, max(white, yellow));
+      // The edge crumbles.
+      c = mix(c, c * 0.7, smoothstep(0.28, 0.0, half_ - x) * fine);
+    }
+    puddle = max(soak * smoothstep(0.62 - 0.2 * soak, 0.72 - 0.1 * soak, stains * 0.6 + broad * 0.5), soak * 0.5);
+  } else if (kind == 4) {
+    vec3 stones = texture(gravelColor, g / 2.1).rgb * vec3(0.72, 0.62, 0.50) * (0.75 + 0.4 * fine), grass = texture(grassColor, g / 1.9).rgb * vec3(0.55, 0.78, 0.36);
+    c = mix(stones, grass, smoothstep(0.35, 0.75, (abs(u) - half_) * 0.42 + stains * 0.55)); rough = 0.95; puddle = soak * 0.3 * stains;
+  } else if (kind == 5) {
+    vec2 q = abs(n.y) > 0.6 ? g : vec2(v > 0.0 ? v : g.x + g.y, P.y); c = texture(concreteColor, q / 2.6).rgb * vec3(0.80, 0.78, 0.73) * mix(0.72, 1.08, valueNoise(q * vec2(0.5, 0.11)));
+    c *= 1.0 - 0.45 * smoothstep(0.55, 0.9, valueNoise(vec2(q.x * 1.7, P.y * 0.18))) * step(abs(n.y), 0.6); rough = 0.88;
+  } else {
+    c = vec3(0.52, 0.54, 0.55) * (0.85 + 0.25 * fine); c = mix(c, vec3(0.26, 0.12, 0.05), smoothstep(0.80, 0.95, stains) * 0.6); s.metallic = 0.75; rough = 0.42;
+    // Reflectors every twenty metres.
+    float cat = step(abs(mod(v, 20.0) - 0.06), 0.06) * step(0.5, fract(P.y * 0.5 + 0.25)); c = mix(c, vec3(0.9, 0.35, 0.05), cat); s.emissive += vec3(0.5, 0.18, 0.02) * cat * night;
+  }
+  c *= 1.0 - 0.42 * puddle; rough = mix(rough, 0.07, puddle); bump *= 1.0 - puddle;
+  s.albedo = c; s.roughness = clamp(rough, 0.05, 1.0);
+  if (n.y > 0.5) s.normal = normalize(n + vec3(bump.x * 0.8, 0.0, bump.y * 0.8) * clamp(1.2 - w * 4.0, 0.0, 1.0));
+}

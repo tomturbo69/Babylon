@@ -105,7 +105,9 @@ export default class CameraRig extends Behaviour {
     this.distance = free < this.distance ? free : damp(this.distance, free, 6, dt)
     const node = this.node
     node.position.copyFrom(focus); f.scaleAndAddToRef(-this.distance, node.position)
-    if (node.position.y < 0.3) node.position.y = 0.3
+    if (node.position.y < -0.9) node.position.y = -0.9
+    // Far away things need the depth buffer more than the bonnet does.
+    camera.minZ = pilot ? 0.7 : car ? 0.3 : 0.15
 
     this.tremor = Math.max(0, this.tremor - dt * 1.6)
     const s = this.tremor ** 2 * 0.12, t = this.time.elapsed * 40

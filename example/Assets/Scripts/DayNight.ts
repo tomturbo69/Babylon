@@ -98,7 +98,7 @@ export default class DayNight extends Behaviour {
     if (G.started) rain.update(dt, eye, Color3.Lerp(new Color3(0.55, 0.60, 0.66), new Color3(0.16, 0.16, 0.22), this.night))
     const haze = mix('fog'), grey = (haze.r + haze.g + haze.b) / 3 * 0.86
     scene.fogColor.copyFrom(Color3.Lerp(haze, new Color3(grey * 0.96, grey, grey * 1.05), wet * 0.85))
-    scene.fogDensity = 0.0008 + 0.0013 * wet
+    scene.fogDensity = town().bangkok ? 0.00017 + 0.0015 * wet : 0.0008 + 0.0013 * wet
     // Reflections come from a photograph of a similar sky.
     const moon = this.night > 0.9
     const wanted = moon ? IBL.night : wet > 0.5 && this.night < 0.5 ? IBL.rain : dusk > 0.45 || this.night > 0.3 ? IBL.dusk : IBL.day
@@ -106,7 +106,7 @@ export default class DayNight extends Behaviour {
       this.ibl = wanted
       void this.world.setEnvironment({
         clearColor: '#9cc4e0', ambientIntensity: 0.12, ambientColor: '#dfeaff', iblIntensity: 0.95, iblTexture: wanted, skybox: false,
-        fog: { enabled: true, color: '#b4cbdc', density: 0.0008 },
+        fog: { enabled: true, color: '#b4cbdc', density: scene.fogDensity },
       })
     }
     this.turnReflections(moon ? MOON : 0.55 * Math.PI + 0.9 * Math.PI * clamp(angle / Math.PI, 0, 1))
