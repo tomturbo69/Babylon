@@ -84,6 +84,7 @@ export default class Vehicle extends Behaviour implements Target {
   private skid = 0
   private smoke = 0
   private lastHitBy: Attacker = 'world'
+  get hitByHero(): boolean { return this.lastHitBy === 'player' }
   private engine: Engine | null = null
   private motor!: Motor
   private near = 0
@@ -270,6 +271,7 @@ export default class Vehicle extends Behaviour implements Target {
     this.wake()
     this.health = this.spec.health
     this.wrecked = false
+    this.lastHitBy = 'world'
     this.fuse = this.throttle = this.steer = this.flipped = 0
     this.handbrake = true
     this.siren = false

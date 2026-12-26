@@ -314,8 +314,12 @@ export default class Traffic extends Behaviour {
     this.staff()
     for (const [list, place] of [[this.fleet, this.placeCar], [this.standing, this.park]] as const) for (const c of list) {
       if (c.keep || c === player.car) continue
-      const d = flatDistance(c.node.position, player.position), used = list === this.standing || c.driver === 'traffic'
-      if (d > 215 || (used && list === this.fleet && !this.routes.has(c)) || c.node.position.y < -3 || (d > 45 && (this.routes.get(c)?.lost ?? 0) > 12 && this.hidden(c.node.position.x, c.node.position.z)) || (d > 90 && (c.wrecked || !used) && this.hidden(c.node.position.x, c.node.position.z))) place.call(this, c)
+      const { x, y, z } = c.node.position, d = flatDistance(c.node.position, player.position), used = list === this.standing || c.driver === 'traffic'
+      // It rolls on with a dead driver, or the hero has shot at it: it stays where it is for a good while.
+      const scene = c.runaway > 0 || c.riders.some(r => r.dead) || c.hitByHero
+      const strayed = used && list === this.fleet && !this.routes.has(c), stuck = d > 45 && (this.routes.get(c)?.lost ?? 0) > 12, left = d > (scene ? 150 : 90) && (c.wrecked || !used)
+      // Nothing ever goes away before the eyes of the hero.
+      if (d > 215 || y < -3 || (((strayed && !scene && d > 40) || stuck || left) && this.hidden(x, z))) place.call(this, c)
     }
     for (const n of this.crowd) if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
     for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20))) n.remove()
