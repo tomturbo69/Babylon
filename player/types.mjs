@@ -11,8 +11,9 @@ export function writeTypes(root, outDir) {
     noEmit: false, declaration: true, emitDeclarationOnly: true, stripInternal: true, outDir: '/types', rootDir: root,
   }
   const program = ts.createProgram([path.join(src, 'index.ts')], options)
-  const files = new Map()
-  const emitted = program.emit(undefined, (name, text) => files.set(path.basename(name, '.d.ts'), text), undefined, true)
+  // By path without ending, since folders may contain files of the same name.
+  const files = new Map(), start = '/types/packages/runtime/src/index'
+  const emitted = program.emit(undefined, (name, text) => files.set(name.replace(/\.d\.ts$/, ''), text), undefined, true)
   const errors = emitted.diagnostics.filter(d => d.category === ts.DiagnosticCategory.Error)
   if (errors.length) throw new Error(ts.formatDiagnostics(errors, { getCanonicalFileName: f => f, getCurrentDirectory: () => root, getNewLine: () => '\n' }))
 
@@ -21,16 +22,16 @@ export function writeTypes(root, outDir) {
   const publicNames = new Set(checker.getExportsOfModule(checker.getSymbolAtLocation(index)).map(s => s.name))
 
   // Emit is per file; follow relative imports from index so only used modules are included.
-  const imports = new Map(), all = [], seen = new Set(['index'])
-  const queue = ['index']
+  const imports = new Map(), all = [], seen = new Set([start])
+  const queue = [start]
   while (queue.length) {
-    const text = files.get(queue.shift())
+    const at = queue.shift(), text = files.get(at)
+    if (text === undefined) throw new Error(`No declarations for ${at}`)
     const file = ts.createSourceFile('m.d.ts', text, ts.ScriptTarget.Latest, true)
     for (const s of file.statements) {
       const from = (ts.isImportDeclaration(s) || ts.isExportDeclaration(s)) && s.moduleSpecifier ? s.moduleSpecifier.text : null
       if (from?.startsWith('.')) {
-        const name = path.basename(from)
-        if (!files.has(name)) throw new Error(`No declarations for ${from}`)
+        const name = path.posix.join(path.posix.dirname(at), from)
         if (!seen.has(name)) { seen.add(name); queue.push(name) }
         continue
       }
@@ -48,12 +49,19 @@ export function writeTypes(root, outDir) {
       const names = ts.isVariableStatement(s) ? s.declarationList.declarations.map(d => d.name.getText()) : [s.name?.text]
       const exported = names.some(n => publicNames.has(n))
       const body = s.getFullText().replace(/^(\s*(?:\/\*[\s\S]*?\*\/\s*|\/\/.*\n\s*)*)(?:export\s+)?(?:declare\s+)?/, (_, lead) => lead + (exported ? 'export ' : ''))
-      all.push({ names, exported, body: body.trim() })
+      all.push({ names, exported, body: body.trim(), at })
     }
   }
   // Keep public declarations and whatever they mention; engine internals would only clutter completion.
   const kept = new Set(all.filter(d => d.exported)), known = new Map(all.flatMap(d => d.names.map(n => [n, d])))
   for (const d of kept) for (const [word] of d.body.matchAll(/[A-Za-z_$][\w$]*/g)) if (known.has(word)) kept.add(known.get(word))
+  // Everything ends up in one module, where equal names of two files would silently become one.
+  const owners = new Map()
+  for (const d of all) for (const n of d.names) {
+    if (!publicNames.has(n) && !kept.has(d)) continue
+    if (owners.has(n) && owners.get(n) !== d.at) throw new Error(`${n} is declared in both ${owners.get(n)} and ${d.at}. Rename one of them.`)
+    owners.set(n, d.at)
+  }
   const bodies = all.filter(d => kept.has(d)).map(d => d.body)
   const bySpec = Map.groupBy(imports, ([, i]) => i.spec)
   const used = bodies.join('\n')

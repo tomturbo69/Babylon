@@ -46,6 +46,8 @@ fn fixture() -> Fixture {
         put(&web, &format!("{variant}/assets/p.js"), "console.log('player');".repeat(100));
         put(&web, &format!("{variant}/assets/p.js.map"), "{}");
     }
+    put(&web, "server/server.mjs", "console.log('server');".repeat(100));
+    put(&web, "server/HavokPhysics.wasm", b"\0asm");
     put(base, "studio-player.exe", b"MZ fake player");
     let tools = Toolchain { web_player: web, player_exe: base.join("studio-player.exe") };
     Fixture { out: base.join("out"), project, tools, _tmp: tmp }
@@ -111,6 +113,84 @@ fn desktop_build_is_one_executable() {
     let pak = studio_pak::Pak::open(Path::new(&result.entry)).unwrap().expect("pak");
     assert!(pak.get("index.html").unwrap().is_some() && pak.get("game/manifest.json").unwrap().is_some());
     assert!(pak.get("assets/p.js").unwrap().unwrap().encoding == Encoding::Brotli);
+}
+
+#[test]
+fn server_build_has_the_program_and_no_pictures_or_sounds() {
+    let f = fixture();
+    put(f.root(), "Assets/Hum.wav", [0u8; 100]);
+    put(f.root(), "Assets/Warm.cube", "LUT_3D_SIZE 2\n");
+    put(f.root(), "Assets/M.mat.json", r#"{ "albedoTexture": "Assets/Big.png", "sound": "Assets/Hum.wav", "lut": "Assets/Warm.cube", "gone": "Assets/Gone.png" }"#);
+    let result = f.build(Target::Server, &f.out).unwrap();
+    assert!(result.ok, "{:?}", result.diagnostics);
+    assert_eq!((result.player.as_str(), result.diagnostics.len()), ("server", 1), "a missing file is still reported: {:?}", result.diagnostics);
+    assert!(Path::new(&result.entry).is_file() && result.entry.ends_with(server::START));
+
+    let mut files = Vec::new();
+    list_files(&f.out, "", &mut files).unwrap();
+    files.sort();
+    assert_eq!(files, [output::MARKER, "HavokPhysics.wasm", "README.txt", "game/Assets/M.mat.json", "game/Assets/Main.scene.json", "game/Assets/Scripts/Spin.ts.js", "game/Assets/Scripts/util.ts.js", "game/manifest.json", "package.json", "server.mjs", "start.cmd", "start.sh"]);
+    let read = |path: &str| fs::read_to_string(f.out.join(path)).unwrap();
+    let manifest: serde_json::Value = serde_json::from_str(&read("game/manifest.json")).unwrap();
+    assert_eq!(manifest["assets"].as_array().unwrap().len(), 4);
+    let package: serde_json::Value = serde_json::from_str(&read("package.json")).unwrap();
+    // Without "module" Node.js would take the scripts of the game for the old kind.
+    assert_eq!((&package["type"], &package["name"]), (&"module".into(), &"my-game-server".into()));
+    assert!(!read("start.sh").contains('\r') && read("start.cmd").matches('\n').count() == read("start.cmd").matches("\r\n").count());
+    assert!(read("README.txt").contains("My Game"));
+    #[cfg(unix)]
+    assert!(std::os::unix::fs::PermissionsExt::mode(&fs::metadata(f.out.join("start.sh")).unwrap().permissions()) & 0o111 != 0);
+    assert!(!f.leftovers());
+
+    fs::remove_file(f.tools.web_player.join("server/server.mjs")).unwrap();
+    assert!(f.build(Target::Server, &f.out).unwrap_err().0.contains("server is missing"));
+}
+
+/// Pictures inside models shrink to nothing; the shape stays, because colliders are made from it.
+#[test]
+fn server_build_keeps_the_shape_of_models() {
+    let f = fixture();
+    let data = |bytes: &[u8]| base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes);
+    let shape: Vec<u8> = (0..36).collect();
+    put(f.root(), "Assets/Rock.gltf", format!(r#"{{"asset":{{"version":"2.0"}},"buffers":[{{"byteLength":36,"uri":"data:application/octet-stream;base64,{}"}}],"images":[{{"uri":"data:image/png;base64,{}"}},{{"uri":"Big.png"}}]}}"#, data(&shape), data(&png(64, 64))));
+    put(f.root(), "Assets/M.mat.json", r#"{ "model": "Assets/Rock.gltf" }"#);
+    let result = f.build(Target::Server, &f.out).unwrap();
+    assert!(result.ok && result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let model: serde_json::Value = serde_json::from_slice(&fs::read(f.out.join("game/Assets/Rock.gltf")).unwrap()).unwrap();
+    assert!(model["buffers"][0]["uri"].as_str().unwrap().ends_with(&data(&shape)));
+    let picture = model["images"][0]["uri"].as_str().unwrap().split_once(',').unwrap().1;
+    let picture = base64::Engine::decode(&base64::engine::general_purpose::STANDARD, picture).unwrap();
+    assert_eq!(image::load_from_memory(&picture).unwrap().width(), 1);
+    assert!(!f.out.join("game/Assets/Big.png").exists());
+}
+
+/// Runs the real server when Node.js is there and `pnpm build:server` has been run.
+#[test]
+fn server_build_starts_and_runs_the_scripts() {
+    use std::io::BufRead;
+    let real = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../dist-player/server");
+    if !real.join("server.mjs").is_file() || std::process::Command::new("node").arg("--version").output().is_err() {
+        eprintln!("SKIPPED: Node.js or dist-player/server is missing");
+        return;
+    }
+    let f = fixture();
+    for file in fs::read_dir(real).unwrap().flatten() {
+        fs::copy(file.path(), f.tools.web_player.join("server").join(file.file_name())).unwrap();
+    }
+    assert!(f.build(Target::Server, &f.out).unwrap().ok);
+    let mut server = std::process::Command::new("node").args(["server.mjs", "--bind", "127.0.0.1", "--port", "0"]).current_dir(&f.out)
+        .stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::inherit()).spawn().unwrap();
+    let mut said = Vec::new();
+    for line in std::io::BufReader::new(server.stdout.take().unwrap()).lines().map_while(Result::ok) {
+        said.push(line);
+        if said.last().unwrap().contains("Listening on 127.0.0.1:") { break; }
+    }
+    let _ = server.kill();
+    let _ = server.wait();
+    let said = said.join("\n");
+    assert!(said.contains("Listening on 127.0.0.1:"), "{said}");
+    // half(2) + Vector3.Up().y, so its import, its field and Babylon were there.
+    assert!(said.lines().any(|l| l.ends_with(" 2") || l.ends_with(": 2")), "{said}");
 }
 
 /// Uses the release player when it has been built (`cargo build --release -p studio-player`).

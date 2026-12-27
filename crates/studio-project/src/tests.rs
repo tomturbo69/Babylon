@@ -139,6 +139,12 @@ fn create_open_and_settings() {
     assert_eq!(get(&p, "tsconfig.json"), "{}");
     let s = p.settings().unwrap();
     assert_eq!((&s["window"]["width"], &s["custom"]), (&json!(1280), &json!(5)));
+    assert_eq!((&s["network"]["port"], &s["network"]["iceServers"]), (&json!(7777), &json!([])));
+    let mut stun = s.clone();
+    stun["network"] = json!({ "topology": "peer", "iceServers": ["stun:a:1"] });
+    p.save_settings(&stun).unwrap();
+    let read = p.settings().unwrap();
+    assert_eq!((&read["network"]["topology"], &read["network"]["iceServers"], &read["network"]["maxPlayers"]), (&json!("peer"), &json!(["stun:a:1"]), &json!(8)));
     p.save_settings(&s).unwrap();
     assert!(p.save_settings(&json!({"formatVersion": 1})).is_err());
     let mut evil = s.clone();

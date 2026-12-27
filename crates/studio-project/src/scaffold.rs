@@ -17,6 +17,11 @@ pub fn default_settings(name: &str) -> Value {
         "window": { "title": name, "width": 1280, "height": 720, "fullscreen": false, "resizable": true },
         "rendering": { "antialias": true, "maxPixelRatio": 2 },
         "physics": { "gravity": { "x": 0, "y": -9.81, "z": 0 }, "fixedTimeStep": 1.0 / 60.0 },
+        // No STUN servers: asking one tells a stranger who plays, so that is for the author of the game to decide.
+        "network": {
+            "topology": "server", "server": "", "port": 7777, "maxPlayers": 8, "sendRate": 20, "interpolation": 0.1, "maxBytes": 131072,
+            "clientObjects": true, "direct": true, "iceServers": []
+        },
         "build": { "includeAllAssets": false, "maxTextureSize": 2048, "icon": "" }
     })
 }

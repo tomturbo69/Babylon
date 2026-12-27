@@ -1,8 +1,9 @@
-//! Export a project as a web folder or a standalone executable.
+//! Export a project as a web folder, a standalone executable or a dedicated server.
 mod branding;
 mod model;
 mod output;
 mod process;
+mod server;
 
 use output::{display_path, Staging};
 use process::{diagnostic, is_declaration, published_path};
@@ -19,7 +20,7 @@ use studio_project::{AssetType, Project};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Target { Web, Desktop }
+pub enum Target { Web, Desktop, Server }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,7 +37,7 @@ pub struct BuildResult {
     pub duration_ms: u64, pub player: String, pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Installed resources: `web_player` holds `lean/`, `full/` and `lean-names.json`; `player_exe` is studio-player.
+/// Installed resources: `web_player` holds `lean/`, `full/`, `lean-names.json` and, for dedicated servers, `server/`; `player_exe` is studio-player.
 #[derive(Debug, Clone)]
 pub struct Toolchain { pub web_player: PathBuf, pub player_exe: PathBuf }
 
@@ -76,7 +77,10 @@ pub fn build(project: &Project, tools: &Toolchain, options: &BuildOptions, on_ev
         on_event(BuildEvent::Diagnostic { diagnostic: d.clone() });
     }
 
-    let (player, player_dir) = choose_player(tools, compiled.babylon_names.as_ref())?;
+    let (player, player_dir) = if options.target == Target::Server { server::program(tools)? } else { choose_player(tools, compiled.babylon_names.as_ref())? };
+    if options.target == Target::Server {
+        assets.paths.retain(|path| !server::is_useless(path));
+    }
     let mut result = BuildResult {
         ok: false, out_dir: display_path(&out_dir), entry: String::new(), files: 0, total_bytes: 0, compressed_bytes: 0,
         duration_ms: 0, player: player.into(), diagnostics,
@@ -91,7 +95,11 @@ pub fn build(project: &Project, tools: &Toolchain, options: &BuildOptions, on_ev
     let sink = Sink { staging: &staging, options, paths: Mutex::default(), entries: Mutex::default(), files: AtomicUsize::new(0), total: AtomicU64::new(0), compressed: AtomicU64::new(0) };
 
     step("Processing assets", 0.25);
-    let max_texture = settings.pointer("/build/maxTextureSize").and_then(|v| v.as_u64()).map_or(0, |v| u32::try_from(v).unwrap_or(u32::MAX));
+    let max_texture = match options.target {
+        // Nobody sees the pictures inside models, which are most of their size.
+        Target::Server => 1,
+        _ => settings.pointer("/build/maxTextureSize").and_then(|v| v.as_u64()).map_or(0, |v| u32::try_from(v).unwrap_or(u32::MAX)),
+    };
     let work = assets.paths.len().max(1);
     let done = AtomicUsize::new(0);
     let warnings: Vec<Diagnostic> = assets.paths.par_iter().map(|path| {
@@ -105,14 +113,15 @@ pub fn build(project: &Project, tools: &Toolchain, options: &BuildOptions, on_ev
         if n * 20 / work != (n - 1) * 20 / work {
             step(&format!("Processing assets ({n}/{work})"), 0.25 + 0.4 * n as f32 / work as f32);
         }
-        Ok(warning)
+        // On a server it does not matter that a picture kept its size.
+        Ok(warning.filter(|_| options.target != Target::Server))
     }).collect::<Result<Vec<_>, BuildError>>()?.into_iter().flatten().collect();
     for d in &warnings {
         on_event(BuildEvent::Diagnostic { diagnostic: d.clone() });
     }
     result.diagnostics.extend(warnings);
 
-    step("Adding the player", 0.66);
+    step(if options.target == Target::Server { "Adding the server" } else { "Adding the player" }, 0.66);
     let mut player_files = Vec::new();
     list_files(&player_dir, "", &mut player_files).map_err(fail("Cannot read the web player"))?;
     player_files.retain(|f| !f.ends_with(".map"));
@@ -131,6 +140,12 @@ pub fn build(project: &Project, tools: &Toolchain, options: &BuildOptions, on_ev
     if let (Target::Web, Some(icon)) = (options.target, &icon) {
         sink.add("favicon.png", icon.png(256).map_err(|e| BuildError(format!("Cannot write the favicon: {e}")))?)?;
     }
+    if options.target == Target::Server {
+        for (path, text) in server::extras(&settings) {
+            sink.add(path, text.into_bytes())?;
+        }
+        server::make_executable(&staging.path(server::START_SH)).map_err(fail("Cannot write start.sh"))?;
+    }
     let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs());
     let manifest = serde_json::json!({ "settings": settings, "builtAt": process::iso_time(now), "assets": assets.paths });
     sink.add("game/manifest.json", manifest.to_string().into_bytes())?;
@@ -142,6 +157,7 @@ pub fn build(project: &Project, tools: &Toolchain, options: &BuildOptions, on_ev
 
     let entry = match options.target {
         Target::Web => "index.html".to_owned(),
+        Target::Server => server::START.to_owned(),
         Target::Desktop => {
             step("Writing the executable", 0.9);
             entries.sort_by(|a, b| a.path.cmp(&b.path));
@@ -420,7 +436,8 @@ impl Sink<'_> {
         if !self.paths.lock().unwrap_or_else(|e| e.into_inner()).insert(path.to_owned()) {
             return Err(BuildError(format!("Two files would be published as {path}. Rename one of them.")));
         }
-        let small = if self.options.compress { process::brotli(path, &data) } else { None };
+        // Compressed copies are for web hosts; a server reads its files from disk.
+        let small = if self.options.compress && self.options.target != Target::Server { process::brotli(path, &data) } else { None };
         self.files.fetch_add(1, Ordering::Relaxed);
         self.total.fetch_add(data.len() as u64, Ordering::Relaxed);
         self.compressed.fetch_add(small.as_ref().unwrap_or(&data).len() as u64, Ordering::Relaxed);

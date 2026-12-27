@@ -1,5 +1,5 @@
 import { Engine } from '@babylonjs/core/Engines/engine'
-import { AssetSource, installHostGlobals, World } from '@studio/runtime'
+import { AssetSource, installHostGlobals, parseLaunch, World, type NetProgram } from '@studio/runtime'
 import { pauseWhileHidden } from './visibility'
 import type { GameManifest, SceneDoc } from '@studio/runtime/types'
 
@@ -24,6 +24,12 @@ function pixelRatio(max: number): number {
   return Math.min(window.devicePixelRatio || 1, max || 1, cap ?? Infinity)
 }
 
+/** The desktop build can open a server for others; a web page cannot. */
+function program(): NetProgram | null {
+  const host = (globalThis as { studioHost?: Partial<NetProgram> }).studioHost
+  return host?.openServer && host.closeServer ? host as NetProgram : null
+}
+
 export async function startPlayer(babylon: object): Promise<void> {
   try {
     installHostGlobals(babylon)
@@ -42,14 +48,18 @@ export async function startPlayer(babylon: object): Promise<void> {
     } catch { throw new Error('This device or browser does not support WebGL 2, which the game needs.') }
     if (engine.webGLVersion < 2) throw new Error('This device or browser does not support WebGL 2, which the game needs.')
 
-    const resize = () => { engine.setHardwareScalingLevel(1 / pixelRatio(settings.rendering.maxPixelRatio)); engine.resize() }
+    const launch = parseLaunch(location.search), dedicated = launch?.role === 'server'
+    // Nobody looks at a server, but scripts, physics and loading are tied to frames, so a few small ones are drawn.
+    if (dedicated) engine.maxFPS = Math.min(60, Math.max(30, settings.network?.sendRate ?? 0))
+    const resize = () => { engine.setHardwareScalingLevel(dedicated ? 8 : 1 / pixelRatio(settings.rendering.maxPixelRatio)); engine.resize() }
     resize()
     new ResizeObserver(resize).observe(canvas)
 
     const world = await World.create({
-      engine, canvas, assets, mode: 'play', settings,
+      engine, canvas, assets, mode: 'play', settings, launch, program: program(),
       onLog: (level, message) => console[level](message),
     })
+    if (dedicated) world.detail = 0.1
     progress(0.4)
     await world.load(await assets.json<SceneDoc>(settings.startScene))
     progress(0.8)
@@ -57,11 +67,12 @@ export async function startPlayer(babylon: object): Promise<void> {
     // Render behind the loading screen until shaders are compiled and scripts have created their first prefabs.
     progress(0.9)
     world.tick()
-    engine.runRenderLoop(() => world.tick())
+    // Already here: a server may be started in a hidden window.
+    const hidden = pauseWhileHidden(world, () => { engine.beginFrame(); world.tick(); engine.endFrame() })
+    engine.runRenderLoop(() => { if (!hidden.running) world.tick() })
     while (!world.warm) await new Promise(r => setTimeout(r, 30))
     progress(1)
 
-    pauseWhileHidden(world)
     window.addEventListener('pagehide', e => { if (!e.persisted) { world.dispose(); engine.dispose() } })
     el('screen').className = 'done'
     canvas.focus({ preventScroll: true })

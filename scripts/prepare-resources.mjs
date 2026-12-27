@@ -1,5 +1,5 @@
 // Collects everything the editor ships besides its own binary into src-tauri/resources.
-// Rebuilds the web and native players only when their sources changed.
+// Rebuilds the web and native players and the dedicated server only when their sources changed.
 import { execFileSync, execSync } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -51,14 +51,14 @@ function prune(copy, original) {
 
 console.log('Preparing editor resources')
 
-// Web player (lean and full) and the script API typings.
+// Web player (lean and full), dedicated server and the script API typings.
 const dist = join(root, 'dist-player')
 const stamp = join(dist, 'lean-names.json')
-const sources = ['packages', 'player', 'package.json', 'pnpm-lock.yaml'].map(p => join(root, p))
-if (!existsSync(stamp) || !existsSync(join(dist, 'types/studio.d.ts')) || newest(sources) > statSync(stamp).mtimeMs) {
+const sources = ['packages', 'player', 'server', 'package.json', 'pnpm-lock.yaml'].map(p => join(root, p))
+if (!existsSync(stamp) || !existsSync(join(dist, 'types/studio.d.ts')) || !existsSync(join(dist, 'server/server.mjs')) || newest(sources) > statSync(stamp).mtimeMs) {
   execSync('pnpm run build:player', { cwd: root, stdio: 'inherit' })
 }
-for (const part of ['lean', 'full', 'lean-names.json']) mirror(join(dist, part), join(out, 'web-player', part))
+for (const part of ['lean', 'full', 'server', 'lean-names.json']) mirror(join(dist, part), join(out, 'web-player', part))
 mirror(join(dist, 'types/studio.d.ts'), join(out, 'types/studio.d.ts'))
 mirror(join(root, 'node_modules/babylonjs/babylon.d.ts'), join(out, 'types/babylon.d.ts'))
 
