@@ -35,6 +35,8 @@ The editor must be running with a project open while Claude works. If it isn't, 
 - Scene changes appear in the editor at once, and each one is a single undo step. Nothing is written to the scene file until `save_all` (or you press Ctrl+S).
 - File tools write to disk directly. `delete_path` moves things to the recycle bin, and `rename_path` updates references, exactly as in the Project panel.
 - Scene tools are refused while Play is running.
+- `build_game` makes a web folder, a desktop program or a dedicated server for [network games](NETWORKING.md) (`web`, `desktop`, `server`).
+- `create_entity` and `update_entity` take every component, `network` included. Scripts connect the players; the number of players of a test is chosen beside the Play button.
 - Every call is listed in the Console as "Claude: <tool>".
 
 ## Safety

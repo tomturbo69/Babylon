@@ -8,11 +8,13 @@ so what plays in the editor is what ships.
 crates/studio-compile   TS/JS -> ES module, script field analysis, *.pbr.glsl compiler (pure functions, no I/O)
 crates/studio-project   Project: sandboxed file ops, settings, starter project, legacy import, references, search, thumbnails
 crates/studio-pak       Pak archive: writer, reader, append to / find in an executable
-crates/studio-build     Export pipeline: web folder and standalone executable
-crates/studio-player    Small wry/tao window that serves an embedded pak (no Tauri, no editor code)
+crates/studio-build     Export pipeline: web folder, standalone executable and dedicated server
+crates/studio-player    Small wry/tao window that serves an embedded pak (no Tauri, no editor code); command line and relay for playing together
+crates/studio-relay     Relay for network games: library and small server, the Rust twin of packages/runtime/src/net/relay.ts
 src-tauri               Commands, project:// protocol, watcher, LSP broker, preview server, AI, credential store
-packages/runtime        @studio/runtime: World, materials, shaders, physics, input, audio, Behaviour
+packages/runtime        @studio/runtime: World, materials, shaders, physics, input, audio, Behaviour, networking
 player                  Vite entry that turns the runtime into the web player ("lean" and "full" variants)
+server                  Dedicated server for Node.js: runs a build without a screen, or only the relay
 starter                 Starter project content, embedded into studio-project
 src                     Editor UI
 ```
@@ -70,14 +72,14 @@ void surface(inout Surface s) { s.albedo *= tint; s.emissive += tint * helper(s.
 
 ## Runtime API (`@studio/runtime`)
 - `class World` (`packages/runtime/src/world.ts`):
-  `static create(opts: WorldOptions): Promise<World>`; `WorldOptions = { engine: AbstractEngine; canvas: HTMLCanvasElement; assets: AssetSource; mode: 'edit' | 'play'; settings: ProjectSettings; onLog?(level: 'info'|'warn'|'error', message: string, source?: {path?: string; entityId?: string}): void }`
+  `static create(opts: WorldOptions): Promise<World>`; `WorldOptions = { engine: AbstractEngine; canvas: HTMLCanvasElement; assets: AssetSource; mode: 'edit' | 'play'; settings: ProjectSettings; onLog?(level: 'info'|'warn'|'error', message: string, source?: {path?: string; entityId?: string}): void; launch?: NetLaunch | null; program?: NetProgram | null }`
   `scene: Scene`; `load(doc: SceneDoc): Promise<void>`; `applyEntity(def: EntityDef): Promise<void>` (create or minimal in-place update; transform/material/light/camera
   edits never rebuild the mesh); `removeEntity(id)`; `setEnvironment(env)`; `prepareEnvironment(iblTexture)` (loads and keeps an environment texture, so that `setEnvironment` switches to it without a pause); `detail: number` (0.1 to 1, for a graphics setting of the game: shortens draw distances and sun shadows, below 0.75 no ambient occlusion and sun shafts); `sight: number` (0.1 to 10, multiplies draw distances only, e.g. for the view from a mountain or an aeroplane); `getNode(id): TransformNode | undefined`; `entityIdOf(node: Node): string | null`;
   `invalidateAsset(path)` (reload a changed material/texture/shader/model everywhere it is used); `start(): Promise<void>` (play mode: physics, scripts, audio, main camera);
   `paused: boolean`; `tick()` (advance and render one frame); `stats(): {fps, drawCalls, meshes, triangles}`; `dispose()`.
   Physics and scripts exist only in play mode. In edit mode the host supplies `scene.activeCamera`.
 - `class AssetSource { constructor(base: string); url(path): string; json<T>(path): Promise<T>; invalidate(path) }` (`assets.ts`)
-- `abstract class Behaviour` (`behaviour.ts`): `entity: Entity`, `world`, `scene`, `input`, `time`, `node`, `body`, `light`, `camera`; hooks `onStart`, `onUpdate(dt)`,
+- `abstract class Behaviour` (`behaviour.ts`): `entity: Entity`, `world`, `scene`, `net`, `input`, `time`, `node`, `body`, `light`, `camera`; hooks `onStart`, `onUpdate(dt)`,
   `onFixedUpdate(dt)`, `onLateUpdate(dt)`, `onCollisionEnter(other: Entity, info)`, `onCollisionExit(other)`, `onTriggerEnter(other)`, `onTriggerExit(other)`, `onDestroy`; helpers `log`,
   `instantiate(prefabPath, position?)`, `destroy(entity?)`, `find(name)`, `findByTag(tag)`, `loadScene(path)`, `onCleanup(fn)`, `startCoroutine(gen)`.
 - `installHostGlobals(babylon: object)` sets `globalThis.__STUDIO__ = { babylon, runtime }`.
@@ -131,6 +133,37 @@ junction leaves over. Streets lifted on purpose are left alone.
 While playing, `bundles.ts` copies static generated buildings of a neighbourhood into one mesh per material (textures included, for meshes that exist only once), and parts with a `far` distance
 (window frames, railings) are not drawn beyond it. The scene `example/Assets/Scenes/Streets.scene.json` shows all of it; `example/tools/build-streets.mjs` builds it through MCP.
 
+## Networking
+
+User guide, security and the relay protocol: `docs/NETWORKING.md`. Everything is in `packages/runtime/src/net/`; nothing outside it knows how messages travel.
+
+| Module | Task |
+|---|---|
+| `relay.ts` | `Relay`: rooms and passing on, pure logic without sockets. Runs in the page (`local:`), in `server/` behind `gate.ts`, and as `crates/studio-relay` in Rust |
+| `transport.ts` | `NetTransport`, a place in a room; `RelayTransport` over a WebSocket or within the page; `registerNetTransport` |
+| `rtc.ts` | `DirectTransport` around it for rooms of equals: WebRTC where possible, the relay otherwise, numbered messages so that a change of way loses nothing |
+| `session.ts` | `NetSession`, `world.net`: players, objects, ownership, calls, shared values, snapshots, prediction, checks of a server |
+| `object.ts`, `wire.ts` | `NetObject`: fields, versions, display in the past. Binary encoding, field types |
+| `launch.ts` | `parseLaunch` (address of the page) and `NetProgram` (`openServer`, `closeServer`), which the desktop player offers as `studioHost` |
+
+**Each frame** (`World.tick`): `net.update()` takes in messages and moves what others control; then the scripts and the physics, with `net.fixed(dt)` before and `net.stepped()` after each step for prediction; then `net.flush()` collects changes and sends them `sendRate` times a second. Update and flush also run while the game is paused.
+`PlaySession` implements `NetStage` (create, destroy, hand bodies over); `World` implements `NetWorld`. The session outlives scenes: `enter`, `entered` and `exit` mark their change, and objects are only exchanged with members who are in the same scene, counted by `sceneNumber`.
+
+**Invariants**
+- One side is the authority for an object (`NetObject.holder`): its owner with `authority: 'owner'`, otherwise the host. Only it sends state. `epoch` counts changes of owner, so late messages of an earlier one are recognised.
+- Reliable messages carry events (spawn, owner, call, state); snapshots are unreliable and hold, per receiver, whatever has changed since the last version that receiver confirmed. Nothing is sent again as such; the newest state is.
+- Ids of spawned objects hold the player who made them in the upper half; those of the scene, and of `create` with a `key`, are a hash with the top bit set, so nobody has to announce them.
+- With a server, clients know only the host. What comes from a client is checked in `read`, `spawned`, `called` and `believe`; what comes from the host is taken as it is.
+- Alone, `id` and `hostId` are both 0, so everything is `isMine` and no script needs a second path.
+- `relay.ts` and `crates/studio-relay/src/rooms.rs` change together. A change of the control messages raises `RELAY_VERSION`, one of the game's own messages `PROTOCOL` in `session.ts`.
+
+**Around it**
+- `player/visibility.ts` keeps an online game running while it is hidden, `src/net/heartbeat.ts` does so in the editor.
+- `crates/studio-player`: `launch.rs` turns the command line into the query that `parseLaunch` reads, `hosting.rs` opens the relay when the page asks. Its `Origins::Local` keeps websites out.
+- `server/`: `game.ts` runs the full Babylon build on `NullEngine` with stand-ins for the browser and puts the page's `local:` relay behind `gate.ts`. `crates/studio-build/src/server.rs` packs it with the game.
+- Editor, `src/net/`: `party.ts` opens a relay on 127.0.0.1 (`net_open_server`, `src-tauri/src/net.rs`) and the windows of further players (`player_window_open`, labels `tool-player-<n>`), which get the scene by event (`share.ts`, `game.ts`). `panel.ts` is the Network panel, tool id `network`.
+- Tests: `packages/runtime/tests/net.test.ts` and `relay.test.ts` with a virtual clock, `pnpm test:server`, `cargo test -p studio-relay -p studio-player`, `tests/e2e/net.mjs` (WebRTC in a real browser), `tests/e2e/network.mjs` (editor).
+
 ## Extending the editor
 
 **Mouse tools in the 3D view**: `registerViewportTool({ id, title, icon, key, pointerDown, pointerMove, pointerUp, click, doubleClick, keyDown, update, hint, … })` in `src/viewport/tools.ts`.
@@ -147,7 +180,8 @@ Inter for UI at 12px, JetBrains Mono for code, Font Awesome Free icons, all bund
 
 ## Security
 Opening a project never runs its code; Play does, inside the editor window, so only play projects you trust (as with any engine).
-File commands are confined to the open project root, the preview server binds to 127.0.0.1, and the editor webview has a CSP.
+File commands are confined to the open project root, the preview server and the relay for tests with several players bind to 127.0.0.1, and the editor webview has a CSP.
+A desktop game opens a port on all adapters once it hosts, a dedicated server when it starts; see `docs/NETWORKING.md`.
 
 ## Work rules while several agents edit this tree
 - Edit only files you own. If a contract file must change, make the smallest edit and say so in your report.
@@ -193,7 +227,7 @@ User guide: `docs/MCP.md`. Off by default; the user turns it on in Help > Connec
 | `search_files` | `query`, `regex?`, `caseSensitive?`, `wholeWord?`, `maxResults?` (default 100) | `SearchHit[]` |
 | `check_project` | none | `Diagnostic[]` of all scripts, shaders, scenes |
 | `get_scripting_reference` | none | text of `studio.d.ts` (the script API) |
-| `build_game` | `target: 'web' \| 'desktop'`, `outDir?` (absolute; default `<project>/Builds/<target>`) | `BuildResult` |
+| `build_game` | `target: 'web' \| 'desktop' \| 'server'`, `outDir?` (absolute; default `<project>/Builds/<target>`) | `BuildResult` |
 | `get_editor_state` *(UI)* | none | `{ project: { root, name } \| null, scene: { path, name, dirty, entityCount } \| null, playState, selection, unsavedFiles, stats }` |
 | `get_scene` *(UI)* | `detail?: 'tree' \| 'full'` (default tree) | tree: `{ path, environment, entities: [{ id, name, parent, enabled, components: string[] }] }`; full: the `SceneDoc` |
 | `get_entities` *(UI)* | `ids: string[]` | `EntityDef[]` |
