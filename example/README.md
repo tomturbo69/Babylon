@@ -35,6 +35,19 @@ The first version of the game, set in Miami in 1980, is still there as `Assets/S
 
 Gamepads work as well.
 
+## Playing together
+
+Up to eight players share the town: heroes with their weapons, cars with everybody in them, traffic, pedestrians, explosions, time of day and rain.
+
+- **Open a game:** in the desktop build, enter a name on the start screen and choose *Open a game*. The code and the address that others need stand in the menu (Esc). Windows asks once whether the game may be reached from the network.
+- **Join:** enter the address (`192.168.0.5` is enough) and choose *Join*. A code is only needed where several games run.
+- Enter writes a message, Tab shows kills, deaths and delay. The host can turn off that players hurt each other.
+- A second player can ride in the free seats of a car. Missions stay with whoever plays them.
+
+The desktop build also takes this from the command line, for example `"Neon Bay.exe" --host --name Anna` and `"Neon Bay.exe" --join 192.168.0.5 --name Ben`; `--help` lists everything. For a server without a player, build the target *Server* in the editor and start `start.cmd`; it needs about 2 GB of memory for the whole map. A web page can join, but cannot be a server itself.
+
+`Assets/Scripts/Online.ts` holds all of it together: who exists, who decides about what, and what is told to the others. What is sent of every person and vehicle stands in `lib/links.ts`, the menu is `lib/lobby.ts`. How the engine does it is described in `docs/NETWORKING.md`.
+
 ## What is where
 
 - `Assets/Scripts`: one script per part of the game (`Player`, `Vehicle` with `Tank`, `Aircraft` and `Boat`, `Traffic`, `Wanted`, `Effects`, `Missions`, `Hud`, `DayNight`).

@@ -108,7 +108,7 @@ export async function runGame(o: ServerOptions, folder: string, log: Log, quit: 
   await world.load(await world.assets.json<SceneDoc>(settings.startScene), settings.startScene)
   await world.start()
   // The first seconds are always bumpy.
-  let told = performance.now() - 55_000
+  let told = performance.now() - 40_000
   const stopTicker = startTicker(() => world.tick(), ms => {
     if (performance.now() - told < 60_000) return
     told = performance.now()

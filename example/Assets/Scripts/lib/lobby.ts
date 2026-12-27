@@ -13,7 +13,7 @@ const CSS = `
 .nb-lobby label{display:block;margin:0 0 10px;color:#cfc6e6}.nb-lobby input:not([type=checkbox]),.nb-lobby select{display:block;box-sizing:border-box;width:100%;margin-top:3px;padding:8px 10px;border:1px solid #5b4c86;border-radius:4px;background:#0d0820;color:#fff;font:inherit}
 .nb-lobby button{padding:9px 14px;border:0;border-radius:4px;background:#ff4fa3;color:#1a0612;font:700 14.5px "Segoe UI",system-ui;cursor:pointer}.nb-lobby button.plain{background:#3a2d63;color:#fff}.nb-lobby button:disabled{opacity:.5;cursor:default}
 .nb-lobby :focus-visible{outline:2px solid #8ff0ff;outline-offset:2px}
-.nb-lobby hr{border:0;border-top:1px solid #3a2d63;margin:16px 0}.nb-lobby .row{display:flex;gap:8px;align-items:end}.nb-lobby .row label{flex:1;margin:0}
+.nb-lobby hr{border:0;border-top:1px solid #3a2d63;margin:16px 0}.nb-lobby .row{display:flex;gap:8px;align-items:end}.nb-lobby .row label{flex:1;margin:0}.nb-lobby .row+label{margin:10px 0 0}
 .nb-lobby .code{font:800 30px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.14em;color:#8dffb0}.nb-lobby .bad{color:#ff9aa8;min-height:1.3em;margin:10px 0 0}
 .nb-lobby p{margin:6px 0 10px}.nb-lobby .check{display:flex;gap:8px;align-items:center;margin:12px 0}
 .nb-list{width:100%;border-collapse:collapse;margin:4px 0 12px;font-variant-numeric:tabular-nums}.nb-list td,.nb-list th{padding:4px 6px 4px 0;text-align:right;font-weight:500}.nb-list td:first-child,.nb-list th:first-child{text-align:left}.nb-list th{color:#a89cc9;font-size:12.5px}.nb-list i{display:inline-block;width:9px;height:9px;border-radius:5px;margin-right:7px}
@@ -47,12 +47,20 @@ export class Lobby {
   private readonly server = element('input', { placeholder: 'this computer', autocomplete: 'off', spellcheck: false })
   private readonly code = element('input', { placeholder: 'any open game', maxLength: 12, autocomplete: 'off', spellcheck: false })
 
+  /** Only there once a game has asked for one. */
+  private readonly secret = element('input', { type: 'password', maxLength: 64, autocomplete: 'off' })
+  private locked = false
+
   constructor(private readonly online: Online) {
-    this.name.value = online.name
+    const { launch } = online.net, name = launch?.info?.name
+    this.name.value = typeof name === 'string' ? name : online.name
+    if (launch?.role === 'client') { this.server.value = launch.url ?? ''; this.code.value = launch.room ?? '' }
+    online.onCleanup(online.net.on('failed', (code, message) => this.failed(code, message)))
     const looks = town().bangkok ? THAI : CAST
     this.look.append(new Option('Surprise me', ''), new Option('Hero', 'Hero'), ...[...new Set(Object.values(looks).flat())].map(l => new Option(l.replace(/^Th(?=[A-Z])/, ''), l)))
     this.look.value = online.look
   }
+  private failed(code: string, message: string) { this.error = message || 'That did not work.'; if (code === 'password') { this.locked = true; this.secret.value = '' } }
   dispose() { for (const e of [this.style, this.panel, this.chatBox, this.feedBox, this.board, this.tagBox]) e.remove() }
   get busy(): boolean { return !!this.typing }
 
@@ -82,7 +90,7 @@ export class Lobby {
   // --- The menu -----------------------------------------------------------------------------------------------------------
   private draw() {
     const { online } = this, { net } = online
-    const key = JSON.stringify([net.online, this.working, this.error, net.room, net.isHost, online.pvp, net.addresses, net.online && this.rows().map(r => r.slice(0, 4))])
+    const key = JSON.stringify([net.online, this.working, this.error, this.locked, net.room, net.isHost, online.pvp, net.addresses, net.online && this.rows().map(r => r.slice(0, 4))])
     if (key === this.shown) return
     // Whoever writes in a field keeps it.
     const focus = document.activeElement
@@ -98,7 +106,7 @@ export class Lobby {
     const host = element('button', { textContent: 'Open a game', disabled: this.working, onclick: () => void this.go(() => this.host({ ...this.who(), ...(this.server.value.trim() ? { url: this.server.value.trim() } : {}), meta: { name: this.who().info.name || 'Neon Bay' }, listed: true })) })
     const join = element('button', { textContent: this.working ? 'Please wait' : 'Join', disabled: this.working, onclick: () => void this.go(() => this.join()) })
     this.panel.replaceChildren(element('h3', { textContent: 'Play together' }), element('label', {}, 'Your name', this.name), element('label', {}, 'How others see you', this.look), host, element('hr'),
-      element('label', {}, 'Address of the server', this.server), element('div', { className: 'row' }, element('label', {}, 'Code', this.code), join), say)
+      element('label', {}, 'Address of the server', this.server), element('div', { className: 'row' }, element('label', {}, 'Code', this.code), join), ...(this.locked ? [element('label', {}, 'Password of the game', this.secret)] : []), say)
     if (focus instanceof HTMLElement && this.panel.contains(focus)) focus.focus()
   }
   private who() { return { info: { name: this.name.value.trim().slice(0, 24), look: this.look.value } } }
@@ -110,7 +118,7 @@ export class Lobby {
   }
   private async join() {
     const { net } = this.online, url = this.server.value.trim() || 'localhost', room = this.code.value.trim().toUpperCase()
-    await net.join({ ...this.who(), url, ...(room ? { room } : {}) })
+    await net.join({ ...this.who(), url, ...(room ? { room } : {}), ...(this.locked ? { password: this.secret.value } : {}) })
   }
   private async go(start: () => Promise<unknown>) {
     if (this.working) return
@@ -126,7 +134,7 @@ export class Lobby {
       G.player?.hold()
       G.hud?.resume()
       if (this.online.net.isHost) G.hud?.toast(`Your game is open. Code: ${this.online.net.room}`)
-    } catch (e) { this.error = (e as NetError).message || 'That did not work.' }
+    } catch (e) { this.failed((e as NetError).code, (e as NetError).message) }
     this.working = false
     this.shown = ''
     this.draw()

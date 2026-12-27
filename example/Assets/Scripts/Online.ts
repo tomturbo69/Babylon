@@ -311,9 +311,14 @@ export default class Online extends Behaviour {
     if (!this.ready) this.shareAll()
     if (!this.net.online) return
     if ((this.check -= dt) < 0) { this.check = 0.2; this.survey() }
-    if (this.net.isDedicated) return
-    if ((this.claimWait -= dt) < 0) { this.claimWait = 0.15; this.claim() }
     if (this.net.isHost && ((this.skyWait -= dt) < 0 || this.wet !== (G.day?.rain?.falling ?? false))) this.tellSky()
+    if (this.net.isDedicated) { if ((this.claimWait -= dt) < 0) { this.claimWait = 2; this.tidy() } return }
+    if ((this.claimWait -= dt) < 0) { this.claimWait = 0.15; this.claim() }
+  }
+  /** What players leave behind on a server without a picture goes as soon as nobody is near who could see it or get in. */
+  private tidy() {
+    const places = [...this.net.players.keys()].map(id => this.placeOf(id)).filter(p => p !== null)
+    for (const o of [...this.net.objects.values()]) if (o.kind === 'car' && !o.owner && !(o.target as CarState | null)?.car && !places.some(p => Math.hypot(p.x - o.pose.x, p.z - o.pose.z) < 130)) o.destroy()
   }
   onLateUpdate() {
     if (!this.net.online) return

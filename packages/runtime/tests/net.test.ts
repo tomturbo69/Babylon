@@ -647,6 +647,17 @@ describe('what the review found', () => {
     w.dispose(); worlds.length = 0
     await expect(w.net.host({ url })).rejects.toMatchObject({ code: 'closed' })
   })
+  it('tells the scripts why the start connection failed', async () => {
+    const w = await player(), told: string[] = []
+    w.net.on('failed', (code, message) => told.push(code, message))
+    w.net.launch = { role: 'client', url: `local:${++room}`, room: 'NONE' }
+    await w.load(scene())
+    await w.start()
+    await run(0.3)
+    expect(told[0]).toBe('no-room')
+    expect(told[1]).toMatch(/\w/)
+    logs.length = 0
+  })
   it('gives things back to whoever leaves, and to the next host', async () => {
     const [a, b, c] = await game(2, { topology: 'peer' }) as [World, World, World], told: string[] = []
     for (const [i, w] of [a, b, c].entries()) { door(w, { options: { ownerLeft: 'keep' }, owned: (o: NetObject) => told.push(`${i} ${o.isAuthority}`) }); w.net.create('door', { open: 0 }, { key: 'k' }) }

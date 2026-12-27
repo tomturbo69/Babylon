@@ -368,7 +368,7 @@ Players meet in rooms on a relay, a small server that passes messages on. Rooms 
 - `host()`: the address the game was started with, then the server of the project settings. If there is none, the desktop build opens one on this computer. A web page then only has itself: the room exists, but nobody else can reach it. `net.canOpenServer` tells the two apart.
 - `join()` and `rooms()`: the address the game was started with, then the server of the project settings.
 
-**Failures** are `NetError`s with a `code` for programs and a `message` for people. `disconnected` carries the same two.
+**Failures** are `NetError`s with a `code` for programs and a `message` for people. `disconnected` carries the same two, and so does `failed`, which tells that the connection from the [launch parameters](#launch-parameters) could not be made.
 
 | Code | Meaning |
 |---|---|

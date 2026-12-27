@@ -50,6 +50,7 @@ export interface NetLaunch { role: 'host' | 'server' | 'client'; url?: string; r
 export interface NetEventMap {
   /** Connected; everyone who is already there follows as `playerJoined`. */ connected: []
   /** Not connected any more. `code` is 'left' if this side wanted it. */ disconnected: [code: string, message: string]
+  /** The connection that the game was started with could not be made. Whoever calls `host` or `join` hears of it there. */ failed: [code: string, message: string]
   playerJoined: [player: NetPlayer]
   playerLeft: [player: NetPlayer]
   /** Somebody else decides now. */ hostChanged: [player: number]
@@ -292,6 +293,8 @@ export class NetSession {
     this.connecting = this.opening = false
     if (this.transport) this.end('left', 'You have left the game', true); else this.closeServer()
   }
+  /** @internal */
+  startFailed(e: unknown): void { const { code = 'failed', message = String(e) } = e as Partial<NetError>; if (code !== 'left') this.emit('failed', code, message) }
   /** @internal The world is taken apart. */
   dispose(): void { this.disposed = true; this.leave() }
   /** Removes a player. Only the host can. */

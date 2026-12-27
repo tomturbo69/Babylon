@@ -68,7 +68,8 @@ export default class Traffic extends Behaviour {
       return n
     }
     // All at once, behind the loading screen, so the models load side by side.
-    const share = Quality.crowd, few = (n: number) => Math.round(n * share)
+    // Where only a server runs, nobody would see them: players bring the traffic around them along.
+    const empty = this.net.launch?.role === 'server', share = empty ? 0 : Quality.crowd, few = (n: number) => Math.round(n * share)
     const count = <T>(n: number, make: (n: number) => Promise<T>) => Array.from({ length: n }, (_, k) => make(k))
     await Promise.all([
       ...count(few(this.cars || usual.cars), async n => { const c = await this.create(t.cars[n % t.cars.length]!); if (c) { this.fleet.push(c); this.placeCar(c, 25) } }),
@@ -77,9 +78,9 @@ export default class Traffic extends Behaviour {
       // To try out, where the game begins.
       ...t.starters.map(async ([kind, x, z, yaw], k) => { const c = await this.create(kind); if (c) { c.settle(x, 0.15, z, yaw); c.tag = `starter ${k}` } }),
       // Two stands of motorcycle taxis are staffed: those nearest to the hero.
-      ...count(t.wins.length ? 4 : 0, async n => { const p = await person(this.drivers, 'citizen', t.winners[n % t.winners.length]!); if (p) p.remove() }),
-      ...count(t.wins.length ? 6 : 0, async () => { const c = await this.create('WinBike'); if (c) this.queue.push(c) }),
-      ...RESERVE.map(part => person(this.pool, part, anyone(part))),
+      ...count(t.wins.length && !empty ? 4 : 0, async n => { const p = await person(this.drivers, 'citizen', t.winners[n % t.winners.length]!); if (p) p.remove() }),
+      ...count(t.wins.length && !empty ? 6 : 0, async () => { const c = await this.create('WinBike'); if (c) this.queue.push(c) }),
+      ...(empty ? [] : RESERVE).map(part => person(this.pool, part, anyone(part))),
     ])
     this.wants = { fleet: this.fleet.length, standing: this.standing.length, queue: this.queue.length }
   }
