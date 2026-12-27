@@ -370,7 +370,7 @@ export class NetSession {
     this.links.clear(); this.shared.clear(); this.told.clear(); this.players.clear()
     this.goneNext = null
     this.stamped = 0; this.inbox = []; this.queued = 0; this.clockSamples = []
-    this.held = []; this.early.clear(); this.departed.clear(); this.announced = false
+    this.held = []; this.early.clear(); this.departed.clear(); this.settled = this.leaves = 0; this.announced = false
     Object.assign(this.purse, { left: RELAY_LIMITS.burst, at: this.now() })
     this.counter = 0
     // What the server decides about cannot come along from a game somebody played alone.
@@ -492,6 +492,7 @@ export class NetSession {
     }
     for (const o of [...this.objects.values()]) {
       if (o.owner !== 0 && o.options.authority === 'owner') continue
+      this.arriveAt(o)
       o.forget()
       this.settle(o)
       if (!this.isHost) { o.orphaned = this.now() + 5; continue }
@@ -847,9 +848,7 @@ export class NetSession {
       o.former.set(holder, this.now() + LATE)
       // Whoever has just moved it a last time does not know that it did not count.
       if (this.topology === 'server' && this.isHost) { const version = ++this.version; for (const f of o.fields) if (f.value !== undefined) f.version = version }
-      // What has arrived but was still to be shown would not be told again.
-      // The new owner goes on from what they see if it moves. Something at rest would stay where it is not any more.
-      if (o.remote && !o.raw && o.sampled && (!o.isAuthority || o.rests)) { o.finish(); if (o.entity) this.stage?.teleport(o.entity.id, o.pose, true) }
+      this.arriveAt(o)
       o.forget()
     }
     this.settle(o)
@@ -857,6 +856,15 @@ export class NetSession {
     if (o.isMine) this.answer(o, true)
     if (before !== owner) this.owned(o, before)
     this.catchUp(o.id)
+  }
+  /**
+   * Somebody else speaks for it from now on, and what has arrived but was still to be shown would not be told again. A new owner goes on from
+   * what they see if it moves; something at rest would stay where it is not any more.
+   */
+  private arriveAt(o: NetObject): void {
+    if (!o.remote || o.raw || !o.sampled || (o.isAuthority && !o.rests)) return
+    o.finish()
+    if (o.entity) this.stage?.teleport(o.entity.id, o.pose, true)
   }
   /** Keeps a message until the one arrives that explains it. */
   private postpone(id: number, from: number, data: Uint8Array, refuse?: () => void): void {
@@ -899,6 +907,8 @@ export class NetSession {
     const write = (w: NetWriter) => w.u8(M.Call).u16(this.id).u16(target).u32(o.id).string(method).value(args)
     for (const id of this.route(target)) { this.acquaint(id, o); this.sendTo(id, write) }
   }
+  /** How many had left when things were last compared twice, and once. */
+  private settled = 0; private leaves = 0
   /** Changes of owner and of players so far. */
   private deeds = 0
   /**
@@ -910,7 +920,7 @@ export class NetSession {
     if (l.deeds !== this.deeds || l.goneTold !== this.gone.size) { l.deeds = this.deeds; if (!l.tables) l.tableAt = Math.max(l.tableAt, now + 1); l.tables = 2 }
     if (!l.tables || now < l.tableAt || this.allowance() < RELAY_LIMITS.burst / 2) return
     l.tables--; l.tableAt = now + 3
-    this.tellOwners(l, [...this.objects.values()].filter(o => o.owner || o.epoch))
+    this.tellOwners(l, [...this.objects.values()].filter(o => !o.inScene || o.owner || o.epoch))
     if (l.goneTold !== this.gone.size) { l.goneTold = this.gone.size; this.tellGone(l) }
   }
   private tellOwners(l: Link, list: NetObject[]): void {
@@ -937,15 +947,30 @@ export class NetSession {
       const same = epoch === o.epoch, right = newer(epoch, o.epoch) || (same ? owner !== 0 && (fromHost || !o.owner) : fromHost && untouched(o))
       if (!right) { if (fromHost) better.push(o); continue }
       const { claim } = o
-      if (claim && claim.owner === owner && claim.epoch === epoch) this.take(o, claim); else this.setOwner(o, owner, epoch)
+      if (claim && claim.owner === owner && claim.epoch === epoch) this.take(o, claim)
+      else {
+        const held = o.isAuthority
+        this.setOwner(o, owner, epoch)
+        if (o.removed) continue
+        // What was said about it so far counted for nothing: at the others what came from here, or here what came from them.
+        if (!o.isAuthority) this.sendTo(o.holder, w => w.u8(M.Ask).u32(o.id)); else if (held) this.adopt(o)
+      }
       if (!o.removed && o.owner === owner && owner && !this.isMe(owner) && !this.links.has(owner)) this.abandon(o)
     }
     if (fromHost && last) {
       // The host has nothing to say about these: it has missed something, or this side has.
+      // It does not know what is out of its sight. That is only asked about after somebody has left.
+      const left = this.departed.size !== this.settled
       for (const o of this.objects.values()) {
-        if (l.listed.has(o.id) || !(o.owner || o.epoch) || o.isAuthority || o.raw || (o.options.range && !o.inScene)) continue
-        if (o.inScene) better.push(o); else if (l.lacking.has(o.id)) this.sendTo(o.holder, w => w.u8(M.Ask).u32(o.id)); else l.missing.add(o.id)
+        if (l.listed.has(o.id) || o.isAuthority || o.raw) continue
+        if (o.inScene) { if (o.owner || o.epoch) better.push(o); continue }
+        if (o.options.range && !left) continue
+        if (!l.lacking.has(o.id)) { l.missing.add(o.id); continue }
+        this.sendTo(o.holder, w => w.u8(M.Owner).u32(o.id).u16(o.owner).u8(o.epoch))
+        this.sendTo(o.holder, w => w.u8(M.Ask).u32(o.id))
       }
+      if (left && this.leaves === this.departed.size) this.settled = this.leaves
+      this.leaves = this.departed.size
       for (const o of this.objects.values()) if (o.inScene && o.isAuthority && !l.listed.has(o.id) && (o.owner || o.epoch)) better.push(o)
       l.lacking = l.missing; l.missing = new Set(); l.listed.clear()
     }
@@ -1361,6 +1386,8 @@ export class NetSession {
       case M.Owner: {
         const o = this.objects.get(r.u32()), owner = r.u16(), epoch = r.u8()
         if (!o || server || this.elsewhere(l)) return
+        // It was given to this player by somebody whose leaving was quicker news.
+        if (this.role === 'peer' && owner === this.id && !o.owner && epoch === o.epoch && o.vacant > this.now()) { this.setOwner(o, owner, epoch); return }
         if (o.holder !== l.id && !this.fromHost(l)) { if (this.role === 'peer' && newer(epoch, o.epoch)) this.postpone(o.id, l.id, data); return }
         // Among equals an old message can come after a newer one of somebody else.
         if (this.role !== 'client' && !newer(epoch, o.epoch) && !(this.fromHost(l) && (untouched(o) || (epoch === o.epoch && !o.isMine)))) return
@@ -1504,7 +1531,7 @@ export class NetSession {
         if (known.vacant > this.now()) this.take(known, claim); else if (!known.isAuthority) known.claim = claim
         return
       } else if (owner !== known.owner || epoch !== known.epoch) {
-        if (known.isMine && known.owner && known.sampled || !newer(epoch, known.epoch) && known.sampled) return
+        if (known.isMine && known.owner && known.sampled || !newer(epoch, known.epoch) && !untouched(known)) return
         this.setOwner(known, owner, epoch)
       }
       known.orphaned = 0

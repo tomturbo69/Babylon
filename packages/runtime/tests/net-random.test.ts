@@ -17,11 +17,11 @@ import { World } from '../src/world'
  * leave and come back. Afterwards everybody has to see the same. The seeds for equals have all found a mistake once; for a longer search:
  *   NET_GAMES=2000 NET_FIRST=1 pnpm exec vitest run packages/runtime/tests/net-random.test.ts
  */
-const FOUND = { server: [1, 2, 3, 4], peer: [47, 118, 221, 247, 506, 513, 614, 669, 685, 784, 971, 975] }
+const FOUND = { server: [1, 2, 3, 4], peer: [47, 118, 221, 247, 506, 513, 614, 669, 685, 784, 971, 975, 239, 10065, 12115, 32141] }
 
 Logger.LogLevels = Logger.ErrorLogLevel
 Object.assign(globalThis, { __NET_TEST__: { Behaviour } })
-const WALKER = 'export default class Walker extends Behaviour { static synced = { health: "u8" }; health = 100 }'
+const WALKER = 'export default class Walker extends Behaviour { static synced = { health: "u8" }; static rpcs = { note: "all" }; health = 100; notes = []; note(n) { this.notes.push(n) } }'
 const net = (o: Partial<NetworkComponent> = {}): NetworkComponent => ({ ...defaultNetwork(), ...o })
 const prefab = (e: EntityDef) => ({ formatVersion: 1, name: e.name, entities: [e] })
 const primitive = (shape: 'box' | 'ground') => ({ kind: 'primitive', shape } as const)
@@ -33,10 +33,13 @@ const scene = (name: string): SceneDoc => ({
     createEntity({ id: 'box', name: 'Box', transform: { position: { x: -3, y: 0, z: 0 } }, components: { network: net({ transfer: 'free' }) } }),
   ],
 })
-const PREFABS = ['Assets/Walker.prefab.json', 'Assets/Stays.prefab.json'], SCENES = ['Assets/Main.scene.json', 'Assets/Third.scene.json']
+const PREFABS = ['Assets/Walker.prefab.json', 'Assets/Stays.prefab.json', 'Assets/Near.prefab.json', 'Assets/Judged.prefab.json'], SCENES = ['Assets/Main.scene.json', 'Assets/Third.scene.json']
 const FILES: Record<string, unknown> = {
   [PREFABS[0]!]: prefab(createEntity({ id: 'w', name: 'Walker', components: { network: net(), scripts: [{ src: 'Assets/Walker.ts' }] } })),
   [PREFABS[1]!]: prefab(createEntity({ id: 's', name: 'Stays', components: { network: net({ ownerLeft: 'keep' }) } })),
+  // Those far away do not know it.
+  [PREFABS[2]!]: prefab(createEntity({ id: 'n', name: 'Near', components: { network: net({ range: 200, ownerLeft: 'keep' }), scripts: [{ src: 'Assets/Walker.ts' }] } })),
+  [PREFABS[3]!]: prefab(createEntity({ id: 'j', name: 'Judged', components: { network: net({ authority: 'server', ownerLeft: 'keep' }), scripts: [{ src: 'Assets/Walker.ts' }] } })),
   [SCENES[0]!]: scene('Main'), [SCENES[1]!]: scene('Third'),
 }
 
@@ -117,12 +120,13 @@ describe.each(['server', 'peer'] as const)('whatever happens, everybody ends up 
     vi.spyOn(Math, 'random').mockImplementation(random(seed + 1000))
     line = p => 60 + (p * 37 + seed * 13) % 160
     if (peer && seed % 2) pair = (a, b) => 20 + ((a * 97 + b * 61 + seed * 29) % 9) * ((a + b * 3 + seed) % 4 ? 15 : 60)
-    const heard = new Map<World, number[]>(), sent: number[] = [], left = new Set<World>(), all: World[] = []
+    const heard = new Map<World, number[]>(), sent: number[] = [], left = new Set<World>(), all: World[] = [], places = new Map<World, number>()
     const connection = (w: World) => Object.assign(w.net.simulate, calm ? { latency: 0, jitter: 0, loss: 0 } : { latency: 0.05, jitter: 0.15, loss: 0.1 })
     for (let i = 0; i < 4; i++) {
       const w = await player(), list: number[] = []
       all.push(w); connection(w); heard.set(w, list)
       w.net.receive<number>('n', n => list.push(n))
+      w.net.setView(() => ({ x: places.get(w) ?? 0, y: 0, z: 0 }))
     }
     const room = await playing(all[0]!.net.host({ url, topology }))
     for (const w of all.slice(1)) await playing(w.net.join({ url, room }))
@@ -132,6 +136,8 @@ describe.each(['server', 'peer'] as const)('whatever happens, everybody ends up 
       for (const [w, at] of thaw) if (at < clock) { frozen.delete(w); thaw.delete(w) }
       const w = pick(all), what = next(), o = pick([...w.net.objects.values()])
       if (frozen.has(w)) { await run(next() * 0.3); continue }
+      if (next() < 0.1) places.set(w, pick([0, 0, 1000]))
+      if (next() < 0.2 && o?.isMine && script(o)) o.call('note', k)
       if (what < 0.25) void w.net.spawn(pick(PREFABS), { position: { x: k, y: 0, z: 0 } }).catch(() => {})
       else if (what < 0.45) void o?.requestOwnership()
       else if (what < 0.55) { const to = pick([...w.net.players.keys()]); if (o && (peer ? o.isAuthority : w.net.isHost)) o.giveTo(to) }
@@ -150,8 +156,11 @@ describe.each(['server', 'peer'] as const)('whatever happens, everybody ends up 
       await run(next() * 0.5)
     }
     frozen.clear()
+    places.clear()
     await run(14)
     for (const w of all.slice(1)) expect(view(w)).toEqual(view(all[0]!))
+    // Calls of the same thing arrive in order, too.
+    for (const w of all) for (const o of w.net.objects.values()) { const notes: number[] = script(o)?.notes ?? []; expect(notes).toEqual([...new Set(notes)].sort((a, b) => a - b)) }
     // Messages arrive in order, and all of them where nobody has been away.
     for (const [w, list] of heard) expect(list).toEqual(w === all[0] ? [] : left.has(w) || left.has(all[0]!) ? sent.filter(n => list.includes(n)) : sent)
   }, 60000)
