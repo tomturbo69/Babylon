@@ -684,7 +684,9 @@ export default class Vehicle extends Behaviour implements Target {
     if (this.wrecked && fx && (this.smoke -= dt) < 0) { this.smoke = 0.16; fx.puff('smoke', this.local(0, 1, 0.5, at), 1) }
     if (this.puppet) { this.updateSound(dt); return }
     if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.explode()
-    if (this.parked && !G.online?.near(this.home, 150) && !G.online?.near(p, 150) && (this.wrecked || p.y < -8) && G.player && Vector3.DistanceSquared(G.player.position, this.home) > 150 ** 2 && Vector3.DistanceSquared(G.player.position, p) > 150 ** 2) {
+    this.wreckedFor = this.wrecked ? this.wreckedFor + dt : 0
+    // Whoever blew it up from afar still wants to see that.
+    if (this.parked && !G.online?.near(this.home, 150) && !G.online?.near(p, 150) && (this.wreckedFor > 60 || p.y < -8) && G.player && Vector3.DistanceSquared(G.player.position, this.home) > 150 ** 2 && Vector3.DistanceSquared(G.player.position, p) > 150 ** 2) {
       this.reset()
       p.copyFrom(this.home)
       this.node.rotationQuaternion!.copyFrom(this.homeTurn)
@@ -772,6 +774,7 @@ export default class Vehicle extends Behaviour implements Target {
   }
   /** The player who hurt it last from another computer. */
   hitter = 0
+  private wreckedFor = 0
   private explode() {
     this.wake()
     this.wrecked = true

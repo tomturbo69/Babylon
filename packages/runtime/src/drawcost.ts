@@ -71,6 +71,23 @@ export function bindCascadesOnce(csm: CascadedShadowGenerator): void {
   }
 }
 
+let quiet = false
+/**
+ * A copy of a material sets some hundred properties one after the other, and Babylon asks all meshes of the scene each time whether they
+ * use it. In a city that takes a third of a second, although nothing can use a copy that is still being made.
+ */
+export function copyMaterialsQuietly(): void {
+  if (quiet) return
+  quiet = true
+  const { clone } = PBRMaterial.prototype
+  PBRMaterial.prototype.clone = function (...args) {
+    // The public property would mark every material when it is switched back.
+    const scene = this.getScene() as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = scene._blockMaterialDirtyMechanism
+    scene._blockMaterialDirtyMechanism = true
+    try { return clone.apply(this, args) } finally { scene._blockMaterialDirtyMechanism = blocked }
+  }
+}
+
 /**
  * When something about the surroundings changes, such as the reflections, Babylon searches all meshes once for each material. In a city
  * that takes a third of a second. Here the meshes are sorted by material once, and each material only looks at its own.

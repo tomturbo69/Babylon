@@ -6,7 +6,7 @@ import type { CascadedShadowGenerator } from '@babylonjs/core/Lights/Shadows/cas
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder'
 import { Scene } from '@babylonjs/core/scene'
 import { describe, expect, it } from 'vitest'
-import { bindCascadesOnce, markMaterialsAtOnce } from '../src/drawcost'
+import { bindCascadesOnce, copyMaterialsQuietly, markMaterialsAtOnce } from '../src/drawcost'
 
 describe('drawing with less work', () => {
   it('tells every material that something has changed, and only its own meshes', () => {
@@ -31,6 +31,19 @@ describe('drawing with less work', () => {
     scene.blockMaterialDirtyMechanism = true
     scene.markAllMaterialsAsDirty(Constants.MATERIAL_TextureDirtyFlag)
     expect(marked).toEqual([])
+  })
+
+  it('copies a material without asking every mesh whether it uses the copy', () => {
+    copyMaterialsQuietly()
+    const scene = new Scene(new NullEngine()), box = CreateBox('box', {}, scene), { subMeshes } = box, m = new PBRMaterial('m', scene)
+    m.albedoColor.set(0.1, 0.2, 0.3); m.roughness = 0.7; m.clearCoat.isEnabled = true
+    let asked = 0
+    Object.defineProperty(box, 'subMeshes', { get: () => { asked++; return subMeshes } })
+    const copy = m.clone('copy')
+    expect(asked).toBe(0)
+    expect([copy.name, copy.albedoColor.g, copy.roughness, copy.clearCoat.isEnabled]).toEqual(['copy', 0.2, 0.7, true])
+    copy.roughness = 0.4
+    expect(asked).toBeGreaterThan(0)
   })
 
   it('sends the cascades to each shader once per frame, and again when they have moved', () => {

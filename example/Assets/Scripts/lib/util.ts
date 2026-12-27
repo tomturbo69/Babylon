@@ -83,7 +83,8 @@ export function tint(mesh: AbstractMesh, hex: string): void {
   let material = cache.get(key)
   if (!material) {
     material = base.clone(`${base.name} ${hex}`)!
-    material.albedoColor = Color3.FromHexString(hex).toLinearSpace()
+    // Set in place: nothing uses it yet, and a new colour would be announced to every mesh of the town.
+    material.albedoColor.copyFrom(Color3.FromHexString(hex).toLinearSpace())
     material.metadata = { tintOf: base }
     cache.set(key, material)
   }

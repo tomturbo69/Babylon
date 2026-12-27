@@ -15,7 +15,7 @@ import type { AirSettings } from './air'
 import type { AssetSource } from './assets'
 import { DetailLibrary, type DetailMaps, type DetailRule } from './details'
 import { completeEntity, completeNetworkSettings, defaultEnvironment, defaultPostFx } from './defaults'
-import { markMaterialsAtOnce, speedUpDrawing } from './drawcost'
+import { copyMaterialsQuietly, markMaterialsAtOnce, speedUpDrawing } from './drawcost'
 import { EntityRuntime, type EntityServices } from './entity'
 import { EnvironmentController } from './environment'
 import { GeometryLibrary } from './geometry'
@@ -115,6 +115,7 @@ export class World {
     const scene = new Scene(engine, { useMaterialMeshMap: true })
     scene.skipPointerMovePicking = true
     markMaterialsAtOnce(scene)
+    copyMaterialsQuietly()
     // The null engine used by tests and headless checks has no render targets.
     const gpu = !!(engine as { _gl?: unknown })._gl
     // Before the first material, which has to know of the lamps from its beginning.
