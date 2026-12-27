@@ -48,16 +48,16 @@ export class PersonState {
   allow: () => boolean = () => true
 
   is(flag: number): boolean { return (this.flags & flag) !== 0 }
-  /** Remembers who it was that hurt the hero. */
+  /** Remembers who it was that hurt the hero. `mine`: the player themselves, not their police or anybody else who only lives on their computer. */
   private blame() { const o = G.online; if (o && this.who === G.player) o.blame(o.net.sender) }
-  shot(zone: unknown, joint: unknown, at: unknown, point: unknown, way: unknown, damage: unknown) {
+  shot(zone: unknown, joint: unknown, at: unknown, point: unknown, way: unknown, damage: unknown, mine: unknown) {
     if (!this.who || !this.allow() || !ZONES.includes(zone as Zone)) return
-    this.blame()
+    if (mine === true) this.blame()
     if (this.who === G.player && G.player.car) { G.player.shotInCar(Math.max(0, num(damage, 400)), 'rival'); return }
     const hit: BodyHit = { zone: zone as Zone, distance: 0, joint: Math.floor(Math.abs(num(joint, 22))), at: vec(at, 300), point: vec(point), depth: 0.2 }
     this.who.shot(hit, vec(way, 1), Math.max(0, num(damage, 400)), 'rival')
   }
-  hurt(amount: unknown, push: unknown) { if (!this.who || !this.allow()) return; this.blame(); this.who.damage(Math.max(0, num(amount, 2000)), 'rival', push ? vec(push, 3000) : undefined) }
+  hurt(amount: unknown, push: unknown, mine: unknown) { if (!this.who || !this.allow()) return; if (mine === true) this.blame(); this.who.damage(Math.max(0, num(amount, 2000)), 'rival', push ? vec(push, 3000) : undefined) }
   struck(move: unknown, from: unknown, scale: unknown) {
     const m = MOVES[move as MoveId]
     if (!this.who || !m || !this.allow()) return
@@ -94,7 +94,7 @@ export class CarState {
 
   is(flag: number): boolean { return (this.flags & flag) !== 0 }
   private blame() { const o = G.online; if (o && this.car && this.car === G.player?.car) o.blame(o.net.sender) }
-  hurt(amount: unknown, shove: unknown) { this.blame(); if (this.car) this.car.hitter = G.online?.net.sender ?? 0; this.car?.damage(Math.max(0, num(amount, 6000)), 'rival', shove ? vec(shove, 2e4) : undefined) }
+  hurt(amount: unknown, shove: unknown, mine: unknown) { if (mine === true) this.blame(); if (this.car) this.car.hitter = mine === true ? G.online?.net.sender ?? 0 : 0; this.car?.damage(Math.max(0, num(amount, 6000)), 'rival', shove ? vec(shove, 2e4) : undefined) }
   pane(k: unknown, at: unknown, normal: unknown, way: unknown) { this.car?.hitPane(Math.floor(Math.abs(num(k, 60))), vec(at, 20), vec(normal, 1), vec(way, 1)) }
   rider(k: unknown, part: unknown, at: unknown, damage: unknown) { const r = this.car?.riders[Math.floor(Math.abs(num(k, 8)))]; if (r) this.car!.hitRider(r, Math.floor(Math.abs(num(part, 14))), vec(at, 20), Math.max(0, num(damage, 400)), 'rival') }
 }
@@ -124,7 +124,8 @@ export class Puppet<S extends PersonState | CarState> {
   /** Somebody has been asked for it. */
   asked = false
   constructor(readonly object: NetObject<S>, readonly state: S, readonly rival: Rival | null = null) {}
-  tell(method: string, ...args: unknown[]) { G.online?.attacked(this.object); this.object.call(method, ...args) }
+  /** @param mine Whether it was the player at this computer. */
+  tell(mine: boolean, method: string, ...args: unknown[]) { if (mine) G.online?.attacked(this.object); this.object.call(method, ...args) }
 }
 
 /** Seats of a vehicle: the driver's first, then beside it, then the back. */

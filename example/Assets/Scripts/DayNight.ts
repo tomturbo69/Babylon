@@ -121,7 +121,7 @@ export default class DayNight extends Behaviour {
 
     const { scene, light } = this
     const eye = G.camera?.node.position, { rain } = this, wet = rain.strength
-    if (G.started) rain.update(dt, eye, Color3.Lerp(new Color3(0.55, 0.60, 0.66), new Color3(0.16, 0.16, 0.22), this.night))
+    if (G.started || G.online?.playing) rain.update(dt, eye, Color3.Lerp(new Color3(0.55, 0.60, 0.66), new Color3(0.16, 0.16, 0.22), this.night))
     // From high up one looks through clear air, and what is far away turns blue.
     const aloft = town().bangkok ? clamp(((eye?.y ?? 0) - 120) / 1800, 0, 1) * (1 - this.night) * (1 - dusk) : 0, haze = Color3.Lerp(mix('fog'), CLEAR, 0.25 * (1 - this.night) * (1 - dusk) + aloft * 0.6), grey = (haze.r + haze.g + haze.b) / 3 * 0.86
     scene.fogColor.copyFrom(Color3.Lerp(haze, new Color3(grey * 0.96, grey, grey * 1.05), wet * 0.85))

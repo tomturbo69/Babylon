@@ -54,7 +54,7 @@ export default class Missions extends Behaviour {
     })
     for (const [name, look] of bangkok ? [['Ploy', 'ThPloy'], ['Uncle Lek', 'ThLung']] as const : [['Carmen', 'Violet'], ['Duke', 'Denim']] as const) {
       const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
-      if (n) this.givers.set(name, n)
+      if (n) { n.own = true; this.givers.set(name, n) }
     }
   }
   onDestroy() { this.job?.fail(''); if (G.missions === this) G.missions = null }

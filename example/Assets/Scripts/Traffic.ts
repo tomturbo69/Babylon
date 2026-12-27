@@ -166,6 +166,9 @@ export default class Traffic extends Behaviour {
   /** Somebody whom another computer moves. */
   async stranger(look: string, player = false): Promise<Npc | null> {
     if (look !== 'Hero' && ![CAST, THAI].some(c => Object.values(c).some(l => (l as readonly string[]).includes(look)))) look = player ? 'Hero' : anyone('citizen')
+    // Whoever has not been needed for longest goes, or everybody who was ever met would stay in memory.
+    const idle = this.strangers.filter(n => n.idle && n.look !== look)
+    for (const n of idle.slice(0, Math.max(0, idle.length - 40))) { this.strangers.splice(this.strangers.indexOf(n), 1); n.entity.destroy() }
     const k = this.strangers.findIndex(n => n.idle && n.look === look), old = this.strangers[k]
     // Taken at once, or two would get the same one. Out of sight until it is moved from elsewhere: whoever stands on the street counts as somebody of this computer.
     if (old) { this.strangers.splice(k, 1); this.strangers.push(old); old.idle = false; old.node.position.y = -8; return old }
@@ -399,9 +402,11 @@ export default class Traffic extends Behaviour {
       if (d > 215 * this.wide || y < -3 || (((strayed && !scene && d > 40) || stuck || left) && this.hidden(x, z))) place.call(this, c)
     }
     const crowd = Math.ceil(this.crowd.length * share)
-    for (const [k, n] of this.crowd.entries()) if (k >= crowd) { if (!n.idle && this.hidden(n.node.position.x, n.node.position.z)) n.remove() } else if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
-    for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20))) n.remove()
+    for (const [k, n] of this.crowd.entries()) if (k >= crowd) { if (!n.idle && this.hidden(n.node.position.x, n.node.position.z)) n.remove() } else if (n.idle || (flatDistance(n.node.position, player.position) > 135 && !this.seenByOthers(n)) || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
+    for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20)) && !this.seenByOthers(n)) n.remove()
   }
+
+  private seenByOthers(n: Npc): boolean { return G.online?.watched(n.node.position.x, n.node.position.z) ?? false }
 
   /** Lane keeping, right of way at traffic lights and distance to whatever is ahead. */
   private steer(car: Vehicle, r: Route, dt: number) {

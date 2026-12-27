@@ -391,7 +391,7 @@ export default class Vehicle extends Behaviour implements Target {
     if (!pane || this.broken.has(k)) return
     if (this.puppet) {
       if (pane.tough) G.effects?.marks.add('crack', this.node, at, normal, 0.4, k)
-      this.puppet.tell('pane', k, at, normal, way)
+      this.puppet.tell(false, 'pane', k, at, normal, way)
       return
     }
     // Windscreens are laminated: they crack and hold for a while. All others are tempered and burst.
@@ -416,7 +416,7 @@ export default class Vehicle extends Behaviour implements Target {
     if (r.dead) return
     if (this.puppet) {
       if (by === 'player') { this.puppet.blamed = this.time.elapsed; G.wanted?.crime(r.figure.cop ? 22 : 6) }
-      this.puppet.tell('rider', this.riders.indexOf(r), part, at, damage)
+      this.puppet.tell(by === 'player', 'rider', this.riders.indexOf(r), part, at, damage)
       return
     }
     r.health = zone === 'head' ? 0 : r.health - damage * HARM[zone]
@@ -757,7 +757,7 @@ export default class Vehicle extends Behaviour implements Target {
     if (this.puppet) {
       if (by !== 'player' && by !== 'npc') return
       if (by === 'player') this.puppet.blamed = this.time.elapsed
-      this.puppet.tell('hurt', amount, shove ?? null)
+      this.puppet.tell(by === 'player', 'hurt', amount, shove ?? null, by === 'player')
       return
     }
     // Where players do not hurt each other, that goes for what they sit in.

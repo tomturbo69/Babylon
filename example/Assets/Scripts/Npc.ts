@@ -32,6 +32,8 @@ export default class Npc extends Behaviour implements Target {
   look = 'Polo'
   /** What this person was hired to play. */
   part: Part = 'citizen'
+  /** Only there for the player at this computer: the others have one of their own. */
+  own = false
   role: Role = 'citizen'
   health = 100
   /** Health at the start. */
@@ -257,10 +259,10 @@ export default class Npc extends Behaviour implements Target {
   private ride: { car: Vehicle; seat: number } | null = null
   /** From now on somebody else moves this figure. */
   follow(puppet: Puppet<PersonState>) {
-    const { x, y, z } = this.node.position, s = puppet.state
-    this.spawn(s.is(P.cop) ? 'cop' : s.is(P.gang) ? 'gang' : 'citizen', x, y, z)
+    const { x, y, z } = this.node.position
+    this.spawn('citizen', x, y, z)
     this.puppet = puppet
-    this.rig.yaw = s.yaw
+    this.rig.yaw = puppet.state.yaw
   }
   unfollow() { this.puppet = null; this.stand(); this.chute?.drop(); this.hanging = false; this.remove() }
   /** What the others have to know. */
@@ -280,7 +282,11 @@ export default class Npc extends Behaviour implements Target {
     this.health = s.health
     this.dying = 0
     const weapon = WEAPON_ORDER[s.weapon] ?? 'fists'
-    if (weapon !== this.weapon) { this.weapon = weapon; if (weapon !== 'fists' && !this.armed) void this.arm(); else rig.hold(weapon) }
+    if (weapon !== this.weapon) { this.weapon = weapon; rig.hold(weapon); if (weapon !== 'fists' && !this.armed) void this.arm() }
+    // What somebody is only becomes known after the figure is there.
+    const role: Role = s.is(P.cop) ? 'cop' : s.is(P.gang) ? 'gang' : 'citizen'
+    if (role !== this.role) { this.role = role; this.hard = role !== 'citizen'; this.full = role === 'gang' ? 110 : role === 'cop' ? 100 : 60 }
+    this.full = Math.max(this.full, puppet.rival ? 100 : 0, this.health)
     if (s.is(P.down) !== this.down) {
       if (this.down) {
         // Back from the hospital.
@@ -465,7 +471,7 @@ export default class Npc extends Behaviour implements Target {
       if (this.puppet.rival && !G.online?.pvp) return 'missed'
       const s = this.puppet.state, holds = s.is(P.block) && faces
       this.puppet.blamed = this.time.elapsed
-      this.puppet.tell('struck', move.id, from, scale)
+      this.puppet.tell(true, 'struck', move.id, from, scale)
       if (holds) { Sound.guard(loud); return 'blocked' }
       impact(rig, this.wounds, p, blow)
       if (!this.puppet.rival) G.wanted?.crime(this.role === 'citizen' ? 2.5 : 1)
@@ -544,7 +550,7 @@ export default class Npc extends Behaviour implements Target {
       this.sore.joint = hit.joint; this.sore.at.copyFrom(hit.at)
       if (this.doll.active) this.doll.push(hit.point, way.scale(1.5), 0.2); else this.rig.flinch(way.x, way.z, 0.4, 0, hit.zone === 'head' ? 1 : 0.35)
       if (by === 'player') { this.puppet.blamed = this.time.elapsed; if (!this.puppet.rival && !this.down) G.wanted?.crime(this.role === 'cop' ? 22 : this.role === 'citizen' ? 6 : 1) }
-      this.puppet.tell('shot', hit.zone, hit.joint, hit.at, hit.point, way, damage)
+      this.puppet.tell(by === 'player', 'shot', hit.zone, hit.joint, hit.at, hit.point, way, damage, by === 'player')
       return
     }
     // One bullet in the head is enough, whatever it was fired from. Only those the story needs live on.
@@ -696,7 +702,7 @@ export default class Npc extends Behaviour implements Target {
       if (by !== 'player' && by !== 'npc') return
       if (this.puppet.rival && by === 'player' && !G.online?.pvp) return
       if (by === 'player') this.puppet.blamed = this.time.elapsed
-      this.puppet.tell('hurt', amount, push ?? null)
+      this.puppet.tell(by === 'player', 'hurt', amount, push ?? null, by === 'player')
       return
     }
     if (this.down) { if (push && this.doll.active && push.lengthSquared() > 1e4) this.doll.throw(push.scale(1 / 95)); return }

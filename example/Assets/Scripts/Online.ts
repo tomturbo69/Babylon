@@ -14,6 +14,8 @@ import type Vehicle from './Vehicle'
 const COLORS = ['#4fdcff', '#ffb13b', '#8dff7a', '#ff6fb5', '#c79bff', '#ffe45e', '#ff7d5c', '#5affd0']
 /** Metres from another player at which people and vehicles begin to exist for them. */
 const PEOPLE_NEAR = 170, CARS_NEAR = 320
+/** Figures shown of the people whom one other player's computer moves. */
+const MOST_FIGURES = 120
 /** Vehicles that one player asks for at a time. */
 const CLAIMS = 3
 const NAME = 'neon-bay-name', LOOK = 'neon-bay-look'
@@ -58,7 +60,7 @@ export default class Online extends Behaviour {
       fields: FIELDS.person, rpcs: RPCS.person, options: { transform: 'position', range: PEOPLE_NEAR, rate: 10, transfer: 'fixed' },
       create: async o => {
         const state = new PersonState()
-        if (net.isDedicated) return { target: state }
+        if (net.isDedicated || !this.mayShow(o)) return { target: state }
         const n = await G.traffic?.stranger(this.text(o, 'look'))
         if (!n) return { target: state }
         if (o.removed) { n.remove(); return { target: state } }
@@ -114,6 +116,16 @@ export default class Online extends Behaviour {
     if (net.online) this.begin()
   }
 
+  private readonly shown = new Set<NetObject>()
+  /** Far more people than anybody has around them are not worth a figure each. */
+  private mayShow(o: NetObject): boolean {
+    let n = 0
+    for (const s of this.shown) if (s.removed) this.shown.delete(s); else if (s.owner === o.owner) n++
+    if (n >= MOST_FIGURES) return false
+    this.shown.add(o)
+    return true
+  }
+
   get playing(): boolean { return this.net.online }
   /** The keyboard belongs to a menu or to the chat, although the game goes on. */
   get busy(): boolean { return this.lobby?.busy ?? false }
@@ -148,7 +160,13 @@ export default class Online extends Behaviour {
         if (key === 'sky') this.followSky(value)
         if (key === 'rain' && !net.isHost) G.day?.rain?.follow(value === true)
       }),
-      net.on('hostChanged', () => { if (net.isHost) G.hud?.toast('The game goes on; you are the host now.') }),
+      net.on('hostChanged', () => {
+        if (!net.isHost) return
+        // The weather is decided here from now on.
+        G.day?.rain?.follow(null)
+        this.tellSky()
+        G.hud?.toast('The game goes on; you are the host now.')
+      }),
       // It may have become this computer's while its model was still loading. It has not looked as it was told to even once.
       net.on('spawned', o => {
         const car = o.kind === 'car' && o.isAuthority ? (o.target as CarState | null)?.car : null
@@ -295,7 +313,7 @@ export default class Online extends Behaviour {
       else o.options.rate = car.driver === 'player' ? 0 : 10
     }
     for (const n of G.npcs) {
-      if (n.puppet) continue
+      if (n.puppet || n.own) continue
       const o = this.people.get(n), p = n.node.position, there = !n.idle && p.y > -4
       if (!o) {
         if (!there || !this.near(p, PEOPLE_NEAR + 20)) continue
