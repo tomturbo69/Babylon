@@ -80,13 +80,24 @@ export class Relay {
     if (reliable || waiting < this.limits.slow) this.write(m, data)
   }
   private write(m: Member, data: string | Uint8Array): void { try { m.socket.send(data) } catch { /* it reports its end itself */ } }
-  private tell(m: Member, message: object): void { this.write(m, JSON.stringify(message)) }
+  /** Answers count as well: whoever asks without ever reading would fill the memory. */
+  private tell(m: Member, message: object): void { this.answer(m, JSON.stringify(message)) }
+  private answer(m: Member, message: string): void {
+    if (!this.members.has(m)) return
+    if ((m.socket.buffered ?? 0) > this.limits.stuck) this.drop(m, 'too-slow', 'The connection is too slow'); else this.write(m, message)
+  }
 
   private control(m: Member, q: Record<string, unknown>): void {
     const { room } = m, host = !!room && room.host === m.id
     switch (q.t) {
       case 'ping': this.tell(m, { t: 'pong', n: q.n }); return
-      case 'list': this.tell(m, { t: 'rooms', rooms: this.list(text(q.app, 64)) }); return
+      case 'list': {
+        // A short question with a long answer: the answer is on the account of whoever asks.
+        const answer = JSON.stringify({ t: 'rooms', rooms: this.list(text(q.app, 64)) })
+        m.tokens -= answer.length
+        this.answer(m, answer)
+        return
+      }
       case 'join': if (!room) this.join(m, q); return
       case 'signal': {
         const to = room?.mesh ? room.members.get(Number(q.to)) : undefined
@@ -142,7 +153,7 @@ export class Relay {
   }
 
   private drop(m: Member, why: string, message: string): void {
-    this.tell(m, { t: 'error', code: why, message })
+    this.write(m, JSON.stringify({ t: 'error', code: why, message }))
     this.remove(m)
     m.socket.close(4000, why)
   }

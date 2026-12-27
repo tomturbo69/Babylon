@@ -51,6 +51,8 @@ export interface NetTransport {
   close(): void
   /** Whether messages to a member take the short way. */
   direct?(id: number): boolean
+  /** Called with every frame. Browsers all but stop the timers of hidden pages. */
+  alive?(): void
 }
 export type NetTransportFactory = (options: NetConnectOptions) => Promise<NetTransport>
 
@@ -111,7 +113,7 @@ export class RelayTransport implements NetTransport {
         socket.onMessage = d => t.receive(d)
         socket.onClose = () => t.end('lost', 'The connection to the game server was lost')
         // The relay drops whoever is silent, for instance a player who is alone and has nobody to talk to.
-        t.beat = setInterval(() => socket.send('{"t":"ping"}'), 8000)
+        t.beat = setInterval(() => t.alive(), 8000)
         ;(t.beat as { unref?: () => void }).unref?.()
         resolve(t)
       }
@@ -137,6 +139,13 @@ export class RelayTransport implements NetTransport {
       case 'error': this.end(String(m.code), String(m.message)); return
       default:
     }
+  }
+  private pinged = 0
+  alive(): void {
+    const now = performance.now()
+    if (this.over || now - this.pinged < 7900) return
+    this.pinged = now
+    this.socket.send('{"t":"ping"}')
   }
   private end(code: string, message: string): void {
     if (this.over) return

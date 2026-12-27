@@ -4,13 +4,17 @@ const LOOSE = 0, FIRM = 1, SEEN = 2
 /** Larger messages than this do not fit through every data channel; they take the way over the relay. */
 const MOST = 60000
 const TRIES = 3
+/** Bytes that may wait for a message that was overtaken. Nobody honest comes near it. */
+const HELD = 32 << 20
+/** So long a direct connection may be silent, in milliseconds. */
+const SILENCE = 2500
 
 interface Way {
   connection: RTCPeerConnection | null; firm: RTCDataChannel | null; loose: RTCDataChannel | null; tries: number; again: ReturnType<typeof setTimeout> | null
   /** Candidates that came before the description they belong to. */
   early: RTCIceCandidateInit[]
   /** Number of the last reliable message sent and delivered, and what has not been confirmed. */
-  sent: number; got: number; unseen: { seq: number; data: Uint8Array }[]; ahead: Map<number, Uint8Array>; owed: number
+  sent: number; got: number; unseen: { seq: number; data: Uint8Array }[]; ahead: Map<number, Uint8Array>; held: number; owed: number
 }
 
 /**
@@ -22,6 +26,8 @@ export class DirectTransport implements NetTransport {
   private events: NetTransportEvents | null = null
   private readonly timer: ReturnType<typeof setInterval>
   private over = false
+  /** Those who are not listened to any more. */
+  private readonly shut = new Set<number>()
 
   constructor(private readonly relay: RelayTransport, private readonly iceServers: readonly string[], private readonly possible = typeof RTCPeerConnection !== 'undefined') {
     this.timer = setInterval(() => { for (const [id, w] of this.ways) if (w.owed) this.confirm(id, w) }, 200)
@@ -37,6 +43,7 @@ export class DirectTransport implements NetTransport {
   get meta(): Record<string, unknown> { return this.relay.meta }
   get peers(): ReadonlySet<number> { return this.relay.peers }
   readonly mesh = true
+  alive(): void { this.relay.alive() }
   direct(id: number): boolean { return this.ways.get(id)?.firm?.readyState === 'open' }
   kick(id: number, reason: string): void { this.relay.kick(id, reason) }
   update(room: { open?: boolean; listed?: boolean; meta?: Record<string, unknown> }): void { this.relay.update(room) }
@@ -45,7 +52,7 @@ export class DirectTransport implements NetTransport {
     this.events = events
     this.relay.listen({
       peer: id => { this.way(id); events.peer(id) },
-      left: id => { this.forget(id); events.left(id) },
+      left: id => { this.forget(id); if (!this.shut.delete(id)) events.left(id) },
       host: id => events.host(id),
       data: (from, data) => this.receive(from, data),
       closed: (code, message) => { this.stop(); events.closed(code, message) },
@@ -60,7 +67,7 @@ export class DirectTransport implements NetTransport {
 
   private way(id: number): Way {
     let w = this.ways.get(id)
-    if (!w) this.ways.set(id, w = { connection: null, firm: null, loose: null, tries: 0, again: null, early: [], sent: 0, got: 0, unseen: [], ahead: new Map(), owed: 0 })
+    if (!w) this.ways.set(id, w = { connection: null, firm: null, loose: null, tries: 0, again: null, early: [], sent: 0, got: 0, unseen: [], ahead: new Map(), held: 0, owed: 0 })
     return w
   }
   private forget(id: number): void {
@@ -74,6 +81,7 @@ export class DirectTransport implements NetTransport {
   // --- Messages ---------------------------------------------------------------------------------------------------------------
   send(to: number, reliable: boolean, data: Uint8Array): void {
     if (to === 0) { for (const id of this.relay.peers) this.send(id, reliable, data); return }
+    if (this.shut.has(to)) return
     const w = this.way(to)
     if (!reliable) {
       const out = new Uint8Array(data.length + 1)
@@ -88,7 +96,7 @@ export class DirectTransport implements NetTransport {
   }
   private push(channel: RTCDataChannel, data: Uint8Array): boolean { try { channel.send(data as Uint8Array<ArrayBuffer>); return true } catch { return false } }
   private receive(from: number, data: Uint8Array): void {
-    if (this.over || !data.length) return
+    if (this.over || !data.length || this.shut.has(from)) return
     const kind = data[0]
     if (kind === LOOSE) { this.events?.data(from, data.subarray(1)); return }
     if (data.length < 5) return
@@ -96,10 +104,16 @@ export class DirectTransport implements NetTransport {
     if (kind === SEEN) { while (w.unseen.length && w.unseen[0]!.seq <= seq) w.unseen.shift(); return }
     if (kind !== FIRM || seq <= w.got) { w.owed++; return }
     // Overtaken on the other way: it has to wait for those before it.
-    if (seq > w.got + 1) { if (w.ahead.size < 4096) w.ahead.set(seq, data.slice(5)); return }
+    if (seq > w.got + 1) {
+      if (w.ahead.has(seq)) return
+      w.ahead.set(seq, data.slice(5))
+      // Leaving one out would block the way for good. Whoever sends this much without the one that is missing is not playing.
+      if ((w.held += data.length) > HELD) { this.shut.add(from); this.forget(from); this.events?.left(from) }
+      return
+    }
     w.got = seq
     this.events?.data(from, data.subarray(5))
-    for (let next = w.ahead.get(w.got + 1); next; next = w.ahead.get(w.got + 1)) { w.ahead.delete(++w.got); this.events?.data(from, next) }
+    for (let next = w.ahead.get(w.got + 1); next; next = w.ahead.get(w.got + 1)) { w.ahead.delete(++w.got); w.held -= next.length + 5; this.events?.data(from, next) }
     if (++w.owed >= 32) this.confirm(from, w)
   }
   private confirm(id: number, w: Way): void {
@@ -112,10 +126,17 @@ export class DirectTransport implements NetTransport {
   // --- Direct connections --------------------------------------------------------------------------------------------------------
   private connect(id: number): Way & { connection: RTCPeerConnection } {
     const w = this.way(id), connection = new RTCPeerConnection({ iceServers: this.iceServers.filter(Boolean).map(ice) })
-    w.connection?.close()
+    const before = w.connection
     Object.assign(w, { connection, firm: null, loose: null, early: [] })
+    // The other side has noticed the end of the old one first.
+    if (before) { before.close(); this.resend(id, w) }
     connection.onicecandidate = e => { if (e.candidate) this.relay.signal(id, { candidate: e.candidate.toJSON() }) }
-    connection.onconnectionstatechange = () => { if (w.connection === connection && /failed|closed/.test(connection.connectionState)) this.lose(id) }
+    connection.onconnectionstatechange = () => {
+      if (w.connection !== connection) return
+      if (/failed|closed/.test(connection.connectionState)) this.lose(id)
+      // It may come back, but nobody should stand still until the browser gives up, which takes half a minute.
+      else if (connection.connectionState === 'disconnected') setTimeout(() => { if (w.connection === connection && connection.connectionState === 'disconnected') this.lose(id) }, SILENCE)
+    }
     connection.ondatachannel = e => this.adopt(id, w, e.channel)
     return w as Way & { connection: RTCPeerConnection }
   }
@@ -137,7 +158,7 @@ export class DirectTransport implements NetTransport {
     })().catch(() => this.lose(id))
   }
   private async signal(from: number, data: unknown): Promise<void> {
-    if (!this.possible || this.over || typeof data !== 'object' || data === null) return
+    if (!this.possible || this.over || this.shut.has(from) || typeof data !== 'object' || data === null) return
     const { description, candidate } = data as { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }
     if (description?.type === 'offer') {
       const w = this.connect(from), { connection } = w
@@ -154,6 +175,7 @@ export class DirectTransport implements NetTransport {
       for (const c of w.early.splice(0)) await connection.addIceCandidate(c)
     } else if (candidate) { if (connection.remoteDescription) await connection.addIceCandidate(candidate); else w.early.push(candidate) }
   }
+  private resend(id: number, w: Way): void { for (const m of w.unseen) this.relay.send(id, true, m.data) }
   /** The direct way is gone: what may have been lost goes over the relay, and a while later there is another attempt. */
   private lose(id: number): void {
     const w = this.ways.get(id)
@@ -161,7 +183,7 @@ export class DirectTransport implements NetTransport {
     const { connection } = w
     Object.assign(w, { connection: null, firm: null, loose: null })
     connection.close()
-    for (const m of w.unseen) this.relay.send(id, true, m.data)
+    this.resend(id, w)
     if (this.id < id || w.tries++ >= TRIES || w.again) return
     w.again = setTimeout(() => { w.again = null; if (this.ways.get(id) === w && !w.connection) this.offer(id) }, 4000 * w.tries)
   }

@@ -282,15 +282,14 @@ export class World {
     this.drawn = performance.now()
     session.setPaused(this.isPaused)
     const { launch } = this.net
-    if (!launch || this.launched) return
-    this.launched = true
+    // A script that connects by itself has already taken over what the start asked for.
+    if (!launch || this.net.launched || this.net.busy) return
     const { role, ...rest } = launch
     // A game that cannot connect still runs; its scripts hear of it through `net.launch` and the log.
     // Not awaited: answers only arrive while the game runs.
     const done = role === 'client' ? this.net.join(rest) : this.net.host({ ...rest, dedicated: role === 'server' })
     void done.catch(e => this.log('error', `Not connected: ${e instanceof Error ? e.message : String(e)}`))
   }
-  private launched = false
 
   private held = false
   private hold(on: boolean): void { this.held = on; this.scene.blockMaterialDirtyMechanism = on }

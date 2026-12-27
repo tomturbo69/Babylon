@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest'
+import { Relay, type RelayLimits } from '../src/net/relay'
+import { DirectTransport } from '../src/net/rtc'
+import type { NetTransportEvents, RelayTransport } from '../src/net/transport'
+
+/** Somebody at the relay whose line can be blocked. */
+function guest(relay: Relay) {
+  const g = { got: [] as Record<string, unknown>[], buffered: 0, ended: '', say: (m: object) => end.receive(JSON.stringify(m)) }
+  const end = relay.connect({ send: d => { if (typeof d === 'string') g.got.push(JSON.parse(d) as Record<string, unknown>) }, close: (_c, why) => { g.ended = why ?? '' }, get buffered() { return g.buffered } })
+  return g
+}
+const open = (limits: Partial<RelayLimits> = {}) => new Relay(limits, () => 0)
+const join = { t: 'join', v: 1, app: 'a', room: 'R' }
+
+describe('the relay', () => {
+  it('does not pile up answers for those who never read them', () => {
+    const relay = open({ stuck: 1000 }), g = guest(relay)
+    g.say({ t: 'ping', n: 1 })
+    expect(g.got).toEqual([{ t: 'pong', n: 1 }])
+    g.buffered = 1001
+    g.say({ t: 'ping', n: 2 })
+    expect(g.ended).toBe('too-slow')
+    expect(relay.stats.members).toBe(0)
+  })
+  it('counts long answers to short questions', () => {
+    const relay = open({ burst: 4000 }), host = guest(relay), g = guest(relay)
+    host.say({ ...join, create: true, meta: { about: 'x'.repeat(900) } })
+    for (let i = 0; i < 8; i++) g.say({ t: 'list', app: 'a' })
+    expect(g.ended).toBe('too-much')
+    expect(g.got.filter(m => m.t === 'rooms').length).toBeLessThan(6)
+  })
+  it('tells everybody else when several are thrown out at once', () => {
+    const relay = open({ stuck: 1000 }), [a, b, c, d] = [guest(relay), guest(relay), guest(relay), guest(relay)]
+    a.say({ ...join, create: true, mesh: true })
+    for (const g of [b, c, d]) g.say(join)
+    // The news that the first has left cannot be brought to the second either.
+    b.buffered = a.buffered = 1001
+    a.say({ t: 'ping' })
+    expect([a.ended, b.ended, c.ended, d.ended]).toEqual(['too-slow', 'too-slow', '', ''])
+    expect(c.got.filter(m => m.t === 'left').map(m => m.id).sort()).toEqual([1, 2])
+    expect(c.got.filter(m => m.t === 'host').at(-1)).toEqual({ t: 'host', id: 3 })
+    expect(relay.stats).toEqual({ rooms: 1, members: 2 })
+  })
+})
+
+describe('the way between two players', () => {
+  /** Player 2 without direct connections; `arrive` is what comes from player 1. */
+  function far() {
+    let events!: NetTransportEvents
+    const relay = { peers: new Set([1]), id: 2, listenSignals() {}, listen(e: NetTransportEvents) { events = e }, send() {}, alive() {}, close() {} } as unknown as RelayTransport
+    const got: number[] = [], left: number[] = [], t = new DirectTransport(relay, [], false)
+    t.listen({ peer() {}, left: id => left.push(id), host() {}, closed() {}, data: (_from, d) => got.push(new DataView(d.buffer, d.byteOffset).getUint32(0, true)) })
+    const arrive = (seq: number, size = 4) => { const m = new Uint8Array(5 + size), v = new DataView(m.buffer); m[0] = 1; v.setUint32(1, seq, true); v.setUint32(5, seq, true); events.data(1, m) }
+    return { t, got, left, arrive, gone: () => events.left(1) }
+  }
+  it('loses nothing when thousands of messages overtake one', () => {
+    const { t, got, arrive } = far()
+    for (let n = 2; n <= 9000; n++) arrive(n)
+    expect(got).toEqual([])
+    arrive(1)
+    expect(got).toEqual(Array.from({ length: 9000 }, (_, i) => i + 1))
+    t.close()
+  })
+  it('turns away whoever fills the memory', () => {
+    const { t, got, left, arrive, gone } = far()
+    for (let n = 2; n < 40; n++) arrive(n, 1 << 20)
+    expect(left).toEqual([1])
+    arrive(1)
+    gone()
+    expect([got, left]).toEqual([[], [1]])
+    t.close()
+  })
+})

@@ -129,6 +129,32 @@ describe('starting', () => {
     expect([done, w.net.addresses]).toEqual([['open 7777', 'close'], []])
   })
 })
+describe('a script that opens the game itself', () => {
+  it('opens the room that others were told to come to, and only once', async () => {
+    const w = await player()
+    w.net.launch = { role: 'host', room: 'PARTY', password: 'x', info: { name: 'Anna' } }
+    // Two clicks in a row.
+    const first = w.net.host({ url: 'local:' })
+    await expect(w.net.host({ url: 'local:' })).rejects.toMatchObject({ code: 'busy' })
+    expect(await playing(first)).toBe('PARTY')
+    expect(w.net.players.get(1)!.info).toEqual({ name: 'Anna' })
+    w.net.leave()
+    // Later games are the player's own.
+    expect(await playing(w.net.host({ url: 'local:', room: 'MINE' }))).toBe('MINE')
+  })
+  it('does not lose its server to a second click', async () => {
+    const w = await player()
+    let closed = 0
+    w.net.program = { openServer: async () => ({ url: 'local:', addresses: [] }), closeServer: () => { closed++ } }
+    const first = w.net.host()
+    await expect(w.net.host()).rejects.toMatchObject({ code: 'busy' })
+    await playing(first)
+    expect(closed).toBe(0)
+    w.net.leave()
+    expect(closed).toBe(1)
+  })
+})
+
 describe('encoding', () => {
   it('brings plain values back unchanged', () => {
     const value = { a: 1, b: -7, c: 1.5, d: 0.1, e: 'ä€😀', f: [true, false, null, undefined, [1, 2]], g: new Uint8Array([1, 2, 3]), h: 5e9, i: {} }

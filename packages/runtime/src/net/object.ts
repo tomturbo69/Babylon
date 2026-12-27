@@ -96,7 +96,8 @@ export class NetObject<T extends object = any> {
   /** @internal Session time in seconds from which on nobody has vouched for it. */
   orphaned = 0
   /** @internal Seconds between a value being true and its arrival, and how much that varies. */
-  lag = -1; jitter = 0
+  lag = -1
+  /** @internal */ jitter = 0
   /** @internal */ sampled = 0
   /** The moment that is being shown. */
   private playing = 0

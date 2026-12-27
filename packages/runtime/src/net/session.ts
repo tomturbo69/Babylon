@@ -45,7 +45,7 @@ export interface NetHostOptions {
 /** `url`: address of the server; `192.168.0.5` is enough for a game that somebody hosts in the local network. */
 export interface NetJoinOptions { url?: string; room?: string; password?: string; info?: Record<string, unknown> }
 /** What the game was started with: the command line of the desktop build, the address of a web page, or the editor. */
-export interface NetLaunch { role: 'host' | 'server' | 'client'; url?: string; room?: string; topology?: 'server' | 'peer'; password?: string; info?: Record<string, unknown> }
+export interface NetLaunch { role: 'host' | 'server' | 'client'; url?: string; room?: string; topology?: 'server' | 'peer'; password?: string; info?: Record<string, unknown>; /** This computer is the server, even if the project settings name another. */ own?: boolean }
 
 export interface NetEventMap {
   /** Connected; everyone who is already there follows as `playerJoined`. */ connected: []
@@ -205,17 +205,32 @@ export class NetSession {
   get canOpenServer(): boolean { return this.program !== null }
   /** Opens a game for others. Resolves with the code of the room. */
   async host(o: NetHostOptions = {}): Promise<string> {
-    if (this.transport || this.connecting) throw new NetError('busy', 'Already connected. Call net.leave() first.')
-    const s = this.settings, mesh = (o.topology ?? s.topology) === 'peer'
-    let url = o.url || this.launch?.url || s.server, own = false
+    if (this.busy) throw new NetError('busy', 'Already connected. Call net.leave() first.')
+    const s = this.settings, { launch } = this, start = launch && launch.role !== 'client' ? launch : null
+    // A script may be faster than the start of the program: it still opens the room that others were told to come to.
+    if (start && !this.launched) o = { ...o, room: o.room ?? start.room, password: o.password ?? start.password, topology: o.topology ?? start.topology, dedicated: o.dedicated ?? start.role === 'server', info: { ...start.info, ...o.info } }
+    this.launched = true
+    const mesh = (o.topology ?? s.topology) === 'peer'
+    // Whoever was started to join a friend does not open a game of their own on that friend's computer.
+    let url = o.url || (start || !this.program ? launch?.url : '') || (start?.own ? '' : s.server)
     if (!url && this.program) {
-      const open = await this.program.openServer(s.port)
-      url = open.url; own = true
-      this.addresses = open.addresses
+      this.opening = true
+      try {
+        const open = await this.program.openServer(s.port)
+        url = open.url
+        this.ownServer = true
+        this.addresses = open.addresses
+      } finally { this.opening = false }
     }
-    try { return await this.openRoom({ ...o, url }, mesh) } catch (e) { if (own) this.closeServer(); throw e }
+    try { return await this.openRoom({ ...o, url }, mesh) } catch (e) { this.closeServer(); throw e }
   }
-  private closeServer(): void { if (this.addresses.length) { this.addresses = []; this.program?.closeServer() } }
+  private ownServer = false
+  private closeServer(): void { if (this.ownServer) { this.ownServer = false; this.addresses = []; this.program?.closeServer() } }
+  private opening = false
+  /** @internal Connected, or about to be. */
+  get busy(): boolean { return !!this.transport || this.connecting || this.opening }
+  /** @internal What the program was started for has been done. */
+  launched = false
   private async openRoom(o: NetHostOptions, mesh: boolean): Promise<string> {
     const s = this.settings
     await this.connect({ url: o.url, room: o.room, password: o.password, info: o.info }, { create: true, mesh, max: o.maxPlayers ?? s.maxPlayers, meta: { ...o.meta }, listed: o.listed })
@@ -230,6 +245,9 @@ export class NetSession {
   }
   /** Joins somebody's game. Resolves once this side knows what is going on there. Without a room, the server must have exactly one. */
   async join(o: NetJoinOptions = {}): Promise<void> {
+    const start = this.launch?.role === 'client' && !this.launched ? this.launch : null
+    if (start && !o.url) o = { ...o, room: o.room ?? start.room, password: o.password ?? start.password, info: { ...start.info, ...o.info } }
+    this.launched = true
     await this.connect(o, { create: false, mesh: false, max: 0 })
     this.role = this.topology === 'peer' ? 'peer' : 'client'
     const { transport } = this
@@ -252,7 +270,7 @@ export class NetSession {
 
   private address(): string { return this.launch?.url || this.settings.server || 'local:' }
   private async connect(o: NetJoinOptions, more: { create: boolean; mesh: boolean; max: number; meta?: Record<string, unknown>; listed?: boolean }): Promise<void> {
-    if (this.transport || this.connecting) throw new NetError('busy', 'Already connected. Call net.leave() first.')
+    if (this.busy) throw new NetError('busy', 'Already connected. Call net.leave() first.')
     this.connecting = true
     try {
       const { iceServers, direct } = this.settings
@@ -676,6 +694,7 @@ export class NetSession {
   /** @internal After the scripts: sends what has changed. `idle`: the game itself stands still. */
   flush(): void {
     if (!this.online) return
+    this.transport?.alive?.()
     const now = this.now(), { sendRate } = this.settings
     if (now - this.count.since >= 1) {
       const s = this.count.since ? now - this.count.since : 1, { in: i, out, messagesIn, messagesOut } = this.count

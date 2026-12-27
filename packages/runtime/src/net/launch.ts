@@ -8,14 +8,14 @@ export interface NetProgram {
 }
 
 /**
- * Reads how to start from the address of the page, `?net=host|server|join&url=…&room=…&name=…&topology=server|peer&password=…`. The
+ * Reads how to start from the address of the page, `?net=host|server|join&url=…&room=…&name=…&topology=server|peer&password=…&own=1`. The
  * desktop build turns its command line into the same.
  */
 export function parseLaunch(query: string | URLSearchParams): NetLaunch | null {
   const q = new URLSearchParams(query), net = q.get('net'), get = (key: string) => q.get(key) || undefined
   if (net !== 'host' && net !== 'server' && net !== 'join') return null
   const topology = q.get('topology'), name = get('name')
-  return { role: net === 'join' ? 'client' : net, url: get('url'), room: get('room'), password: get('password'), topology: topology === 'server' || topology === 'peer' ? topology : undefined, info: name ? { name } : undefined }
+  return { role: net === 'join' ? 'client' : net, url: get('url'), room: get('room'), password: get('password'), topology: topology === 'server' || topology === 'peer' ? topology : undefined, info: name ? { name } : undefined, own: q.get('own') === '1' || undefined }
 }
 
 /** Makes a full address of what people type: `192.168.0.5`, `play.example.com:7000`, `wss://…`. */
