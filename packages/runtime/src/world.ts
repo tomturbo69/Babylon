@@ -387,8 +387,8 @@ export class World {
 
   /** False while the game still holds its first frame back, see PlaySession. */
   get warm(): boolean { return this.session?.warm ?? true }
-  /** Small things are still being merged. */
-  get merging(): boolean { return this.stage.batcher.merging }
+  /** Small things are still being merged. Never where nothing is drawn, as on a server. */
+  get merging(): boolean { return !this.scene.customRenderFunction && this.stage.batcher.merging }
 
   /** Resolves when nothing is loading any more. */
   async whenReady(): Promise<void> {

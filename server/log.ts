@@ -1,3 +1,6 @@
+/** Date and time as the clock on this computer shows them. */
+const localTime = (at: number) => new Date(at - new Date(at).getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace('T', ' ')
+
 export type Log = (level: 'info' | 'warn' | 'error', message: string) => void
 
 /** The same line again within this many milliseconds is only counted: a script or a player must not be able to fill the disk. */
@@ -16,6 +19,6 @@ export function createLog(write: (level: 'info' | 'warn' | 'error', line: string
     if (++lines > MOST) { if (lines === MOST + 1) write('warn', 'Too many messages; some are left out.'); return }
     if (said.size > 500) said.clear()
     if (level !== 'info') said.set(key, { at, more: 0 })
-    write(level, `${new Date(at).toISOString().slice(0, 19).replace('T', ' ')} ${level === 'info' ? '' : `${level.toUpperCase()} `}${text}${last?.more ? ` (and ${last.more} more times before)` : ''}`)
+    write(level, `${localTime(at)} ${level === 'info' ? '' : `${level.toUpperCase()} `}${text}${last?.more ? ` (and ${last.more} more times before)` : ''}`)
   }
 }
