@@ -358,6 +358,9 @@ export class Batcher {
   /** Multiplies every draw distance. */
   get reach(): number { return this.share }
   set reach(value: number) { this.share = this.bundles.reach = value }
+  /** How small things are merged. At the end of loading it happens in large steps, so that the game runs smoothly from its first moment. */
+  set pace(value: Bundles['pace']) { this.bundles.pace = value }
+  get merging(): boolean { return this.bundles.busy }
   /** Meshes drawn by a batch and the batches doing it. */
   get counts(): { meshes: number; batches: number } {
     let batches = 0

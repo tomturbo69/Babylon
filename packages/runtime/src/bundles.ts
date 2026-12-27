@@ -11,6 +11,7 @@ import type { Scene } from '@babylonjs/core/scene'
 import { setMaterial } from './materials'
 import { LAMPS } from './lamplight'
 import { SurfaceShaderPlugin } from './shaderPlugin'
+import { readVertices } from './vertices'
 import type { ShadowController } from './shadows'
 
 /** Metres. Bundles are larger than the cells of batches: they exist to save draw calls, not triangles. */
@@ -24,6 +25,10 @@ const FULL = 400000
 const QUIET = 90, SEARCH = 45
 /** Milliseconds of copying per frame. */
 const BUDGET = 2.5
+/** The same three at the end of loading: nobody sees the frames, everything is there and nothing moves yet. */
+const HURRIED = { quiet: 3, search: 2, budget: 400 }
+/** So few batches that keep changing are not worth waiting for. */
+const STRAGGLERS = 30
 /** A batch that has come back this often stays by itself. */
 const RESTLESS = 3
 /** Draw distances that may share a bundle, which then uses the largest of them. */
@@ -85,9 +90,9 @@ class Bundle {
     let vertices = 0, length = 0
     members.forEach(({ batch: { mesh } }, i) => { vertices += mesh.getTotalVertices() * parts[i]!.length; length += mesh.getTotalIndices() * parts[i]!.length })
     const positions = new Float32Array(vertices * 3), normals = new Float32Array(vertices * 3), colors = new Uint16Array(vertices * 4), indices = this.indices = new Uint32Array(length), uvs = isTextured(material) || surfaceOf(material) ? new Float32Array(vertices * 2) : null
-    let v = 0, i = 0
+    let v = 0, i = 0, x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity
     members.forEach((member, k) => {
-      const { mesh } = member.batch, p = mesh.getVerticesData(VertexBuffer.PositionKind)!, n = mesh.getVerticesData(VertexBuffer.NormalKind)!, c = mesh.getVerticesData(VertexBuffer.ColorKind), from = mesh.getIndices()!, uv = uvs && mesh.getVerticesData(VertexBuffer.UVKind)!
+      const { mesh } = member.batch, p = readVertices(mesh, VertexBuffer.PositionKind)!, n = readVertices(mesh, VertexBuffer.NormalKind)!, c = readVertices(mesh, VertexBuffer.ColorKind), from = mesh.getIndices()!, uv = uvs && readVertices(mesh, VertexBuffer.UVKind)!
       const total = p.length / 3, wide = c ? c.length / total : 0
       member.start = i
       for (const { world: { m }, color } of parts[k]!) {
@@ -96,13 +101,13 @@ class Bundle {
         for (let s = 0; s < total; s++) {
           const px = p[s * 3]!, py = p[s * 3 + 1]!, pz = p[s * 3 + 2]!, nx = n[s * 3]! * x, ny = n[s * 3 + 1]! * y, nz = n[s * 3 + 2]! * z, o = (v + s) * 3, q = (v + s) * 4
           const ox = positions[o] = px * m[0]! + py * m[4]! + pz * m[8]! + m[12]!, oy = positions[o + 1] = px * m[1]! + py * m[5]! + pz * m[9]! + m[13]!, oz = positions[o + 2] = px * m[2]! + py * m[6]! + pz * m[10]! + m[14]!
-          if (ox < this.min.x) this.min.x = ox; if (oy < this.min.y) this.min.y = oy; if (oz < this.min.z) this.min.z = oz
-          if (ox > this.max.x) this.max.x = ox; if (oy > this.max.y) this.max.y = oy; if (oz > this.max.z) this.max.z = oz
-          const ax = nx * m[0]! + ny * m[4]! + nz * m[8]!, ay = nx * m[1]! + ny * m[5]! + nz * m[9]!, az = nx * m[2]! + ny * m[6]! + nz * m[10]!, l = 1 / (Math.hypot(ax, ay, az) || 1)
+          if (ox < x0) x0 = ox; if (oy < y0) y0 = oy; if (oz < z0) z0 = oz
+          if (ox > x1) x1 = ox; if (oy > y1) y1 = oy; if (oz > z1) z1 = oz
+          const ax = nx * m[0]! + ny * m[4]! + nz * m[8]!, ay = nx * m[1]! + ny * m[5]! + nz * m[9]!, az = nx * m[2]! + ny * m[6]! + nz * m[10]!, l = 1 / (Math.sqrt(ax * ax + ay * ay + az * az) || 1)
           normals[o] = ax * l; normals[o + 1] = ay * l; normals[o + 2] = az * l
           colors[q] = Math.min(65535, r * (c ? c[s * wide]! : 1)); colors[q + 1] = Math.min(65535, g * (c ? c[s * wide + 1]! : 1)); colors[q + 2] = Math.min(65535, b * (c ? c[s * wide + 2]! : 1)); colors[q + 3] = 65535
         }
-        if (uv) uvs.set(uv, v * 2)
+        if (uv) uvs!.set(uv, v * 2)
         // A mirrored copy shows its triangles from the other side.
         const flip = m[0]! * (m[5]! * m[10]! - m[6]! * m[9]!) - m[1]! * (m[4]! * m[10]! - m[6]! * m[8]!) + m[2]! * (m[4]! * m[9]! - m[5]! * m[8]!) < 0
         for (let t = 0; t < from.length; t += 3) { indices[i++] = v + from[t]!; indices[i++] = v + from[t + (flip ? 2 : 1)]!; indices[i++] = v + from[t + (flip ? 1 : 2)]! }
@@ -110,6 +115,7 @@ class Bundle {
       }
       member.count = i - member.start
     })
+    this.min.set(x0, y0, z0); this.max.set(x1, y1, z1)
     const first = members[0]!.batch, engine = scene.getEngine(), mesh = this.mesh = new Mesh('__bundle', scene), geometry = new Geometry(`__bundle${mesh.uniqueId}`, scene)
     geometry.setVerticesData(VertexBuffer.PositionKind, positions, false)
     geometry.setVerticesData(VertexBuffer.NormalKind, normals, false)
@@ -157,6 +163,10 @@ export class Bundles {
   private frame = 0
   /** Searches in a row that have found nothing to do. */
   private idle = 0
+  /** `wait` while things are still being created, which would undo the work at once; `hurry` before the game begins. */
+  pace: 'wait' | 'hurry' | 'spare' = 'spare'
+  /** Batches the last search came too early for. */
+  private early = Infinity
 
   /** `keepVertices` leaves the vertices of bundles readable, for tests. */
   constructor(private readonly scene: Scene, private readonly shadows: ShadowController, private readonly keepVertices = false) {
@@ -192,11 +202,13 @@ export class Bundles {
   }
 
   update(batches: Iterable<Bundleable>, eye: Vector3 | undefined): void {
+    if (this.pace === 'wait') return
+    const hurried = this.pace === 'hurry'
     this.frame++
     // Once everything has found its place there is little left to find, and looking takes long in a large scene.
-    if (this.frame % (SEARCH * Math.min(8, 1 + (this.idle >> 2))) === 0 && !this.queue.length) { this.search(batches); if (eye) this.nearestLast(eye); this.idle = this.queue.length ? 0 : this.idle + 1 }
-    const start = performance.now()
-    while (this.queue.length && performance.now() - start < BUDGET) this.build(this.queue.pop()!)
+    if (this.frame % (hurried ? HURRIED.search : SEARCH * Math.min(8, 1 + (this.idle >> 2))) === 0 && !this.queue.length) { this.search(batches); if (eye) this.nearestLast(eye); this.idle = this.queue.length ? 0 : this.idle + 1 }
+    const start = performance.now(), budget = hurried ? HURRIED.budget : BUDGET
+    while (this.queue.length && performance.now() - start < budget) this.build(this.queue.pop()!)
     let n = 0
     const looks = this.bundles.size > 16 ? 32 : 8
     for (const bundle of this.bundles) {
@@ -210,6 +222,8 @@ export class Bundles {
       if (far !== bundle.far) { bundle.far = far; bundle.mesh.isVisible = !far; this.dirty = true }
     }
   }
+  /** Whether there is still something to merge that has been found or is about to be. */
+  get busy(): boolean { return this.frame > 0 && (this.early > STRAGGLERS || this.queue.length > 0 || [...this.bundles].some(b => !b.live)) }
   /** Live bundles within their draw distance. */
   near(): Bundle[] { return [...this.bundles].filter(b => b.live && !b.far) }
 
@@ -219,13 +233,15 @@ export class Bundles {
   }
 
   private search(batches: Iterable<Bundleable>): void {
-    const groups = new Map<string, Member[]>()
+    const groups = new Map<string, Member[]>(), quiet = this.pace === 'hurry' ? HURRIED.quiet : QUIET
+    this.early = 0
     for (const batch of batches) {
       let member = this.members.get(batch)
       if (!member) this.members.set(batch, member = { batch, version: -1, start: 0, count: 0, look: '', albedo: Color3.White(), since: this.frame, left: 0, bundle: null })
       if (member.bundle || member.left >= RESTLESS) continue
-      if (batch.version !== member.version) { member.version = batch.version; member.since = this.frame; continue }
-      if (this.frame - member.since < QUIET || !batch.isAtRest()) continue
+      if (batch.version !== member.version) { member.version = batch.version; member.since = this.frame; if (batch.isAtRest()) this.early++; continue }
+      if (!batch.isAtRest()) continue
+      if (this.frame - member.since < quiet) { this.early++; continue }
       const { mesh } = batch, look = lookOf(batch.shared), single = mesh.thinInstanceCount === 1
       if (!look || mesh.getTotalVertices() * mesh.thinInstanceCount > (single ? LARGE_SINGLE : LARGE) || !mesh.isVerticesDataPresent(VertexBuffer.NormalKind) || !mesh.getIndices()?.length) continue
       // Many copies of something with textures are drawn best as they are.

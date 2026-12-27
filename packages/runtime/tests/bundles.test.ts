@@ -97,4 +97,23 @@ describe('bundles', () => {
     await settle(all, 12)
     expect(all.map(b => bundles.draws(b))).toEqual([false, true, false, false])
   })
+
+  it('merges nothing while things are being created and everything in a few frames at the end of loading', async () => {
+    const all = Array.from({ length: 40 }, (_, i) => batch('#ff0000', [at(i)]))
+    bundles.pace = 'wait'
+    await settle(all)
+    expect(result()).toHaveLength(0)
+    bundles.pace = 'hurry'
+    bundles.update(all, new Vector3())
+    expect(bundles.busy).toBe(true)
+    for (let i = 0; i < 60 && bundles.busy; i++) { bundles.update(all, new Vector3()); await new Promise(r => setTimeout(r, 1)) }
+    expect(bundles.busy).toBe(false)
+    expect(all.every(b => bundles.draws(b))).toBe(true)
+  })
+  it('does not wait for a few that never come to rest', async () => {
+    const all = Array.from({ length: 5 }, (_, i) => batch('#ff0000', [at(i)]))
+    bundles.pace = 'hurry'
+    for (let i = 0; i < 20; i++) { for (const b of all) b.version++; bundles.update(all, new Vector3()) }
+    expect(bundles.busy).toBe(false)
+  })
 })

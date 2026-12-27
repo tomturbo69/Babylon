@@ -20,6 +20,8 @@ interface Instance { path: string; entityId: string; behaviour: Behaviour; start
 
 /** A game that is not ready this many milliseconds after its last prefab was created starts anyway, and in any case after the second number. */
 const WARM_UP_LIMIT = 8000, WARM_UP_MOST = 30000
+/** Milliseconds the game waits for small things to be merged once everything else is ready. */
+const MERGE_LIMIT = 4000
 /** Without a new prefab for this long, scripts have probably created what they need at the start. */
 const QUIET = 250
 
@@ -48,7 +50,7 @@ export class PlaySession implements ScriptHost, NetStage {
   private paused = false
   private disposed = false
   /** While set, frames render but the game does not advance, so nothing happens before shaders make it visible. */
-  private warmUp: { deadline: number; latest: number; frame: number } | null
+  private warmUp: { deadline: number; latest: number; frame: number; ready?: number } | null
   /** Prefabs being created right now, and when the last one was finished. */
   private creating = 0
   private created = -Infinity
@@ -251,13 +253,15 @@ export class PlaySession implements ScriptHost, NetStage {
   startCoroutine(owner: Behaviour, routine: Coroutine): () => void { return this.coroutines.start(owner, routine) }
 
   /** Post-processing only asks for its shaders once a frame has been drawn, so one must have passed. */
-  private isWarm(warmUp: { deadline: number; latest: number; frame: number }): boolean {
+  private isWarm(warmUp: NonNullable<PlaySession['warmUp']>): boolean {
     const { scene } = this.world, now = performance.now(), { deadline, latest } = warmUp
     // The frame that counts comes after the last prefab.
     if (this.filling) warmUp.frame = scene.getFrameId()
     // A material that fails to compile never becomes ready, hence the limit.
     const late = now > latest || (this.creating === 0 && now > Math.max(deadline, this.created + WARM_UP_LIMIT))
-    return !scene.activeCamera || late || (scene.getFrameId() > warmUp.frame && scene.isReady())
+    if (!scene.activeCamera || late) return true
+    if (!warmUp.ready && scene.getFrameId() > warmUp.frame && scene.isReady()) warmUp.ready = now
+    return !!warmUp.ready && (!this.world.merging || now - warmUp.ready > MERGE_LIMIT)
   }
 
   // --- Internals ----------------------------------------------------------------------------------------------------

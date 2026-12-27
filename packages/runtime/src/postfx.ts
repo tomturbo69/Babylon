@@ -38,24 +38,26 @@ export class PostFxController {
     this.air.advance(this.clock())
     if (!this.supported) return
     if (camera === this.camera && key === this.applied) { this.grade(fx); return }
-    // Every setting below would make Babylon search all meshes once for each material. Once at the end is enough.
+    this.atOnce(() => this.apply(camera, fx, key))
+    this.updateDepthFx(fx)
+    this.grade(fx)
+  }
+  /** Every setting would make Babylon search all meshes once for each material, which takes seconds in a city. Once at the end is enough. */
+  private atOnce(change: () => void): void {
     const scene = this.scene as unknown as { _blockMaterialDirtyMechanism: boolean }, blocked = scene._blockMaterialDirtyMechanism
     scene._blockMaterialDirtyMechanism = true
-    try { this.apply(camera, fx, key) } finally {
+    try { change() } finally {
       scene._blockMaterialDirtyMechanism = blocked
       // While the scene loads, its end marks everything anyway.
       if (!blocked) this.scene.markAllMaterialsAsDirty(Constants.MATERIAL_ImageProcessingDirtyFlag | Constants.MATERIAL_PrePassDirtyFlag)
     }
-    this.updateDepthFx(fx)
-    this.grade(fx)
   }
   private grade(fx: PostFx): void {
     const image = this.pipeline?.imageProcessing?.imageProcessingConfiguration
     if (!image) return
     const table = this.grading.mix(this.grades ?? [{ lut: fx.lut, weight: fx.lutWeight }])
     if (image.colorGradingTexture === table && image.colorGradingEnabled === !!table) return
-    image.colorGradingTexture = table
-    image.colorGradingEnabled = !!table
+    this.atOnce(() => { image.colorGradingTexture = table; image.colorGradingEnabled = !!table })
   }
 
   private apply(camera: Camera | null, fx: PostFx, key: string): void {

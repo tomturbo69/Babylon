@@ -322,6 +322,7 @@ export class World {
     const dt = this.pacer.next(Math.min(this.options.engine.getDeltaTime() / 1000, MAX_FRAME))
     const filling = this.session?.filling ?? false
     if (this.held && !filling) this.hold(false)
+    this.stage.batcher.pace = filling ? 'wait' : this.warm ? 'spare' : 'hurry'
     // Whatever goes wrong in a script or observer, the next frame gets its chance.
     try {
       this.net.update()
@@ -386,6 +387,8 @@ export class World {
 
   /** False while the game still holds its first frame back, see PlaySession. */
   get warm(): boolean { return this.session?.warm ?? true }
+  /** Small things are still being merged. */
+  get merging(): boolean { return this.stage.batcher.merging }
 
   /** Resolves when nothing is loading any more. */
   async whenReady(): Promise<void> {
