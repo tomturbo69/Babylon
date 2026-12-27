@@ -2,6 +2,7 @@ import { Vector3 } from '@babylonjs/core'
 import { Behaviour, type NetObject } from '@studio/runtime'
 import { C, CarState, FIELDS, HeroState, P, PersonState, Puppet, RPCS, vec, type Rival } from './lib/links'
 import { Lobby } from './lib/lobby'
+import { CAST, THAI } from './lib/people'
 import { Sound } from './lib/sound'
 import { G } from './lib/state'
 import { town } from './lib/town'
@@ -68,7 +69,7 @@ export default class Online extends Behaviour {
         const rival: Rival = { id, state, npc: null, name: this.nameOf(id), color: COLORS[(id - 1) % COLORS.length]! }
         this.rivals.set(id, rival)
         if (net.isDedicated) return { target: state }
-        const n = await G.traffic?.stranger(String(info.look ?? ''), true)
+        const n = await G.traffic?.stranger(this.lookOf(id, info.look), true)
         if (!n || o.removed) { n?.remove(); return { target: state } }
         rival.npc = n
         n.follow(new Puppet(o, state, rival))
@@ -122,6 +123,12 @@ export default class Online extends Behaviour {
   setPvp(on: boolean) { this.net.setState('fights', on) }
   get name(): string { return stored(NAME) }
   get look(): string { return stored(LOOK) }
+  /** Whoever has not chosen gets a look of their own, the same on every computer, or nobody could tell the players apart. */
+  private lookOf(id: number, chosen: unknown): string {
+    if (typeof chosen === 'string' && chosen) return chosen
+    const all = (town().bangkok ? THAI : CAST).citizen
+    return id === 1 ? 'Hero' : all[(id * 5) % all.length]!
+  }
   remember(name: string, look: string) { try { localStorage.setItem(NAME, name); localStorage.setItem(LOOK, look) } catch { /* Private windows may refuse. */ } }
 
   // --- Coming and going -------------------------------------------------------------------------------------------------

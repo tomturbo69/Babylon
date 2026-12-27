@@ -1,5 +1,5 @@
 import { Matrix, Vector3 } from '@babylonjs/core'
-import type { NetError } from '@studio/runtime'
+import type { NetError, NetHostOptions } from '@studio/runtime'
 import type Online from '../Online'
 import { CAST, THAI } from './people'
 import { Sound } from './sound'
@@ -50,7 +50,7 @@ export class Lobby {
   constructor(private readonly online: Online) {
     this.name.value = online.name
     const looks = town().bangkok ? THAI : CAST
-    this.look.append(new Option('Hero', ''), ...[...new Set(Object.values(looks).flat())].map(l => new Option(l.replace(/^Th(?=[A-Z])/, ''), l)))
+    this.look.append(new Option('Surprise me', ''), new Option('Hero', 'Hero'), ...[...new Set(Object.values(looks).flat())].map(l => new Option(l.replace(/^Th(?=[A-Z])/, ''), l)))
     this.look.value = online.look
   }
   dispose() { for (const e of [this.style, this.panel, this.chatBox, this.feedBox, this.board, this.tagBox]) e.remove() }
@@ -95,13 +95,19 @@ export class Lobby {
         element('button', { className: 'plain', textContent: 'Leave the game', onclick: () => net.leave() }), say)
       return
     }
-    const host = element('button', { textContent: 'Open a game', disabled: this.working, onclick: () => void this.go(() => net.host({ ...this.who(), ...(this.server.value.trim() ? { url: this.server.value.trim() } : {}), meta: { name: this.who().info.name || 'Neon Bay' }, listed: true })) })
+    const host = element('button', { textContent: 'Open a game', disabled: this.working, onclick: () => void this.go(() => this.host({ ...this.who(), ...(this.server.value.trim() ? { url: this.server.value.trim() } : {}), meta: { name: this.who().info.name || 'Neon Bay' }, listed: true })) })
     const join = element('button', { textContent: this.working ? 'Please wait' : 'Join', disabled: this.working, onclick: () => void this.go(() => this.join()) })
     this.panel.replaceChildren(element('h3', { textContent: 'Play together' }), element('label', {}, 'Your name', this.name), element('label', {}, 'How others see you', this.look), host, element('hr'),
       element('label', {}, 'Address of the server', this.server), element('div', { className: 'row' }, element('label', {}, 'Code', this.code), join), say)
     if (focus instanceof HTMLElement && this.panel.contains(focus)) focus.focus()
   }
   private who() { return { info: { name: this.name.value.trim().slice(0, 24), look: this.look.value } } }
+  private async host(o: NetHostOptions) {
+    const { net } = this.online
+    // The room would only exist in this page.
+    if (!o.url && !net.canOpenServer && !net.launch?.url && !net.settings.server) throw new Error('A web page cannot be a server. Enter the address of one, or use the desktop game.')
+    return net.host(o)
+  }
   private async join() {
     const { net } = this.online, url = this.server.value.trim() || 'localhost', room = this.code.value.trim().toUpperCase()
     await net.join({ ...this.who(), url, ...(room ? { room } : {}) })
