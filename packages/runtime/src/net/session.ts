@@ -408,15 +408,21 @@ export class NetSession {
     this.kinds.set(kind, definition)
     return () => { if (this.kinds.get(kind) === definition) this.kinds.delete(kind) }
   }
-  /** Makes something of a registered kind known to everyone. `target` holds its fields. */
-  create<T extends object>(kind: string, target: T, o: { data?: unknown; entity?: Entity; node?: TransformNode; owner?: number } = {}): NetObject<T> {
+  /**
+   * Makes something of a registered kind known to everyone. `target` holds its fields. With a `key`, nothing is created elsewhere:
+   * everyone calls this for a thing they all have, and equal keys are the same thing. It belongs to the host at first.
+   */
+  create<T extends object>(kind: string, target: T, o: { data?: unknown; entity?: Entity; node?: TransformNode; owner?: number; key?: string } = {}): NetObject<T> {
     const definition = this.kinds.get(kind)
     if (!definition) throw new Error(`net.register("${kind}", …) has to come first`)
-    const object = new NetObject<T>(this, this.newId(), kind, definition, definition.options ?? {})
-    object.owner = o.owner ?? this.id
+    const id = o.key === undefined ? this.newId() : keyed(`${kind} ${o.key}`)
+    if (this.objects.has(id)) throw new Error(`There is already a "${kind}" called "${o.key}"`)
+    const object = new NetObject<T>(this, id, kind, definition, definition.options ?? {})
+    object.owner = o.owner ?? (o.key === undefined ? this.id : 0)
     object.data = o.data ?? null
     this.bind(object, target, o.entity ?? null, o.node ?? o.entity?.node ?? null)
     this.add(object)
+    if (this.gone.has(id)) this.drop(object, true)
     return object
   }
   /** Creates a prefab with a network component for everyone. The host may make it for another player with `owner`. */
@@ -498,9 +504,7 @@ export class NetSession {
     if (!network || this.byEntity.has(e.id) || !this.stage) return
     // Copies of prefabs are networked only by `spawn`.
     if (!this.sceneEntities.has(e.id)) return
-    let id = 0x811c9dc5
-    for (const c of e.id) id = Math.imul(id ^ c.charCodeAt(0), 0x01000193)
-    id = (id | 0x80000000) >>> 0
+    const id = keyed(e.id)
     if (this.gone.has(id)) { this.stage.destroy(e.id); return }
     if (this.objects.has(id)) { this.world.log('error', `"${e.name}" cannot be told apart from another object of the scene. Duplicate it and delete the original.`, { entityId: e.id }); return }
     const o = new NetObject<any>(this, id, '', {}, network)
@@ -567,6 +571,8 @@ export class NetSession {
     if (o.entity) {
       this.byEntity.delete(o.entity.id)
       if (destroy && !this.kinds.has(o.kind)) this.stage?.destroy(o.entity.id)
+      // A script may go on using it for something else.
+      else if (o.remote) { o.remote = false; this.stage?.drive(o.entity.id, false, o.pose) }
     }
     this.guard(() => o.definition.remove?.(o))
     this.emit('removed', o)
@@ -1152,6 +1158,12 @@ export class NetSession {
   }
 }
 
+/** The same number on every computer. */
+function keyed(key: string): number {
+  let id = 0x811c9dc5
+  for (const c of key) id = Math.imul(id ^ c.codePointAt(0)!, 0x01000193)
+  return (id | 0x80000000) >>> 0
+}
 const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {})
 const at = (e: Error): string => { const m = /(Assets\/[^?#()\n]+?\.[jt]s)(?:\.js)?(?:\?[^\s:)]*)?:(\d+)/.exec(e.stack ?? ''); return m ? ` (${m[1]}:${m[2]})` : '' }
 /** Where something new will stand, so that it does not first appear at the origin. */

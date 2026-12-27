@@ -2,6 +2,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core'
 import type { TransformNode } from '@babylonjs/core'
 import type { CollisionInfo, Entity, Input } from '@studio/runtime'
 import { Sound, type Loop } from './lib/sound'
+import type { CarState } from './lib/links'
 import { G, type Attacker } from './lib/state'
 import { angleDelta, cast, clamp, damp, rand, turn } from './lib/util'
 import Vehicle from './Vehicle'
@@ -77,7 +78,9 @@ export default class Aircraft extends Vehicle {
 
   protected override get upright(): boolean { return !this.airborne }
 
+  override describe(s: CarState) { super.describe(s); s.extra = this.revs * 3 }
   override onFixedUpdate(dt: number) {
+    if (this.puppet) { this.revs = clamp(this.puppet.state.extra / 3, 0, 1); this.airborne = !this.grounded; this.glideOn(dt); return }
     const { body } = this, q = this.node.rotationQuaternion
     if (!body || !q) return
     const on = this.driver !== 'none' && !this.wrecked

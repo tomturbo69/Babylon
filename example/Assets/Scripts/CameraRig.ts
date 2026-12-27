@@ -66,7 +66,8 @@ export default class CameraRig extends Behaviour {
     const player = G.player, { input, camera } = this
     if (!player || !camera) return
     const car = this.car, aiming = !car && player.aiming && input.mouseDown('right')
-    if (G.started && dt > 0) {
+    if (G.started && dt > 0 && G.hud?.away) this.idle = 0
+    else if (G.started && dt > 0) {
       const k = this.mouseSensitivity * 0.01 * (player.scoped ? 0.16 : aiming ? 0.6 : 1), dx = input.mouseDelta.x * k + input.padAxis(2) * dt * 2.6, dy = input.mouseDelta.y * k + input.padAxis(3) * dt * 1.7
       this.yaw += dx
       this.pitch = clamp(this.pitch - dy, -1.2, 0.95)

@@ -12,6 +12,7 @@ export default class Boat extends Vehicle {
   protected override get upright(): boolean { return false }
 
   override onFixedUpdate(dt: number) {
+    if (this.puppet) { this.glideOn(dt); this.grounded = 0; return }
     const { body, spec } = this, q = this.node.rotationQuaternion
     if (!body || !q) return
     const live = this.driver !== 'none' && !this.wrecked, t = this.time.elapsed, p = this.node.position

@@ -184,6 +184,7 @@ export class HumanRig {
     this.weapon = weapon
     for (const [name, node] of this.guns) node.setEnabled(this.shown && name === weapon)
   }
+  get visible(): boolean { return this.shown }
   set visible(on: boolean) {
     this.shown = on
     for (const m of this.meshes) m.setEnabled(on)

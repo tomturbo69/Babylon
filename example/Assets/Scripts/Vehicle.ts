@@ -3,8 +3,9 @@ import type { AbstractMesh } from '@babylonjs/core'
 import { Behaviour, type CollisionInfo, type Entity, type Input } from '@studio/runtime'
 import { HARM, PARTS } from './lib/body'
 import { glaze, paneCount, paneOf } from './lib/bodywork'
+import { C, crewOf, crewText, seatsOf, type CarState, type Puppet } from './lib/links'
 import { FEMALE } from './lib/people'
-import type { Rider } from './lib/riders'
+import { Rider } from './lib/riders'
 import { Motor, VOICES } from './lib/engine'
 import { Sound, type Engine, type Loop } from './lib/sound'
 import type { Trail } from './lib/skids'
@@ -15,7 +16,8 @@ import { CAR, angleDelta, cast, clamp, damp, isAsleep, pick, setAsleep, tint, tu
 import { specOf, type Spec } from './lib/vehicles'
 
 const guess: Hit = { point: new Vector3(), normal: new Vector3(), distance: 0, id: undefined }
-export type Driver = 'none' | 'player' | 'traffic' | 'cop'
+/** `guest`: another player. */
+export type Driver = 'none' | 'player' | 'traffic' | 'cop' | 'guest'
 const WHEELS = ['Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR'] as const
 /** Suspension rays start this far above the ground line and reach this far below it. */
 const RAY_TOP = 0.75, DROOP = 0.16
@@ -54,6 +56,10 @@ export default class Vehicle extends Behaviour implements Target {
   /** Belongs to this place and comes back to it. Set for the vehicles that stand in the scene. */
   parked = false
   readonly bleeds = false
+  /** Set while another computer moves it. */
+  puppet: Puppet<CarState> | null = null
+  /** Equal on all computers. Only for vehicles that everyone has from the start. */
+  tag = ''
   /** Everyone who sits in it, apart from the hero. */
   readonly riders: Rider[] = []
   /** Panes that are gone. */
@@ -185,12 +191,89 @@ export default class Vehicle extends Behaviour implements Target {
     this.parked = this.keep = true
   }
   get spec(): Spec { return specOf(this.kind) }
+  /** Places in it, the driver's first. */
+  get seats(): readonly (readonly [number, number, number])[] { return this.places ??= seatsOf(this.spec) }
+  private places: (readonly [number, number, number])[] | null = null
+
+  // --- Playing together ---------------------------------------------------------------------------------------------------
+  /** What the others have to know. */
+  describe(s: CarState) {
+    s.color = this.color
+    s.throttle = clamp(this.throttle, -1, 1); s.steer = clamp(this.spec.bike ? this.laid : this.steer, -1, 1)
+    s.health = clamp(Math.ceil(this.health), 0, 65535)
+    s.flags = (this.handbrake ? C.brake : 0) | (this.siren ? C.siren : 0) | (this.wrecked ? C.wrecked : 0) | (this.driver === 'player' ? C.guest : this.driver === 'cop' ? C.cop : this.driver === 'traffic' ? C.traffic : 0) | (this.grounded > 0 ? C.ground : 0)
+      | (this.fuse > 0 ? C.burning : 0) | (this.keep && !this.parked ? C.keep : 0) | (this.fallen > 0 ? C.left : this.fallen < 0 ? C.right : 0) | (this.wheelie ? C.wheelie : 0)
+    let panes = 0
+    for (const k of this.broken) if (k < 32) panes |= 1 << k
+    s.panes = panes >>> 0
+    if (this.riders.length || s.crew) { const crew = crewText(this); if (crew !== s.crew) s.crew = crew }
+  }
+  /** Looks as it is told. */
+  private obey(puppet: Puppet<CarState>) {
+    const { state: s, object } = puppet
+    if (s.color !== this.color && !s.is(C.wrecked) && /^#[0-9a-f]{6}$/i.test(s.color)) this.paint(s.color)
+    this.throttle = s.throttle; this.steer = s.steer
+    this.health = s.health
+    this.handbrake = s.is(C.brake); this.siren = s.is(C.siren)
+    this.wheelie = s.is(C.wheelie)
+    this.fallen = s.is(C.left) ? 1 : s.is(C.right) ? -1 : 0
+    this.fuse = s.is(C.burning) ? 1 : 0
+    this.grounded = s.is(C.ground) ? 4 : 0
+    this.runaway = 0; this.toss = null
+    this.driver = s.is(C.guest) ? 'guest' : s.is(C.cop) ? 'cop' : s.is(C.traffic) ? 'traffic' : 'none'
+    const { vx, vy, vz } = object.pose
+    turn(this.node.rotationQuaternion!, 0, 0, 1, forward)
+    this.speed = vx * forward.x + vy * forward.y + vz * forward.z
+    if (Math.abs(this.speed) < 0.05) this.speed = 0
+    if (s.is(C.wrecked) !== this.wrecked) {
+      if (this.wrecked) { this.wrecked = false; this.mend() } else {
+        this.wrecked = true
+        this.paint('#17130f')
+        this.empty()
+        this.smash(Array.from({ length: paneCount(this) }, (_, k) => k), Vector3.Up())
+        if (G.player?.car === this) G.player.damage(500, 'rival')
+        if (this.time.elapsed - puppet.blamed < 6) G.wanted?.crime(28)
+      }
+    }
+    if (!this.wrecked) {
+      const gone: number[] = []
+      for (let k = 0; k < 32; k++) if ((s.panes >>> k) & 1 && !this.broken.has(k)) gone.push(k)
+      if (gone.length) this.smash(gone, Vector3.ZeroReadOnly)
+      if (!s.panes && this.broken.size) this.mend()
+      if (s.crew !== puppet.crew) this.seatCrew(s.crew, puppet)
+    }
+  }
+  private seatCrew(text: string, puppet: Puppet<CarState>) {
+    const crew = crewOf(text), { riders } = this, traffic = G.traffic
+    if (!traffic?.figures.length) return
+    if (crew.length === riders.length && crew.every((c, k) => riders[k]!.driver === c.driver && riders[k]!.seat.every((v, i) => Math.abs(v - c.seat[i]!) < 0.01))) crew.forEach((c, k) => { if (c.dead && !riders[k]!.dead) { riders[k]!.wound({ x: 0, y: 0.5, z: 0.1 }, 0.06); riders[k]!.die() } })
+    else {
+      this.empty()
+      for (const c of crew) {
+        const f = traffic.figures.find(q => q.look === c.look) ?? traffic.figures.find(q => !q.cop)
+        if (!f || (this.spec.bike && !f.astride(this.kind, this.spec))) return
+        const r = new Rider(f, this, c.seat, c.driver)
+        riders.push(r)
+        if (c.dead) r.die()
+      }
+    }
+    puppet.crew = text
+  }
+  /** Turns the wheels of something that another computer moves. */
+  protected glideOn(dt: number) {
+    const live = !this.wrecked && this.driver !== 'none', fast = Math.abs(this.speed)
+    if (this.tilt) { this.laid = live ? this.steer : 0; this.angle = clamp(Math.atan(this.wheelbase * 9.81 * Math.tan(this.laid) / Math.max(fast * fast, 4)), -0.55, 0.55) }
+    else this.angle = damp(this.angle, (live && this.spec.mode !== 'tank' ? this.steer : 0) * (0.62 / (1 + fast * 0.055)), 9, dt)
+    for (const w of this.wheels) { w.drop = damp(w.drop, this.grounded ? 0 : DROOP, 12, dt); w.trail = null }
+    this.skid = 0
+  }
   protected get mass(): number { return this.body?.getMassProperties().mass || 1300 }
   private get balance(): number { return this.spec.balance ?? 0.42 }
   /** Helps against tipping over. */
   protected get upright(): boolean { return true }
 
   onStart() {
+    this.tag = this.entity.id
     this.meshes = this.entity.meshes
     lampLit(this.meshes)
     const nodes = this.node.getChildTransformNodes(false)
@@ -304,6 +387,11 @@ export default class Vehicle extends Behaviour implements Target {
   hitPane(k: number, at: Vector3, normal: Vector3, way: Vector3) {
     const pane = paneOf(this, k)
     if (!pane || this.broken.has(k)) return
+    if (this.puppet) {
+      if (pane.tough) G.effects?.marks.add('crack', this.node, at, normal, 0.4, k)
+      this.puppet.tell('pane', k, at, normal, way)
+      return
+    }
     // Windscreens are laminated: they crack and hold for a while. All others are tempered and burst.
     const hits = (this.cracks.get(k) ?? 0) + 1
     this.cracks.set(k, hits)
@@ -324,6 +412,11 @@ export default class Vehicle extends Behaviour implements Target {
     const zone = PARTS[part]!.zone
     r.wound(at.subtractFromFloats(...r.seat), zone === 'head' ? 0.05 : 0.09)
     if (r.dead) return
+    if (this.puppet) {
+      if (by === 'player') { this.puppet.blamed = this.time.elapsed; G.wanted?.crime(r.figure.cop ? 22 : 6) }
+      this.puppet.tell('rider', this.riders.indexOf(r), part, at, damage)
+      return
+    }
     r.health = zone === 'head' ? 0 : r.health - damage * HARM[zone]
     const cop = r.figure.cop, voice = FEMALE.has(r.figure.look) ? 215 : 112, loud = G.effects?.loudAt(this.node.position, 45) ?? 0
     if (by === 'player') { this.lastHitBy = by; G.wanted?.crime(cop ? 22 : 6) }
@@ -382,6 +475,7 @@ export default class Vehicle extends Behaviour implements Target {
   }
   place(x: number, y: number, z: number, yaw: number) {
     this.wake()
+    G.online?.moved(this)
     this.node.position.set(x, y, z)
     this.node.rotationQuaternion = Quaternion.RotationYawPitchRoll(yaw, 0, 0)
     this.body?.setLinearVelocity(Vector3.Zero())
@@ -396,6 +490,7 @@ export default class Vehicle extends Behaviour implements Target {
   local(x: number, y: number, z: number, out = new Vector3()): Vector3 { return turn(this.node.rotationQuaternion!, x, y, z, out).addInPlace(this.node.position) }
 
   onFixedUpdate(dt: number) {
+    if (this.puppet) { this.glideOn(dt); return }
     const { body, scene, spec } = this, q = this.node.rotationQuaternion
     if (!body || !q) return
     if (this.still) {
@@ -535,6 +630,7 @@ export default class Vehicle extends Behaviour implements Target {
 
   onUpdate(dt: number) {
     if (dt <= 0) return
+    if (this.puppet) this.obey(this.puppet)
     if ((this.glance -= dt) <= 0) { this.glance = 0.3; this.simplify() }
     this.roll += this.speed * dt / 0.36
     if (this.fork && !this.tilt) Quaternion.RotationAxisToRef(this.fork.axis, -this.angle, this.fork.node.rotationQuaternion ??= new Quaternion())
@@ -577,15 +673,16 @@ export default class Vehicle extends Behaviour implements Target {
     if (this.beam && this.beam.isEnabled(false) !== beam) this.beam.setEnabled(beam)
 
     turn(this.node.rotationQuaternion!, 0, 1, 0, up)
-    this.flipped = up.y < 0.35 && Math.abs(this.speed) < 3 ? this.flipped + dt : 0
+    this.flipped = !this.puppet && up.y < 0.35 && Math.abs(this.speed) < 3 ? this.flipped + dt : 0
     if (this.flipped > 2 && this.driver !== 'none') { this.place(p.x, p.y + 1, p.z, this.yaw); this.flipped = 0 }
     if (this.skid > 5 && fx && this.spec.mode === 'car' && (this.smoke -= dt) < 0) { this.smoke = 0.05; for (const s of this.tilt ? [0] : [-0.8, 0.8]) fx.puff('dust', this.local(s, 0.15, this.tilt ? -0.8 : -1.4, at), 1) }
 
     const share = this.health / this.spec.health
     if (!this.wrecked && share < 0.4 && fx && (this.smoke -= dt) < 0) { this.smoke = 0.09; fx.puff(this.fuse > 0 ? 'fire' : 'smoke', this.local(0, this.tilt ? 0.6 : 0.95, this.tilt ? 0.1 : 1.6, at), this.fuse > 0 ? 3 : 1) }
     if (this.wrecked && fx && (this.smoke -= dt) < 0) { this.smoke = 0.16; fx.puff('smoke', this.local(0, 1, 0.5, at), 1) }
+    if (this.puppet) { this.updateSound(dt); return }
     if (this.fuse > 0 && (this.fuse -= dt) <= 0) this.explode()
-    if (this.parked && (this.wrecked || p.y < -8) && G.player && Vector3.DistanceSquared(G.player.position, this.home) > 150 ** 2 && Vector3.DistanceSquared(G.player.position, p) > 150 ** 2) {
+    if (this.parked && !G.online?.near(this.home, 150) && !G.online?.near(p, 150) && (this.wrecked || p.y < -8) && G.player && Vector3.DistanceSquared(G.player.position, this.home) > 150 ** 2 && Vector3.DistanceSquared(G.player.position, p) > 150 ** 2) {
       this.reset()
       p.copyFrom(this.home)
       this.node.rotationQuaternion!.copyFrom(this.homeTurn)
@@ -630,11 +727,14 @@ export default class Vehicle extends Behaviour implements Target {
   }
 
   onCollisionEnter(other: Entity, info: CollisionInfo) {
+    if (this.puppet) return
     let hard = info.impulse / this.mass
     const heavy = G.targets.get(other.id)
     // A tank rolls over whatever is parked in its way.
     if (heavy instanceof Vehicle && heavy.spec.mode === 'tank' && this.spec.mode !== 'tank' && Math.abs(heavy.speed) > 2) hard = Math.max(hard, 40)
     if (G.npcs.size && G.targets.get(other.id)?.bleeds) return
+    // What another computer moves cannot give way here, so the blow seems harder than it is.
+    if (heavy?.puppet) hard *= 0.55
     if (hard < 2.5) return
     const near = G.camera ? Vector3.Distance(G.camera.node.position, info.point) : 99
     Sound.crash(clamp(hard / 14, 0.1, 1) * Sound.falloff(near, 80))
@@ -650,6 +750,12 @@ export default class Vehicle extends Behaviour implements Target {
   }
 
   damage(amount: number, by: Attacker, shove?: Vector3) {
+    if (this.puppet) {
+      if (by !== 'player' && by !== 'npc') return
+      if (by === 'player') this.puppet.blamed = this.time.elapsed
+      this.puppet.tell('hurt', amount, shove ?? null)
+      return
+    }
     if (shove) { this.wake(); this.body?.applyImpulse(shove, this.local(0, 0.5, 0, at)) }
     if (this.wrecked) return
     // Drivers of the town scrape past each other now and then; that alone must not set anything on fire.

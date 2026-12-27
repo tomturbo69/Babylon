@@ -1,11 +1,12 @@
 import { Vector3 } from '@babylonjs/core'
-import { Behaviour } from '@studio/runtime'
+import { Behaviour, type CollisionInfo, type Entity } from '@studio/runtime'
 import { along, attract, impact, type Blow, type Outcome } from './lib/fists'
 import { HumanRig, type BodyHit } from './lib/human'
 import { CURB } from './lib/layout'
 import { Chute } from './lib/chute'
 import { lakeAt, landHeight } from './lib/land'
 import { town } from './lib/town'
+import { P, packBlow, type HeroState } from './lib/links'
 import { chain, type MoveId } from './lib/moves'
 import { STATIONS } from './lib/radio'
 import { Ragdoll } from './lib/ragdoll'
@@ -39,6 +40,8 @@ export default class Player extends Behaviour implements Target {
   /** Rounds outside and inside the magazine. A weapon that is missing here is not owned. */
   readonly ammo = new Map<WeaponId, { spare: number; loaded: number }>([['fists', { spare: 0, loaded: 0 }], ['pistol', { spare: 60, loaded: 15 }]])
   car: Vehicle | null = null
+  /** Where in the car: 0 = at the wheel. */
+  seat = 0
   state: 'alive' | 'dead' | 'busted' = 'alive'
   reloading = 0
   /** Seconds since the last shot. */
@@ -187,7 +190,7 @@ export default class Player extends Behaviour implements Target {
       return
     }
     let x = 0, z = 0
-    if (G.started) { x = input.axis('horizontal'); z = input.axis('vertical') }
+    if (G.started && !G.hud?.away) { x = input.axis('horizontal'); z = input.axis('vertical') }
     const length = Math.hypot(x, z), aiming = this.aiming
     const sprint = input.isDown('ShiftLeft') || input.padDown(10), square = this.brawling && !sprint
     this.heavy -= dt
@@ -225,7 +228,7 @@ export default class Player extends Behaviour implements Target {
     if (!this.canopy && (!this.hasChute || (velocity.y > -5 && !this.diving))) return false
     this.below = this.drop(140)
     if (!this.canopy && !this.diving) { if (this.below < 14) return false; this.diving = true; this.bearing = this.rig.yaw; G.hud?.toast('Space opens the parachute.') }
-    const x = G.started ? input.axis('horizontal') : 0, z = G.started ? input.axis('vertical') : 0
+    const steers = G.started && !G.hud?.away, x = steers ? input.axis('horizontal') : 0, z = steers ? input.axis('vertical') : 0
     if (!this.canopy) {
       const yaw = this.bearing = G.camera?.yaw ?? this.bearing, k = 1 - Math.exp(-0.7 * dt), s = Math.sin(yaw), c = Math.cos(yaw)
       velocity.x += ((s * Math.max(0.15, z) + c * x) * 21 - velocity.x) * k; velocity.z += ((c * Math.max(0.15, z) - s * x) * 21 - velocity.z) * k
@@ -287,7 +290,7 @@ export default class Player extends Behaviour implements Target {
     if (this.state === 'alive' && this.hurt > 6 && this.health < 60) this.health = Math.min(60, this.health + dt * 4)
     if (this.car?.spec.mode !== 'boat' && this.node.position.y < (lakeAt(this.node.position.x, this.node.position.z) ?? -1.3) - 0.9) this.rescue()
 
-    if (this.state === 'alive' && G.started && !G.hud?.shopOpen) {
+    if (this.state === 'alive' && G.started && !G.hud?.shopOpen && !G.hud?.away) {
       if (this.canopy) { if (input.pressed('KeyF')) this.cutAway() } else if (input.pressed('KeyF') || input.pressed('KeyE') || input.padPressed(3)) { if (!G.game?.interact(input.pressed('KeyE'))) { if (this.car) this.leaveCar(); else if (!this.train) this.enterCar() } }
       if (this.train) return
       this.updateFight(dt)
@@ -295,7 +298,7 @@ export default class Player extends Behaviour implements Target {
       if (this.car) this.drive()
       else if ((input.pressed('Space') || input.padPressed(0)) && this.diving) this.openChute()
       else if (input.pressed('Space') || input.padPressed(0)) { if (!this.sidestep()) this.jump = 0.15 }
-    } else if (this.car) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true }
+    } else if (this.car && !this.seat) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true } else { this.stagger -= dt; this.dodge -= dt; this.blocking = false }
 
     if (this.car) { this.sit(dt, this.car); return }
     this.wounds.soak(dt)
@@ -304,33 +307,62 @@ export default class Player extends Behaviour implements Target {
     if (foe && (square || (this.rig.striking && !this.landed)) && !this.aiming) this.rig.yaw += angleDelta(this.rig.yaw, Math.atan2(foe.node.position.x - this.node.position.x, foe.node.position.z - this.node.position.z)) * (1 - Math.exp(-16 * dt))
     if (this.aiming && G.camera) this.rig.yaw += angleDelta(this.rig.yaw, G.camera.yaw) * (1 - Math.exp(-22 * dt))
     const speed = this.pace = Math.hypot(velocity.x, velocity.z)
+    this.flags = (this.aiming ? P.aim : 0) | (this.grounded ? 0 : P.air) | (this.crouch > 0 ? P.crouch : 0) | (this.canopy ? P.hang : 0) | (this.diving ? P.dive : 0) | (square || this.blocking || this.stagger > 0 ? P.fight : 0) | (this.blocking ? P.block : 0)
+      | ((square || this.stagger > 0) && velocity.x * Math.sin(this.rig.yaw) + velocity.z * Math.cos(this.rig.yaw) < -0.3 ? P.back : 0)
     this.rig.update(dt, { speed: this.state === 'busted' ? 0 : speed, grounded: this.grounded, aiming: this.aiming, pitch: G.camera?.pitch ?? 0, rising: this.canopy ? -2 : this.vertical, crouch: this.crouch > 0, hang: this.canopy, dive: this.diving,
       fight: square || this.blocking || this.stagger > 0, block: this.blocking, back: (square || this.stagger > 0) && velocity.x * Math.sin(this.rig.yaw) + velocity.z * Math.cos(this.rig.yaw) < -0.3 })
     if (this.grounded && speed > 1 && (this.steps += speed * dt) > 2.1) { this.steps = 0; Sound.step(0.5 + speed / 16) }
   }
 
+  private flags = 0
+  private lastBlow: MoveId = 'jab'
+  /** What the others have to know. */
+  describe(s: HeroState) {
+    const { car, rig, pointAt: to } = this, aims = this.aiming || this.pending > 0
+    s.yaw = car ? (aims ? Math.atan2(to.x, to.z) : car.yaw) : rig.yaw
+    s.pitch = car ? (aims ? Math.asin(clamp(to.y, -1, 1)) : 0) : G.camera?.pitch ?? 0
+    s.weapon = WEAPON_ORDER.indexOf(this.weapon)
+    s.health = clamp(Math.ceil(this.health), 0, 255)
+    s.blow = this.strike ? packBlow(this.lastBlow, this.strike % 15 + 1) : 0
+    s.flags = this.state === 'dead' ? P.down : (car ? (aims ? P.aim : 0) : this.train ? P.away : this.flags) | (this.hasChute && !car ? P.pack : 0)
+  }
+  /** Another player's car hits the hero. */
+  onCollisionEnter(other: Entity, info: CollisionInfo) {
+    const car = [...G.cars].find(c => c.entity.id === other.id)
+    if (!car?.puppet || car.driver !== 'guest' || this.car || this.state !== 'alive' || !G.online?.pvp) return
+    // Whoever steps out is still touching it.
+    if (car === this.left && this.time.elapsed - this.leftAt < 1.5) return
+    const { vx, vy, vz } = car.puppet.object.pose, hard = Math.hypot(vx, vz)
+    if (hard < 5) return
+    G.online.blame(car.puppet.object.owner)
+    Sound.thud(0.8)
+    G.effects?.puff('mist', info.point, 10, 0.05, 1)
+    this.damage(hard * 6, 'rival', new Vector3(vx, vy, vz).scale(50).addInPlaceFromFloats(0, 90 + hard * 12, 0))
+  }
+
   private drive() {
     const { input } = this, car = this.car!
+    if (this.seat) { if (input.pressed('KeyT')) this.toggleRadio(); if (car.wrecked) this.leaveCar(); return }
     car.control(input, this.time.delta)
-    if (input.pressed('KeyH')) Sound.horn(1, 0.45, car.spec.bike ? 1.3 : 1)
+    if (input.pressed('KeyH')) { Sound.horn(1, 0.45, car.spec.bike ? 1.3 : 1); G.online?.horn(car) }
     if (input.pressed('KeyT') && !car.spec.bike) this.toggleRadio()
     if (car.wrecked) this.leaveCar()
   }
   /** Puts the hero on the driver's seat. */
   private sit(dt: number, car: Vehicle) {
-    const [x, y, z] = car.spec.seat, q = car.attitude
+    const seat = car.seats[this.seat] ?? car.spec.seat, [x, y, z] = seat, q = car.attitude
     this.rig.yaw = 0
     // Before the pose, because the weapon is placed with it.
     this.node.rotationQuaternion ??= q.clone()
     this.node.rotationQuaternion.copyFrom(q)
     car.onFrame(x, y - this.rig.hips, z, this.node.position)
-    this.rig.update(dt, { speed: 0, grounded: true, aiming: this.aiming, pitch: 0, sit: true, point: this.pointAt, saddle: car.spec.bike, seat: car.spec.seat, bars: car.bars })
+    this.rig.update(dt, { speed: 0, grounded: true, aiming: this.aiming, pitch: 0, sit: true, ride: this.seat > 0, point: this.pointAt, saddle: car.spec.bike, seat, bars: car.bars })
     this.wounds.soak(dt)
     if (this.pending > 0 && ((this.pending -= dt) <= 0 || this.rig.drawn > 0.75)) { this.pending = 0; this.shoot() }
   }
   onLateUpdate() {
     if (!this.car) return
-    const [x, y, z] = this.car.spec.seat
+    const [x, y, z] = this.car.seats[this.seat] ?? this.car.spec.seat
     this.node.rotationQuaternion!.copyFrom(this.car.attitude)
     this.car.onFrame(x, y - this.rig.hips, z, this.node.position)
     this.rig.carryGun()
@@ -370,6 +402,38 @@ export default class Player extends Behaviour implements Target {
       if (!c.wrecked && d < near && c.node.position.y > -3) { near = d; best = c }
     }
     if (!best || Math.abs(best.speed) > 14) return
+    if (!best.puppet) { this.getIn(best); return }
+    const car = best, online = G.online
+    if (car.driver === 'guest') {
+      // Beside another player, if there is room.
+      const seat = car.seats.findIndex((s, k) => k > 0 && !online?.taken(car, k) && !car.riders.some(r => !r.dead && r.seat.every((v, i) => Math.abs(v - s[i]!) < 0.05)))
+      if (seat > 0) this.getIn(car, seat); else G.hud?.toast('No seat is free.')
+      return
+    }
+    if (this.asking || !online) return
+    this.asking = true
+    void online.take(car).then(ok => {
+      this.asking = false
+      if (!ok || car.puppet) G.hud?.toast('Somebody else has it.')
+      else if (this.state === 'alive' && !this.car && !this.train && !car.wrecked && Vector3.Distance(car.node.position, this.node.position) < car.spec.size[2] / 2 + 6) this.getIn(car)
+    })
+  }
+  private asking = false
+  /** The vehicle it was in last, and until when. */
+  private left: Vehicle | null = null
+  private leftAt = 0
+  /** Another player's car only has room beside or behind the driver. */
+  private getIn(best: Vehicle, seat = 0) {
+    this.seat = seat
+    if (seat) {
+      this.car = best
+      this.raised = 0
+      if (this.body) ghost(this.body)
+      Sound.door()
+      G.camera?.follow(best)
+      G.hud?.toast(`You ride with ${G.online?.nameOf(best.puppet?.object.owner ?? 0) ?? 'somebody'}. F gets you out.`)
+      return
+    }
     if (best.driver === 'traffic') G.wanted?.crime(9)
     if (best.riders.length) G.traffic?.ejectDriver(best)
     best.runaway = 0
@@ -418,9 +482,14 @@ export default class Player extends Behaviour implements Target {
     this.rig.hold(this.weapon)
     const keep = car.body?.getLinearVelocity().scale(car.spec.mode === 'plane' || car.spec.mode === 'heli' ? 0.95 : 0.6) ?? Vector3.Zero()
     this.car = null
-    car.driver = 'none'
-    car.throttle = car.steer = 0
-    car.handbrake = Math.abs(car.speed) < 8
+    this.left = car
+    this.leftAt = this.time.elapsed
+    if (!this.seat) {
+      car.driver = 'none'
+      car.throttle = car.steer = 0
+      car.handbrake = Math.abs(car.speed) < 8
+    }
+    this.seat = 0
     if (this.body) { personBody(this.body, this.scene, true); this.body.setLinearVelocity(keep) }
     this.stopRadio?.()
     this.stopRadio = null
@@ -433,7 +502,7 @@ export default class Player extends Behaviour implements Target {
     const { input } = this
     WEAPON_ORDER.forEach((id, i) => { if (input.pressed(WEAPON_KEYS[i]!)) this.equip(id) })
     // Mounted guns are fired by the vehicle itself.
-    if (this.car?.spec.armed || this.car?.spec.mode === 'tank') return
+    if (!this.seat && (this.car?.spec.armed || this.car?.spec.mode === 'tank')) return
     if (input.pressed('KeyG') && G.effects?.planted) { Sound.click(); G.effects.detonate() }
     if (input.wheel) {
       const own = WEAPON_ORDER.filter(id => this.ammo.has(id)), i = own.indexOf(this.weapon)
@@ -537,6 +606,7 @@ export default class Player extends Behaviour implements Target {
     rig.strike(id)
     const blow = rig.striking!, before = blow.hit * blow.seconds
     this.strike++
+    this.lastBlow = id
     this.landed = false
     this.pause = 0
     this.raised = 0
@@ -613,14 +683,14 @@ export default class Player extends Behaviour implements Target {
       if (this.blockTime < 0.24) { G.camera?.shake(0.3); G.effects?.hold(170, 0.18); G.effects?.puff('dust', rig.joint('fistL', chest), 4); return 'parried' }
       rig.flinch((p.x - from.x) * 0.5, (p.z - from.z) * 0.5, m.power * 0.4, 0, 0.2)
       G.camera?.shake(0.12 + 0.2 * m.power)
-      this.damage(m.damage * scale * 0.15, 'npc')
+      this.damage(m.damage * scale * 0.15, blow.by ?? 'npc')
       return 'blocked'
     }
     impact(rig, this.wounds, p, blow)
     Sound.grunt(0.3 + 0.2 * m.power, 122, 0.16 + 0.16 * m.power)
     G.camera?.shake(0.35 + 0.5 * m.power)
     this.combo = 0
-    this.damage(m.damage * scale, 'npc')
+    this.damage(m.damage * scale, blow.by ?? 'npc')
     if (this.state !== 'alive') return 'out'
     // Light blows do not stop a swing that has begun.
     if (m.power > 0.4 || !rig.striking) { rig.drop(); this.landed = true; this.queued = ''; this.stagger = 0.1 + 0.32 * m.power; along(from, p, this.lunge); this.body?.getLinearVelocityToRef(velocity); this.body?.setLinearVelocity(velocity.set(this.lunge.x * (0.6 + 3.4 * m.power), velocity.y, this.lunge.z * (0.6 + 3.4 * m.power))) }
@@ -671,9 +741,9 @@ export default class Player extends Behaviour implements Target {
     // Nobody wants to restart because of one lucky bullet.
     this.damage(Math.min(damage, 34), by)
   }
-  shotInCar(damage: number) { G.camera?.shake(0.3); this.damage(Math.min(damage, 30), 'npc') }
+  shotInCar(damage: number, by: Attacker = 'npc') { G.camera?.shake(0.3); this.damage(Math.min(damage, 30), by) }
   damage(amount: number, by: Attacker, push?: Vector3) {
-    if (this.state !== 'alive') return
+    if (this.state !== 'alive' || (by === 'rival' && !G.online?.pvp)) return
     if (this.car && by === 'npc') { this.car.damage(amount * 2, by); amount *= 0.45 }
     const soaked = Math.min(this.armor, amount * 0.75)
     this.armor -= soaked
@@ -700,11 +770,12 @@ export default class Player extends Behaviour implements Target {
     Sound.failed()
     G.hud?.big(how === 'dead' ? 'WASTED' : 'BUSTED', how === 'dead' ? '#ff4058' : '#5aa9ff', 4)
     G.missions?.fail(how === 'dead' ? 'You died.' : 'You were arrested.')
-    this.time.scale = how === 'dead' ? 0.4 : 1
+    if (how === 'dead') G.online?.died()
+    this.time.scale = how === 'dead' && !G.online?.playing ? 0.4 : 1
     this.startCoroutine(this.recover(how))
   }
   private *recover(how: 'dead' | 'busted') {
-    yield how === 'dead' ? 1.6 : 3.6
+    yield how === 'dead' && this.time.scale < 1 ? 1.6 : 3.6
     const place = how === 'dead' ? town().places.hospital : town().places.police
     this.time.scale = 1
     this.pay(-Math.min(this.money * 0.12, 5000))
@@ -721,6 +792,7 @@ export default class Player extends Behaviour implements Target {
   warp(x: number, z: number, yaw = Math.PI) {
     if (this.car) this.leaveCar()
     if (this.train) { this.train = null; this.rig.visible = true }
+    G.online?.moved('hero')
     if (this.canopy) this.cutAway()
     this.diving = false
     this.node.position.set(x, this.floorAt(x, z), z)
@@ -740,7 +812,7 @@ export default class Player extends Behaviour implements Target {
   private rescue() {
     if (this.state !== 'alive') return
     const p = this.node.position, car = this.car
-    if (car) { this.leaveCar(); car.wrecked = true }
+    if (car) { const own = !this.seat; this.leaveCar(); if (own) car.wrecked = true }
     const dry = town().ashore(p)
     this.warp(dry.x, dry.z, Math.atan2(-p.x, -p.z))
     this.damage(15, 'world')

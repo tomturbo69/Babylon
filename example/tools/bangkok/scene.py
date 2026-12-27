@@ -37,7 +37,8 @@ copy('camera', at=(START[0], 6, START[2] - 8)); copy('sun')
 for q in entities[-1]['components']['scripts']:
     if q['src'].endswith('DayNight.ts'): q.setdefault('props', {})['hour'] = 15.8
 # Only this scene has it: Assets/Scripts/lib/town.ts looks for it.
-entity('Bangkok'); copy('game'); 
+entity('Bangkok'); g_ = copy('game')['components']['scripts']
+if not any(q['src'].endswith('/Online.ts') for q in g_): g_ += scripts('Online')
 world = entity('World'); copy('sky', parent=world); copy('sea', parent=world, at=(-1950, -1.3, 0)).update(components={**old['sea']['components'], 'material': WATER}); entities[-1]['transform']['scale'] = v((700, 1, 1700)); copy('seabed', parent=world, at=(0, -14, 0))['transform']['scale'] = v((12000, 2, 12000)); copy('lawn')
 B = 'Bangkok/'; town = entity('Town')
 put = lambda name, file, mat, far=None, shadow=True, body=True: entity(name, town, static=True, mesh=model(B + file, far, shadow), **({'material': mat} if mat else {}), **({'physics': FIXED} if body else {}))

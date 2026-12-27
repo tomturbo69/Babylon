@@ -7,17 +7,21 @@ import type Game from '../Game'
 import type Hud from '../Hud'
 import type Missions from '../Missions'
 import type Npc from '../Npc'
+import type Online from '../Online'
 import type Player from '../Player'
 import type Train from '../Train'
 import type Traffic from '../Traffic'
 import type Vehicle from '../Vehicle'
 import type Wanted from '../Wanted'
 
-export type Attacker = 'player' | 'npc' | 'world'
+/** `rival`: another player, on another computer. */
+export type Attacker = 'player' | 'npc' | 'world' | 'rival'
 /** Anything bullets, cars and explosions can hurt. */
 export interface Target {
   readonly node: TransformNode
   readonly bleeds: boolean
+  /** Set while another computer decides what becomes of it. */
+  readonly puppet?: object | null
   damage(amount: number, by: Attacker, push?: Vector3): void
 }
 
@@ -33,6 +37,7 @@ export const G = {
   missions: null as Missions | null,
   day: null as DayNight | null,
   explore: null as Explore | null,
+  online: null as Online | null,
   trains: new Set<Train>(),
   cars: new Set<Vehicle>(),
   npcs: new Set<Npc>(),

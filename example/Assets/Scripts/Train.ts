@@ -87,7 +87,7 @@ export default class Train extends Behaviour {
   platform(out: Vector3): Vector3 { this.seat(out); out.x -= Math.cos(this.yaw) * 2.7; out.z += Math.sin(this.yaw) * 2.7; return out }
 
   onUpdate() {
-    const t = (this.time.elapsed + this.share * LAP) % LAP, home = t >= LAP / 2, way = home ? -1 : 1, { s, speed, waits } = home ? run(back, t - LAP / 2) : run(there, t)
+    const t = ((G.online?.clock ?? this.time.elapsed) + this.share * LAP) % LAP, home = t >= LAP / 2, way = home ? -1 : 1, { s, speed, waits } = home ? run(back, t - LAP / 2) : run(there, t)
     const next = waits >= 0 ? RAIL.stops.find(q => Math.abs(q.at - s) < 1) : way > 0 ? RAIL.stops.find(q => q.at > s) : RAIL.stops.findLast(q => q.at < s)
     this.station = next?.name ?? ''
     this.ends = waits > WAIT - 4 && !RAIL.stops.some(q => (q.at - s) * way > 1)

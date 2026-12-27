@@ -79,7 +79,7 @@ export default class Wanted extends Behaviour {
     let active = 0
     for (const p of this.patrols) {
       const far = flatDistance(p.car.node.position, player.position)
-      const useless = p.car.wrecked || p.car.driver === 'player' || p.car.node.position.y < -3
+      const useless = p.car.wrecked || !!p.car.puppet || p.car.driver === 'player' || p.car.node.position.y < -3
       if (this.stars > 0 && active < wanted && !useless) active++
       if (this.stars > 0 && (useless ? far > 60 || p.car.node.position.y < -3 : far > 240) && p.car !== player.car) this.send(p)
       if (!useless) this.chase(p, dt, far)
@@ -110,6 +110,8 @@ export default class Wanted extends Behaviour {
     p.route = null
     p.stuck = p.back = 0
   }
+  /** Another player has it now. */
+  forget(car: Vehicle) { const k = this.patrols.findIndex(p => p.car === car); if (k >= 0) this.patrols.splice(k, 1) }
   private standDown(p: Patrol) { p.car.siren = false }
 
   // --- Police helicopter, from four stars ---------------------------------------------------------------------------------
@@ -121,6 +123,7 @@ export default class Wanted extends Behaviour {
   private async callHeli() {
     this.heliBusy = true
     try {
+      if (this.heli?.puppet) this.heli = null
       this.heli ??= (await G.traffic?.create('PoliceHeli')) as Aircraft | null
       const p = G.player?.position, h = this.heli
       if (!p || !h) return
@@ -142,8 +145,8 @@ export default class Wanted extends Behaviour {
   private updateHeli(dt: number) {
     const h = this.heli, player = G.player!
     this.heliWait -= dt
-    if (this.stars >= 4 && !this.heliBusy && this.heliWait < 0 && (!h || h.wrecked || h.driver !== 'cop' || h.node.position.y < -3) && (!h || h !== player.car)) { this.heliWait = 45; void this.callHeli() }
-    if (!h || h.wrecked || h.driver !== 'cop') return
+    if (this.stars >= 4 && !this.heliBusy && this.heliWait < 0 && (!h || h.wrecked || h.puppet || h.driver !== 'cop' || h.node.position.y < -3) && (!h || h !== player.car)) { this.heliWait = 45; void this.callHeli() }
+    if (!h || h.wrecked || h.puppet || h.driver !== 'cop') return
     const p = player.position
     if (this.stars < 4) { h.steerTo(p.x + 600, Math.max(120, this.hills(h, p.x + 600, p.z + 600) + 60), p.z + 600, p.x + 600, p.z + 600); if (flatDistance(h.node.position, p) > 400) { h.driver = 'none'; h.place(0, -40, 0, 0) } return }
     this.circle += dt * 0.22

@@ -501,4 +501,23 @@ describe('kinds made by scripts', () => {
     expect(made).toEqual(['1 {"size":2}', '2 removes x', '1 removes x'])
     expect(logs).toEqual([])
   })
+  it.each(['server', 'peer'] as const)('can be the same thing for everyone from the start (%s)', async topology => {
+    const [a, b] = await game(1, { topology }) as [World, World]
+    const doors = [a, b].map(w => {
+      w.net.register<{ open: number }>('door', { fields: { open: 'u8' }, options: { transform: 'none', ownerLeft: 'keep', transfer: 'free' } })
+      const target = { open: w === a ? 1 : 0 }
+      return { target, object: w.net.create('door', target, { key: 'front' }) }
+    })
+    await run(0.4)
+    expect(doors.map(d => [d.target.open, d.object.isMine])).toEqual([[1, true], [1, false]])
+    expect(await playing(doors[1]!.object.requestOwnership())).toBe(true)
+    doors[1]!.target.open = 7
+    await run(0.4)
+    expect(doors.map(d => [d.target.open, d.object.isMine])).toEqual([[7, false], [7, true]])
+    b.net.leave()
+    await run(0.4)
+    expect(doors.map(d => [d.target.open, d.object.isMine])).toEqual([[7, true], [7, true]])
+    expect(() => a.net.create('door', { open: 0 }, { key: 'front' })).toThrow(/already/)
+    expect(logs).toEqual([])
+  })
 })

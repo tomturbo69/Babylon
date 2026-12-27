@@ -15,6 +15,9 @@ export class Rain {
   /** Brightness of a lightning flash. */
   flash = 0
   private pouring = false
+  /** Another computer says when it rains. */
+  private led = false
+  get falling(): boolean { return this.pouring }
   private left = rand(200, 380)
   private fallen = 0
   private bolt = 0
@@ -51,8 +54,11 @@ export class Rain {
   /** Starts a shower now, or ends it. */
   start(on = true) { this.pouring = on; this.left = on ? rand(90, 170) : rand(240, 480) }
 
+  /** From now on somebody else decides about it; null = nobody. */
+  follow(on: boolean | null) { this.led = on !== null; if (on !== null && on !== this.pouring) this.start(on) }
+
   update(dt: number, eye: Vector3 | undefined, light: Color3) {
-    if ((this.left -= dt) < 0) this.start(!this.pouring)
+    if (!this.led && (this.left -= dt) < 0) this.start(!this.pouring)
     this.strength = clamp(this.strength + (this.pouring ? dt / 9 : -dt / 14), 0, 1)
     this.wetness = clamp(this.wetness + (this.strength > 0.15 ? dt / 14 * this.strength : -dt / 75), 0, 1)
     this.flash = damp(this.flash, 0, 9, dt)

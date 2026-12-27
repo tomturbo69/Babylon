@@ -110,7 +110,8 @@ export default class DayNight extends Behaviour {
   }
 
   onUpdate(dt: number) {
-    if (G.started) this.hour = (this.hour + dt * this.speed / 60) % 24
+    // Among others it does not wait for this player's first click.
+    if (G.started || G.online?.playing) this.hour = (this.hour + dt * this.speed / 60) % 24
     // Sunrise at 6, sunset at 20. It passes over the sea in the south.
     const angle = (this.hour - 6) / 14 * Math.PI, height = Math.sin(angle)
     const day = this.hour > 5 && this.hour < 21

@@ -2,11 +2,11 @@ import { Vector3 } from '@babylonjs/core'
 import type { HumanRig } from './human'
 import type { Move } from './moves'
 import { Sound } from './sound'
-import { G } from './state'
+import { G, type Attacker } from './state'
 import { flatDistance, pick } from './util'
 import type { Spot, Wounds } from './wounds'
 
-export interface Blow { move: Move; /** Where the attacker stands. */ from: Vector3; /** Of the damage. */ scale: number }
+export interface Blow { move: Move; /** Where the attacker stands. */ from: Vector3; /** Of the damage. */ scale: number; /** The hero, unless it says otherwise. */ by?: Attacker }
 /** What became of a blow. */
 export type Outcome = 'missed' | 'blocked' | 'parried' | 'hit' | 'floored' | 'out'
 

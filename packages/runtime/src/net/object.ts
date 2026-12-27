@@ -91,7 +91,8 @@ export class NetObject<T extends object = any> {
   schema = 0
   /** @internal The first message, until the entity it belongs to has been loaded. */
   raw: Uint8Array | null = null
-  /** @internal */ removed = false
+  /** Gone, maybe even before its model had been loaded. */
+  removed = false
   /** @internal Session time in seconds from which on nobody has vouched for it. */
   orphaned = 0
   /** @internal Seconds between a value being true and its arrival, and how much that varies. */

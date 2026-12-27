@@ -1,6 +1,7 @@
 import { Vector3 } from '@babylonjs/core'
 import type { TransformNode } from '@babylonjs/core'
 import type { Input } from '@studio/runtime'
+import type { CarState } from './lib/links'
 import { Sound } from './lib/sound'
 import { G, type Attacker } from './lib/state'
 import { angleDelta, clamp, turn } from './lib/util'
@@ -34,6 +35,7 @@ export default class Tank extends Vehicle {
     if (input.mouseDown() || input.padDown(5)) this.fire('player')
     if (input.mouseDown('right') || input.padDown(4)) this.strafe('player')
   }
+  override describe(s: CarState) { super.describe(s); s.extra = this.turret?.rotation.y ?? 0; s.raise = this.pitchNow }
   private muzzleAt(): Vector3 {
     const yaw = this.aimLocal(), c = Math.cos(this.pitchNow)
     turn(this.node.rotationQuaternion!, Math.sin(yaw) * c, Math.sin(this.pitchNow), Math.cos(yaw) * c, dir)
@@ -67,6 +69,7 @@ export default class Tank extends Vehicle {
   override onUpdate(dt: number) {
     super.onUpdate(dt)
     if (dt <= 0 || !this.turret || !this.barrel || this.wrecked) return
+    if (this.puppet) { const s = this.puppet.state; this.turret.rotation.y = s.extra; this.pitchNow = s.raise; this.barrel.rotation.x = -s.raise; return }
     this.load -= dt
     this.burst -= dt
     this.kick = Math.max(0, this.kick - dt * 2.2)

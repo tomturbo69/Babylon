@@ -4,7 +4,7 @@ import { CURB } from './lib/layout'
 import { Quality } from './lib/graphics'
 import { G, type Attacker } from './lib/state'
 import type { Lane, Point, Sample, Spot3 } from './lib/net'
-import { anyone, personFile, type Part } from './lib/people'
+import { CAST, THAI, anyone, personFile, type Part } from './lib/people'
 import { Figure, Rider } from './lib/riders'
 import { landHeight } from './lib/land'
 import { town } from './lib/town'
@@ -75,12 +75,13 @@ export default class Traffic extends Behaviour {
       ...count(few(this.parked || usual.parked), async n => { const c = await this.create(t.standing[n % t.standing.length]!); if (c) { this.standing.push(c); this.park(c, 12) } }),
       ...count(few(this.people || usual.people), async n => { const p = await person(this.crowd, 'citizen', t.cast.citizen[n % t.cast.citizen.length]!); if (p) this.placePerson(p, 8) }),
       // To try out, where the game begins.
-      ...t.starters.map(async ([kind, x, z, yaw]) => (await this.create(kind))?.settle(x, 0.15, z, yaw)),
+      ...t.starters.map(async ([kind, x, z, yaw], k) => { const c = await this.create(kind); if (c) { c.settle(x, 0.15, z, yaw); c.tag = `starter ${k}` } }),
       // Two stands of motorcycle taxis are staffed: those nearest to the hero.
       ...count(t.wins.length ? 4 : 0, async n => { const p = await person(this.drivers, 'citizen', t.winners[n % t.winners.length]!); if (p) p.remove() }),
       ...count(t.wins.length ? 6 : 0, async () => { const c = await this.create('WinBike'); if (c) this.queue.push(c) }),
       ...RESERVE.map(part => person(this.pool, part, anyone(part))),
     ])
+    this.wants = { fleet: this.fleet.length, standing: this.standing.length, queue: this.queue.length }
   }
   /** People who only ever sit in cars. */
   readonly figures: Figure[] = []
@@ -102,11 +103,11 @@ export default class Traffic extends Behaviour {
     // How they fall is worked out one picture at a time, long before anybody shoots.
     for (let k = 0; k < 2; k++) this.figures.find(f => f.prepare())
     for (const c of G.cars) {
-      if (c.riders.length || c.wrecked || c.runaway > 0 || (c.driver !== 'traffic' && c.driver !== 'cop') || c.spec.mode === 'tank') continue
+      if (c.puppet || c.riders.length || c.wrecked || c.runaway > 0 || (c.driver !== 'traffic' && c.driver !== 'cop') || c.spec.mode === 'tank') continue
       this.board(c)
     }
     // Nobody stays beside a dead driver.
-    for (const c of G.cars) if (c.riders.length && c.runaway <= 0 && c.driver === 'none' && Math.abs(c.speed) < 4 && c.node.position.y > -3) for (const r of [...c.riders]) if (!r.dead && !r.figure.cop) this.getOut(c, r)
+    for (const c of G.cars) if (!c.puppet && c.riders.length && c.runaway <= 0 && c.driver === 'none' && Math.abs(c.speed) < 4 && c.node.position.y > -3) for (const r of [...c.riders]) if (!r.dead && !r.figure.cop) this.getOut(c, r)
   }
   /** Fills the seats: always a driver, often company. */
   private board(c: Vehicle) {
@@ -149,8 +150,66 @@ export default class Traffic extends Behaviour {
 
   /** A new car, far below the map until someone places it. */
   async create(kind: string): Promise<Vehicle | null> {
+    if (!Object.hasOwn(SPECS, kind)) return null
+    const k = this.spare.findIndex(c => c.kind === kind), old = this.spare[k]
+    if (old) { this.spare.splice(k, 1); old.entity.enabled = true; old.reset(); old.place(rand(-300, 300), -11, rand(-300, 300), 0); return old }
     const e = await this.instantiate(vehicleFile(kind), { x: rand(-300, 300), y: -11, z: rand(-300, 300) })
-    return e.get(Vehicle)
+    const c = e.get(Vehicle)
+    if (c) c.tag = ''
+    return c
+  }
+  // --- Playing together ---------------------------------------------------------------------------------------------------
+  /** Vehicles and people that nobody needs just now. */
+  private readonly spare: Vehicle[] = []
+  private readonly strangers: Npc[] = []
+  /** Somebody whom another computer moves. */
+  async stranger(look: string, player = false): Promise<Npc | null> {
+    if (look !== 'Hero' && ![CAST, THAI].some(c => Object.values(c).some(l => (l as readonly string[]).includes(look)))) look = player ? 'Hero' : anyone('citizen')
+    const k = this.strangers.findIndex(n => n.idle && n.look === look), old = this.strangers[k]
+    // Taken at once, or two would get the same one.
+    if (old) { this.strangers.splice(k, 1); this.strangers.push(old); old.idle = false; return old }
+    const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
+    if (n) { n.idle = false; this.strangers.push(n) }
+    return n
+  }
+  /** Out of the world, but ready to be used again. */
+  retire(car: Vehicle) {
+    this.forget(car)
+    if (car.tag) return
+    if (this.spare.length > 30) { this.spare.shift()!.entity.destroy() }
+    car.keep = false
+    car.reset()
+    car.place(0, -11, 0, 0)
+    car.entity.enabled = false
+    this.spare.push(car)
+  }
+  /** Another computer moves it from now on. */
+  forget(car: Vehicle) { this.routes.delete(car); for (const list of [this.fleet, this.standing, this.queue]) { const k = list.indexOf(car); if (k >= 0) list.splice(k, 1) } }
+  /** From now on it is moved here. Whoever was on the way somewhere goes on. */
+  adopt(car: Vehicle) {
+    if (car.tag || car.keep || this.fleet.includes(car) || this.standing.includes(car)) return
+    if (car.driver === 'traffic') {
+      this.fleet.push(car)
+      const p = car.node.position, s = town().net.nearest(p, p.y, l => !l.street.quiet && Math.abs(angleDelta(town().net.at(l, l.length / 2).yaw, car.yaw)) < 1.2)
+      if (s) { const route = this.plan(car, s.lane, Math.floor(rand(0, this.tracks(s.lane)))); while (route.k < route.stop && this.along(route, p) > -1) route.k++; this.routes.set(car, route) } else car.driver = 'none'
+    } else { if (car.driver === 'cop') { car.driver = 'none'; car.throttle = 0; car.siren = false } this.standing.push(car) }
+  }
+  /** Empties the streets, for whoever comes to a town where others are already. */
+  sweep() {
+    for (const c of [...this.fleet, ...this.standing]) if (c !== G.player?.car) { c.reset(); c.place(rand(-300, 300), -11, rand(-300, 300), 0); this.routes.delete(c) }
+    for (const b of this.queue) if (b !== G.player?.car) { b.reset(); b.place(rand(-300, 300), -11, rand(-300, 300), 0) }
+    for (const n of [...this.crowd, ...this.pool, ...this.drivers]) n.remove()
+    this.stands = []
+  }
+  private wants = { fleet: 0, standing: 0, queue: 0 }
+  private growing = false
+  /** Whoever has given cars away gets new ones. */
+  private refill() {
+    if (this.growing) return
+    const t = town(), { wants } = this, list = this.fleet.length < wants.fleet ? this.fleet : this.standing.length < wants.standing ? this.standing : this.queue.length < wants.queue ? this.queue : null
+    if (!list) return
+    this.growing = true
+    void this.create(list === this.fleet ? pick(t.cars) : list === this.standing ? pick(t.standing) : 'WinBike').then(c => { if (c) list.push(c) }).finally(() => { this.growing = false })
   }
   /** Borrows someone from the reserve. */
   recruit(role: Role, at: Vector3, weapon: WeaponId, part: Part = role): Npc | null {
@@ -180,6 +239,7 @@ export default class Traffic extends Behaviour {
   }
 
   private hidden(x: number, z: number): boolean {
+    if (G.online?.watched(x, z)) return false
     const eye = G.camera
     if (!eye) return true
     const dx = x - eye.node.position.x, dz = z - eye.node.position.z, d = Math.hypot(dx, dz)
@@ -243,7 +303,7 @@ export default class Traffic extends Behaviour {
     near.forEach((w, n) => {
       if (this.stands[n] === w) return
       const yaw = w[2] * Math.PI / 180, s = Math.sin(yaw), c = Math.cos(yaw), at = (right: number, ahead: number) => [w[0] + c * right + s * ahead, w[1] - s * right + c * ahead] as const
-      for (let k = 0; k < 2; k++) { const d = this.drivers[n * 2 + k]; if (d) { const [x, z] = at(k * 1.1 - 0.5, 0.75 + k * 0.2); d.wait(x, z, yaw + (k ? -0.5 : 0.35)) } }
+      for (let k = 0; k < 2; k++) { const d = this.drivers[n * 2 + k]; if (d) { const [x, z] = at(k * 1.1 - 0.5, 0.75 + k * 0.2); if (![...G.npcs].some(n => n.puppet && Math.hypot(n.node.position.x - x, n.node.position.z - z) < 0.8)) d.wait(x, z, yaw + (k ? -0.5 : 0.35)) } }
       // Bikes stand wherever there is room beside it.
       let used = 0
       for (const [right, ahead] of BAYS) {
@@ -315,16 +375,28 @@ export default class Traffic extends Behaviour {
     this.check = 0.4
     this.seatDrivers()
     this.staff()
-    for (const [list, place] of [[this.fleet, this.placeCar], [this.standing, this.park]] as const) for (const c of list) {
+    // Players who are close together fill the streets together.
+    const share = 1 / (1 + (G.online?.company(200) ?? 0))
+    if (G.online?.playing) this.refill()
+    for (const [list, place] of [[this.fleet, this.placeCar], [this.standing, this.park]] as const) for (const [k, c] of [...list].entries()) {
       if (c.keep || c === player.car) continue
       const { x, y, z } = c.node.position, d = flatDistance(c.node.position, player.position), used = list === this.standing || c.driver === 'traffic'
       // It rolls on with a dead driver, or the hero has shot at it: it stays where it is for a good while.
       const scene = c.runaway > 0 || c.riders.some(r => r.dead) || c.hitByHero
       const strayed = used && list === this.fleet && !this.routes.has(c), stuck = d > 45 && (this.routes.get(c)?.lost ?? 0) > 12, left = d > (scene ? 150 : 90) && (c.wrecked || !used)
+      const last = list === this.fleet ? this.wants.fleet : this.wants.standing
+      if (k >= last * share) {
+        if (y < -3 || !this.hidden(x, z)) { if (y < -3 && k >= last) this.retire(c); continue }
+        if (k >= last) this.retire(c); else { c.reset(); c.place(rand(-300, 300), -11, rand(-300, 300), 0); this.routes.delete(c) }
+        continue
+      }
+      // Somebody else is there: they take it over as soon as nobody here is near.
+      if (y > -3 && !c.wrecked && G.online?.near(c.node.position, 110)) continue
       // Nothing ever goes away before the eyes of the hero.
       if (d > 215 * this.wide || y < -3 || (((strayed && !scene && d > 40) || stuck || left) && this.hidden(x, z))) place.call(this, c)
     }
-    for (const n of this.crowd) if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
+    const crowd = Math.ceil(this.crowd.length * share)
+    for (const [k, n] of this.crowd.entries()) if (k >= crowd) { if (!n.idle && this.hidden(n.node.position.x, n.node.position.z)) n.remove() } else if (n.idle || flatDistance(n.node.position, player.position) > 135 || (n.down && n.downTime > 14 && this.hidden(n.node.position.x, n.node.position.z))) this.placePerson(n)
     for (const n of this.pool) if (!n.idle && !n.onDown && (flatDistance(n.node.position, player.position) > 170 || (n.down && n.downTime > 20))) n.remove()
   }
 

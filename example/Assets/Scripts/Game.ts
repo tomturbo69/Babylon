@@ -29,7 +29,7 @@ export default class Game extends Behaviour {
   onStart() {
     G.game = this
     Sound.open()
-    const start = () => { Sound.unlock(); if (!G.started || G.hud?.paused) G.player?.hold(); if (G.started) G.hud?.resume(); if (!G.started) { G.started = true; this.input.lockPointer() } }
+    const start = (e: Event) => { if (e.target instanceof Element && e.target.closest('input,button,select,.nb-lobby')) return; Sound.unlock(); if (!G.started || G.hud?.paused) G.player?.hold(); if (G.started) G.hud?.resume(); if (!G.started) { G.started = true; this.input.lockPointer() } }
     const canvas = this.scene.getEngine().getRenderingCanvas()
     canvas?.addEventListener('pointerdown', start)
     window.addEventListener('keydown', start)
@@ -140,7 +140,8 @@ export default class Game extends Behaviour {
     for (const [w, k] of walks.near(to, 90)) { const p = walks.point(w, k), d = Math.hypot(p.x - to.x, p.z - to.z); if (d < least) { least = d; best = p } }
     player.pay(-fare)
     player.warp(best.x, best.z, Math.atan2(to.x - best.x, to.z - best.z))
-    if (G.day) G.day.hour = (G.day.hour + far / 1000 * 0.06) % 24
+    // Among others the day goes on as it does for everyone.
+    if (G.day && !G.online?.playing) G.day.hour = (G.day.hour + far / 1000 * 0.06) % 24
     if (G.hud) G.hud.destination = null
     yield 0.9
     G.hud?.fade(false)
@@ -236,7 +237,7 @@ export default class Game extends Behaviour {
         const dx = prop.home.x - p.x, dz = prop.home.z - p.z
         if (Math.abs(dx * c - dz * s) < w / 2 + 0.15 && Math.abs(dx * s + dz * c) < l / 2 + 0.25) {
           this.knock(prop, s * car.speed, c * car.speed)
-          const v = car.body?.getLinearVelocity()
+          const v = car.puppet ? null : car.body?.getLinearVelocity()
           if (v) car.body!.setLinearVelocity(v.scaleInPlace(0.94))
           if (car === player.car) G.camera?.shake(0.25)
         }
@@ -269,7 +270,7 @@ export default class Game extends Behaviour {
     }
   }
   /** 0 = north-south may go, 2 = east-west may go, 1 and 3 = everyone waits. */
-  private signalPhase(): number { const t = this.time.elapsed % 24; return t < 9 ? 0 : t < 12 ? 1 : t < 21 ? 2 : 3 }
+  private signalPhase(): number { const t = (G.online?.clock ?? this.time.elapsed) % 24; return t < 9 ? 0 : t < 12 ? 1 : t < 21 ? 2 : 3 }
   mayGo(northSouth: boolean): boolean { return this.signalPhase() === (northSouth ? 0 : 2) }
 }
 

@@ -50,7 +50,7 @@ const CSS = `
 @keyframes nb-blink{50%{opacity:.25}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
-const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['F, then Space', 'In the air: jump, open the parachute'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Skytrain, motorbike taxi, shop'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
+const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['F, then Space', 'In the air: jump, open the parachute'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Skytrain, motorbike taxi, shop'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Enter', 'Chat, when playing together'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
 /** Colours of the blocks on the map. */
 const GROUND: Partial<Record<BlockKind, string>> = { park: '#7fa66a', suburb: '#a9bd8b', docks: '#a79f97', downtown: '#b9aebf', beach: '#e3b9bd' }
 /** The big map shows this part of the world. */
@@ -63,8 +63,8 @@ export interface Blip { x: number; z: number; color: string; letter?: string; bi
 /** Everything drawn over the picture: health, money, stars, minimap, messages, shop and title. */
 export default class Hud extends Behaviour {
   shopOpen = false
-  private root!: HTMLElement
-  private readonly el: Record<string, HTMLElement> = {}
+  root!: HTMLElement
+  readonly el: Record<string, HTMLElement> = {}
   private map!: CanvasRenderingContext2D
   private city!: CanvasRenderingContext2D
   cityOpen = false
@@ -77,6 +77,8 @@ export default class Hud extends Behaviour {
   private bigTime = 0
   private sayTime = 0
   paused = false
+  /** The keyboard and the mouse belong to a map or a menu, although the game goes on: that is so among other players. */
+  get away(): boolean { const o = G.online; return !!o?.playing && (this.paused || this.cityOpen || o.busy) }
   private fpsTime = 0
 
   onStart() {
@@ -96,7 +98,7 @@ export default class Hud extends Behaviour {
       <div class="nb-fade" data-k="fade"></div><div class="nb-big" data-k="big"></div>
       <div class="nb-shop" data-k="shop"></div>
       <div class="nb-city" data-k="city"><div><canvas width="1632" height="1200" data-k="cityMap"></canvas><p><span>Click: set destination &nbsp; Wheel: zoom &nbsp; Right click: remove it &nbsp; M: close</span><span data-k="tapes"></span></p></div></div>
-      <div class="nb-pause" data-k="pause"><div>Paused<small>Click to go on</small><small data-k="graphics"></small></div></div>
+      <div class="nb-pause" data-k="pause"><div><span data-k="pauseText">Paused</span><small>Click to go on</small><small data-k="graphics"></small></div></div>
       <div class="nb-title" data-k="title"><div><h1>${town().bangkok ? 'Neon Bay: Bangkok' : 'Neon Bay'}</h1><h2>${town().bangkok ? 'Silom and Sathorn, between the river and the park' : 'Miami, summer of 1980'}</h2><p>Click to play</p><div class="nb-keys">${KEYS.map(([k, t]) => `<b>${k}</b><span>${t}</span>`).join('')}</div></div></div>`
     for (const e of this.root.querySelectorAll<HTMLElement>('[data-k]')) this.el[e.dataset.k!] = e
     this.map = (this.el.map as HTMLCanvasElement).getContext('2d')!
@@ -144,10 +146,11 @@ export default class Hud extends Behaviour {
     if (on) this.showCity(false)
     this.paused = on
     this.hadLock = true
-    this.time.scale = on ? 0 : 1
-    Sound.quiet(on)
+    this.time.scale = on && !G.online?.playing ? 0 : 1
+    Sound.quiet(on && !G.online?.playing)
     if (on) this.showGraphics()
     this.el.pause!.style.display = on ? 'grid' : 'none'
+    this.el.pauseText!.textContent = G.online?.playing ? 'The game goes on' : 'Paused'
   }
   private showGraphics(changed = false) {
     const fast = Quality.choice === 'fast'
@@ -193,7 +196,7 @@ export default class Hud extends Behaviour {
     if (this.root && (this.fpsTime -= dt) <= 0) { this.fpsTime = 0.5; this.text('fps', `${Math.round(this.scene.getEngine().getFps())} FPS`) }
     const player = G.player
     if (!this.root || !player) return
-    if (this.input.pressed('KeyP')) { Quality.change(this.world); this.showGraphics(true) }
+    if (this.input.pressed('KeyP') && !G.online?.busy) { Quality.change(this.world); this.showGraphics(true) }
     if (this.shopOpen) this.updateShop()
     this.updateCity()
     this.el.title!.style.opacity = G.started ? '0' : '1'
@@ -218,7 +221,7 @@ export default class Hud extends Behaviour {
     this.width('armor', player.armor / 100)
     const foe = player.brawling ? player.foe : null
     this.el.foe!.style.opacity = foe ? '1' : '0'
-    if (foe) { this.text('foeName', foe.role === 'cop' ? 'Police officer' : foe.hard ? 'Brawler' : 'Passer-by'); this.width('foeHealth', foe.health / foe.full) }
+    if (foe) { this.text('foeName', foe.puppet?.rival?.name ?? (foe.role === 'cop' ? 'Police officer' : foe.hard ? 'Brawler' : 'Passer-by')); this.width('foeHealth', foe.health / foe.full) }
     if (player.combo !== this.combo) {
       if (player.combo > this.combo && player.combo > 1) { this.html('combo', `${player.combo}<small>${player.combo > 11 ? 'UNSTOPPABLE' : player.combo > 7 ? 'BRUTAL' : 'HITS'}</small>`); this.el.combo!.animate([{ transform: 'scale(1.45)' }, { transform: 'scale(1)' }], 160) }
       this.combo = player.combo
@@ -244,7 +247,7 @@ export default class Hud extends Behaviour {
   private showCity(on: boolean) {
     if (on === this.cityOpen) return
     this.cityOpen = on
-    this.time.scale = on ? 0 : 1
+    this.time.scale = on && !G.online?.playing ? 0 : 1
     this.el.city!.style.display = on ? 'grid' : 'none'
     if (on) { const p = this.destination ?? G.player!.position; if (town().bangkok) Object.assign(this.view, town().view); this.cursor.x = p.x; this.cursor.z = p.z }
   }
@@ -289,7 +292,7 @@ export default class Hud extends Behaviour {
       g.lineWidth = 5; g.strokeStyle = 'rgba(20,14,34,.85)'; g.strokeText(q.name, px(q.x), py(q.z) + 20)
       g.fillStyle = '#fff'; g.fillText(q.name, px(q.x), py(q.z) + 20)
     }
-    for (const b of G.missions?.blips ?? []) this.dot(g, px(b.x), py(b.z), b, 1.25)
+    for (const b of [...(G.missions?.blips ?? []), ...(G.online?.blips ?? [])]) this.dot(g, px(b.x), py(b.z), b, 1.25)
     if (this.destination) this.dot(g, px(this.destination.x), py(this.destination.z), { ...this.destination, color: '#ff4fd8', big: true }, 1.25)
     g.setTransform(1, 0, 0, 1, px(player.position.x), py(player.position.z))
     this.arrow(g, player.car ? player.car.yaw : player.facing, 1.5)
@@ -405,7 +408,7 @@ export default class Hud extends Behaviour {
     this.ground(g, 340)
     this.line(g, this.way(), 6)
 
-    const blips: Blip[] = [...Object.values(town().places).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(town().bangkok ? COUNTRY.spots.map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })) : []), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? [])]
+    const blips: Blip[] = [...Object.values(town().places).filter(q => q.icon).map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })), ...(town().bangkok ? COUNTRY.spots.map(q => ({ x: q.x, z: q.z, color: q.color, letter: q.icon })) : []), ...(G.explore?.blips ?? []), ...(G.missions?.blips ?? []), ...(G.online?.blips ?? [])]
     if (this.destination) blips.push({ ...this.destination, color: '#ff4fd8', big: true })
     if (this.time.elapsed % 0.6 < 0.4) for (const c of G.wanted?.police ?? []) blips.push({ x: c.node.position.x, z: c.node.position.z, color: '#3f7bff' })
     const cos = Math.cos(yaw), sin = Math.sin(yaw)

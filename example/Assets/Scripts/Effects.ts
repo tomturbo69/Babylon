@@ -28,7 +28,7 @@ const STYLES: Record<Puff, Style> = {
   spray: { colors: [new Color4(0.95, 0.97, 1, 0.5), new Color4(0.85, 0.92, 0.96, 0.35), new Color4(0.8, 0.9, 0.95, 0)], size: [0.3, 0.8], grow: 2.4, life: [0.4, 1], speed: 1.6, up: 2.2, gravity: -6, glow: false },
 }
 interface Rocket { mesh: Mesh; direction: Vector3; by: Attacker; ignore: PhysicsBody | null | undefined; life: number; speed: number; radius: number }
-interface Bomb { kind: 'grenade' | 'molotov' | 'c4'; mesh: Mesh; velocity: Vector3; by: Attacker; fuse: number; stuck: boolean; to: TransformNode | null; offset: Vector3 }
+interface Bomb { kind: 'grenade' | 'molotov' | 'c4'; mesh: Mesh; velocity: Vector3; by: Attacker; fuse: number; /** Somebody else has thrown it; here it is only seen. */ shown: boolean; stuck: boolean; to: TransformNode | null; offset: Vector3 }
 
 /** Bullets, tracers, explosions, particles and the few real lights that move. */
 export default class Effects extends Behaviour {
@@ -188,6 +188,7 @@ export default class Effects extends Behaviour {
   /** A shot that hits at once. `from` decides what it hits, `muzzle` is where it seems to come from. */
   bullet(from: Vector3, muzzle: Vector3, direction: Vector3, range: number, damage: number, by: Attacker, shooter: Shooter = {}) {
     const s = trace(this.scene, from, direction, range, shooter)
+    G.online?.bullet(muzzle, s ? s.point : from.add(direction.scale(range)), shooter.person && !shooter.car?.spec.armed ? shooter.person.weapon : 'rifle', shooter)
     this.tracer(muzzle, s ? s.point : from.add(direction.scale(range)))
     if (!s) return
     for (const t of s.through) this.enterCar(t.car, t.passage, direction, damage, by, s.distance)
@@ -203,6 +204,20 @@ export default class Effects extends Behaviour {
       if (by === 'player') G.hud?.hitMarker(false)
       Sound.ricochet(this.loud(s.point, 60))
     } else if (s.distance < range - 0.01) this.chip(s)
+  }
+  /** Somebody else's bullet: how it looks and sounds here. What it does is decided where it was fired. */
+  seen(from: Vector3, to: Vector3) {
+    const way = to.subtract(from), range = way.length()
+    if (range < 0.5) return
+    way.scaleInPlace(1 / range)
+    this.tracer(from, to)
+    const hit = cast(this.scene, to.subtract(way.scale(0.4)), to.add(way.scale(0.4)))
+    if (!hit) return
+    const target = G.targets.get(hit.id ?? '')
+    if (target?.bleeds) { this.puff('mist', to, 8, 0.02, 1, way.scale(2.6)); Sound.flesh(this.loud(to, 50)); return }
+    this.puff('spark', to, 4, 0.02, 0.7, hit.normal.scale(1.5))
+    if (!target) { this.puff('dust', to, 4, 0.04, 0.8, hit.normal.scale(1.4)); if (this.loud(to, 60) > 0) this.marks.add('chip', null, hit.point.clone(), hit.normal.clone(), rand(0.07, 0.11)) }
+    if (Math.random() < 0.3) Sound.ricochet(this.loud(to, 60))
   }
   /** Stone, plaster, asphalt. */
   private chip(s: Strike) {
@@ -260,14 +275,17 @@ export default class Effects extends Behaviour {
     Sound.glass(this.loud(car.node.position, 60), true)
   }
   loudAt(at: Vector3, range: number): number { return this.loud(at, range) }
-  rocket(from: Vector3, direction: Vector3, by: Attacker, ignore?: PhysicsBody | null, speed = 62, radius = 7.5) {
+  /** `shown`: somebody else has fired it. It flies here as well, but its explosion comes from there. */
+  rocket(from: Vector3, direction: Vector3, by: Attacker, ignore?: PhysicsBody | null, speed = 62, radius = 7.5, shown = false) {
+    if (!shown) G.online?.launched('rocket', { at: from, way: direction, speed, car: [...G.cars].find(c => ignore && c.body === ignore) })
     const mesh = this.glowing(MeshBuilder.CreateCylinder('rocket', { height: 0.5, diameter: 0.13, tessellation: 8 }, this.scene))
     mesh.position.copyFrom(from)
     mesh.setEnabled(true)
-    this.rockets.push({ mesh, direction, by, ignore, life: 5, speed, radius })
+    this.rockets.push({ mesh, direction, by, ignore, life: 5, speed, radius: shown ? 0 : radius })
   }
   /** Grenades bounce, bottles break and plastic explosive sticks. */
-  toss(kind: Bomb['kind'], from: Vector3, velocity: Vector3, by: Attacker) {
+  toss(kind: Bomb['kind'], from: Vector3, velocity: Vector3, by: Attacker, shown = false) {
+    if (!shown) G.online?.launched('toss', { kind, at: from, speed: velocity })
     const { scene } = this
     const mesh = kind === 'grenade' ? MeshBuilder.CreateSphere('grenade', { diameterX: 0.09, diameterY: 0.12, diameterZ: 0.09, segments: 8 }, scene) : kind === 'c4' ? MeshBuilder.CreateBox('c4', { width: 0.2, height: 0.07, depth: 0.13 }, scene) : MeshBuilder.CreateCylinder('bottle', { height: 0.26, diameterTop: 0.03, diameterBottom: 0.08, tessellation: 10 }, scene)
     let m = scene.getMaterialByName(`bomb ${kind}`) as PBRMaterial | null
@@ -275,15 +293,15 @@ export default class Effects extends Behaviour {
     mesh.material = m
     mesh.isPickable = false
     mesh.position.copyFrom(from)
-    this.bombs.push({ kind, mesh, velocity, by, fuse: kind === 'grenade' ? 2.6 : Infinity, stuck: false, to: null, offset: new Vector3() })
+    this.bombs.push({ kind, mesh, velocity, by, fuse: kind === 'grenade' ? 2.6 : shown ? 180 : Infinity, shown, stuck: false, to: null, offset: new Vector3() })
   }
-  get planted(): number { return this.bombs.filter(b => b.kind === 'c4').length }
+  get planted(): number { return this.bombs.filter(b => b.kind === 'c4' && !b.shown).length }
   detonate() {
     let wait = 0
-    for (const b of this.bombs) if (b.kind === 'c4') { b.fuse = wait; wait += 0.12 }
+    for (const b of this.bombs) if (b.kind === 'c4' && !b.shown) { b.fuse = wait; wait += 0.12 }
   }
   /** A burning puddle. */
-  burn(at: Vector3, radius: number, seconds: number, by: Attacker) { this.fires.push({ at: at.clone(), radius, left: seconds, by, tick: 0 }) }
+  burn(at: Vector3, radius: number, seconds: number, by: Attacker, shown = false) { if (!shown) G.online?.launched('burn', { at, radius, seconds }); this.fires.push({ at: at.clone(), radius, left: seconds, by, tick: 0 }) }
   private updateBombs(dt: number) {
     for (let i = this.bombs.length - 1; i >= 0; i--) {
       const b = this.bombs[i]!, p = b.mesh.position
@@ -312,6 +330,7 @@ export default class Effects extends Behaviour {
       this.bombs.splice(i, 1)
       const at = p.clone()
       b.mesh.dispose()
+      if (b.shown) continue
       if (b.kind === 'molotov') { Sound.crash(0.5 * this.loud(at, 60)); this.burn(at, 3.4, 9, b.by); if (b.by === 'player') G.wanted?.crime(12) }
       else this.explode(at.addInPlaceFromFloats(0, 0.3, 0), b.kind === 'c4' ? 10 : 7.5, b.by)
     }
@@ -323,11 +342,14 @@ export default class Effects extends Behaviour {
       f.tick = 0.05
       for (let k = 0; k < 9; k++) { const a = rand(0, 6.28), d = Math.sqrt(Math.random()) * r; spot.set(f.at.x + Math.cos(a) * d, f.at.y + 0.1, f.at.z + Math.sin(a) * d); this.puff('fire', spot, 1, 0.1, 0.4) }
       if (Math.random() < 0.3) this.puff('smoke', f.at, 1, r * 0.5, 0.6)
-      for (const t of G.targets.values()) if (t.node.isEnabled() && Math.abs(t.node.position.y - f.at.y) < 2 && Math.hypot(t.node.position.x - f.at.x, t.node.position.z - f.at.z) < r + (t.bleeds ? 0.3 : 1.2)) t.damage(t.bleeds ? 1.6 : 7, f.by)
+      for (const t of G.targets.values()) if (!t.puppet && t.node.isEnabled() && Math.abs(t.node.position.y - f.at.y) < 2 && Math.hypot(t.node.position.x - f.at.x, t.node.position.z - f.at.z) < r + (t.bleeds ? 0.3 : 1.2)) t.damage(t.bleeds ? 1.6 : 7, f.by)
     }
   }
-  explode(at: Vector3, radius: number, by: Attacker, source?: Vehicle) {
+  explode(at: Vector3, radius: number, by: Attacker, source?: Vehicle, shown = false) {
     const centre = at.clone()
+    // Everybody hurts what they move themselves.
+    if (!shown) G.online?.launched('boom', { at: centre, radius, car: source })
+    else for (const c of this.bombs) if (c.shown && Vector3.DistanceSquared(c.mesh.position, centre) < 2.5) c.fuse = 0
     let b = this.blasts.find(x => x.life <= 0)
     if (!b) this.blasts.push(b = { mesh: this.glowing(MeshBuilder.CreateSphere('blast', { diameter: 2, segments: 8 }, this.scene)), life: 0 })
     b.life = 0.22
@@ -343,7 +365,7 @@ export default class Effects extends Behaviour {
     if (eye) eye.shake(1.1 - Vector3.Distance(eye.node.position, centre) / 45)
     G.game?.knockAround(centre, radius)
     for (const t of [...G.targets.values()]) {
-      if (t === source || !t.node.isEnabled()) continue
+      if (t === source || t.puppet || !t.node.isEnabled()) continue
       const away = t.node.position.subtract(centre), d = away.length()
       if (d > radius) continue
       const force = 1 - d / radius
@@ -358,7 +380,8 @@ export default class Effects extends Behaviour {
   private slowUntil = 0
   /** Holds the world for a moment, so that a heavy blow can be felt. Counted in real milliseconds. */
   hold(milliseconds: number, pace: number) {
-    if (this.time.scale !== 1 && this.time.scale !== this.slowed) return
+    // Among others time cannot stop.
+    if (G.online?.playing || this.time.scale !== 1 && this.time.scale !== this.slowed) return
     this.slowed = this.time.scale = pace
     this.slowUntil = performance.now() + milliseconds
   }
@@ -380,7 +403,7 @@ export default class Effects extends Behaviour {
       this.puff('fire', r.mesh.position, 2, 0.05, 0.3)
       r.life -= dt
       if (hit || r.life <= 0) {
-        this.explode(hit ? hit.point : next, r.radius, r.by)
+        if (r.radius) this.explode(hit ? hit.point : next, r.radius, r.by)
         r.mesh.dispose()
         this.rockets.splice(i, 1)
       } else r.mesh.position.copyFrom(next)
