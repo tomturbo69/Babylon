@@ -10,8 +10,10 @@ export interface NetConnectOptions {
   /** Name of the room, case does not matter. Missing: a new code when creating, the only room of the server when joining. */
   room?: string
   create: boolean
-  /** Players at most, the host included. */
+  /** Members at most, the host included. */
   max: number
+  /** The host does not play and is not counted when others look for a room. */
+  dedicated?: boolean
   /** Everyone talks to everyone, and the room survives its host. */
   mesh: boolean
   /** Shown to those who look for a room. */
@@ -117,7 +119,7 @@ export class RelayTransport implements NetTransport {
         ;(t.beat as { unref?: () => void }).unref?.()
         resolve(t)
       }
-      socket.send(JSON.stringify({ t: 'join', v: RELAY_VERSION, app: o.app, room: o.room ?? '', create: o.create, max: o.max, mesh: o.mesh, meta: o.meta ?? {}, listed: o.listed ?? true, password: o.password ?? '' }))
+      socket.send(JSON.stringify({ t: 'join', v: RELAY_VERSION, app: o.app, room: o.room ?? '', create: o.create, max: o.max, mesh: o.mesh, meta: o.meta ?? {}, listed: o.listed ?? true, password: o.password ?? '', dedicated: o.dedicated ?? false }))
     })
   }
 

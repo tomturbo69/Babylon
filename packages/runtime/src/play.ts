@@ -224,6 +224,9 @@ export class PlaySession implements ScriptHost, NetStage {
     for (const e of [id, ...this.descendants(id)]) this.doomed.add(e)
   }
   loadScene(path: string): void { if (this.world.net.sceneWanted(path)) this.nextScene = path }
+  /** @internal Without asking: the host has already decided. */
+  switchTo(path: string): void { this.nextScene = path }
+  private switches = 0
   drive(id: string, remote: boolean, pose: NetPose | null): void { this.physics?.drive(id, remote, pose) }
   motion(id: string, out: NetPose): boolean { return this.physics?.motion(id, out) ?? false }
   teleport(id: string, pose: NetPose, smooth: boolean): void {
@@ -451,10 +454,11 @@ export class PlaySession implements ScriptHost, NetStage {
 
   private switchScene(path: string): void {
     this.nextScene = null
-    const { world } = this
+    const { world } = this, turn = ++this.switches
     void (async () => {
       const doc = await world.assets.json<SceneDoc>(path)
-      if (this.disposed) return
+      // Whoever asked last gets their scene, no matter which file arrives first.
+      if (this.disposed || turn !== this.switches || this.nextScene) return
       this.dispose()
       await world.load(doc, path)
       await world.start()

@@ -99,6 +99,12 @@ export class NetObject<T extends object = any> {
   lag = -1
   /** @internal */ jitter = 0
   /** @internal */ sampled = 0
+  /** @internal Who told this computer about it, 0 = nobody. */ from = 0
+  /** @internal Meant for a player who may not know it yet. */ handed = false
+  /** @internal Somebody says it is theirs now; whoever had it has not confirmed that yet. */
+  claim: { owner: number; epoch: number; rest: Uint8Array; time: number; schema: number } | null = null
+  /** @internal Session time until which such a claim is believed, because its owner has just gone. */ vacant = 0
+  /** @internal Metres a player may still move it, on a server that watches the speed. */ leash = -1
   /** The moment that is being shown. */
   private playing = 0
   /** @internal Belongs to the scene instead of having been made during the game. */

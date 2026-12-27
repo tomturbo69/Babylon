@@ -49,6 +49,7 @@ export class NetReader {
   private readonly view: DataView
   constructor(readonly bytes: Uint8Array) { this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) }
   get left(): number { return this.bytes.length - this.at }
+  get size(): number { return this.bytes.length }
   private take(n: number): number {
     const { at } = this
     if (n < 0 || at + n > this.bytes.length) throw new RangeError('The message ends too early')

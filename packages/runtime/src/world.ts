@@ -94,7 +94,7 @@ export class World {
     this.scenePath = settings.startScene
     this.net = new NetSession({
       app: settings.name, version: settings.version, settings: completeNetworkSettings(settings.network), get scenePath() { return world.scenePath },
-      openScene: path => { if (this.session) this.session.loadScene(path) }, log: (level, message, source) => this.log(level, message, source),
+      openScene: path => { if (this.session) this.session.switchTo(path); else this.wantedScene = path }, log: (level, message, source) => this.log(level, message, source),
     })
     this.net.camera = () => this.scene.activeCamera?.globalPosition ?? null
     this.net.launch = options.launch ?? null
@@ -279,6 +279,8 @@ export class World {
     const session = await PlaySession.start(this)
     if (this.disposed || this.session || sequence !== this.loadSequence) { session.dispose(); if (!this.disposed) this.hold(false); return }
     this.session = session
+    // The host has moved on while this scene was being loaded.
+    if (this.wantedScene) { session.switchTo(this.wantedScene); this.wantedScene = '' }
     this.drawn = performance.now()
     session.setPaused(this.isPaused)
     const { launch } = this.net
@@ -290,6 +292,8 @@ export class World {
     const done = role === 'client' ? this.net.join(rest) : this.net.host({ ...rest, dedicated: role === 'server' })
     void done.catch(e => this.log('error', `Not connected: ${e instanceof Error ? e.message : String(e)}`))
   }
+
+  private wantedScene = ''
 
   private held = false
   private hold(on: boolean): void { this.held = on; this.scene.blockMaterialDirtyMechanism = on }
@@ -384,7 +388,7 @@ export class World {
   dispose(): void {
     if (this.disposed) return
     this.loadSequence++
-    this.net.leave()
+    this.net.dispose()
     this.session?.dispose()
     this.session = null
     this.clear()

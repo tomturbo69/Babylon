@@ -229,12 +229,19 @@ export class PhysicsWorld {
     this.accumulator = Math.min(this.accumulator + dt, this.step * MAX_STEPS_PER_FRAME)
     if (this.accumulator >= this.step) {
       for (const r of this.records.values()) if (r.dynamic && !r.moved) this.place(r, r.curPos, r.curRot)
+      // What another computer moves gets one new place per frame. Going all the way in the first step would make it hit several times as hard.
+      const guests: { r: BodyRecord; to: Vector3; turned: Quaternion }[] = [], steps = Math.floor(this.accumulator / this.step + 1e-9)
+      for (const r of this.records.values()) if (r.remote) guests.push({ r, to: r.node.position.clone(), turned: (r.node.rotationQuaternion ??= Quaternion.FromEulerVector(r.node.rotation)).clone() })
+      let step = 0
       do {
+        const share = Math.min(1, ++step / Math.max(1, steps))
+        for (const { r, to, turned } of guests) { Vector3.LerpToRef(r.curPos, to, share, r.node.position); Quaternion.SlerpToRef(r.curRot, turned, share, r.node.rotationQuaternion!) }
         onFixedStep(this.step)
         this.stepOnce()
         this.accumulator -= this.step
         onStepped()
       } while (this.accumulator >= this.step)
+      for (const { r, to, turned } of guests) if (r.remote) { this.place(r, to, turned); r.curPos.copyFrom(to); r.curRot.copyFrom(turned) }
     }
     const t = this.accumulator / this.step
     for (const r of this.records.values()) {

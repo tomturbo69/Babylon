@@ -29,6 +29,24 @@ describe('the relay', () => {
     expect(g.ended).toBe('too-much')
     expect(g.got.filter(m => m.t === 'rooms').length).toBeLessThan(6)
   })
+  it('lets a host say as much to each player as each of them may say', () => {
+    let now = 0
+    const relay = new Relay({ burst: 1000, rate: 1000 }, () => now), host = guest(relay)
+    host.say({ ...join, create: true, max: 9 })
+    const all = Array.from({ length: 4 }, () => { const g = guest(relay); g.say(join); return g })
+    now = 60_000
+    for (let i = 0; i < 25; i++) host.say({ t: 'ping', n: i, fill: 'x'.repeat(100) })
+    expect(host.ended).toBe('')
+    for (let i = 0; i < 25; i++) all[0]!.say({ t: 'ping', n: i, fill: 'x'.repeat(100) })
+    expect(all[0]!.ended).toBe('too-much')
+  })
+  it('does not count a server that does not play', () => {
+    const relay = open(), host = guest(relay), g = guest(relay)
+    host.say({ ...join, create: true, max: 5, dedicated: true })
+    expect(relay.list('a')).toMatchObject([{ players: 0, max: 4 }])
+    g.say(join)
+    expect(relay.list('a')).toMatchObject([{ players: 1, max: 4 }])
+  })
   it('tells everybody else when several are thrown out at once', () => {
     const relay = open({ stuck: 1000 }), [a, b, c, d] = [guest(relay), guest(relay), guest(relay), guest(relay)]
     a.say({ ...join, create: true, mesh: true })

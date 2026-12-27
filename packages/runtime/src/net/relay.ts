@@ -23,7 +23,7 @@ export const RELAY_LIMITS: RelayLimits = { message: 256 * 1024, rooms: 1000, mem
 /** What a room tells to those who look for one. */
 export interface RoomInfo { room: string; players: number; max: number; meta: Record<string, unknown>; /** Needs a password. */ locked: boolean }
 
-interface Room { code: string; app: string; host: number; members: Map<number, Member>; next: number; max: number; mesh: boolean; open: boolean; listed: boolean; password: string; meta: Record<string, unknown> }
+interface Room { code: string; app: string; host: number; members: Map<number, Member>; next: number; max: number; mesh: boolean; open: boolean; listed: boolean; password: string; meta: Record<string, unknown>; /** The host only decides and does not play. */ dedicated: boolean }
 interface Member { socket: RelaySocket; room: Room | null; id: number; tokens: number; seen: number; heard: number }
 
 /** Without 0, O, 1, I and L, which people mix up when they read a code aloud. */
@@ -52,8 +52,9 @@ export class Relay {
   sweep(silence = 30000): void { const now = this.now(); for (const m of [...this.members]) if (now - m.heard > silence) this.drop(m, 'timeout', 'No sign of life') }
 
   private receive(m: Member, data: string | Uint8Array): void {
-    const { limits } = this, now = this.now(), size = data.length
-    m.tokens = Math.min(limits.burst, m.tokens + (now - m.seen) / 1000 * limits.rate) - size
+    // A host talks to everyone in turn, and may say as much to each as others may to one.
+    const { limits } = this, now = this.now(), size = data.length, share = m.room?.host === m.id ? m.room.members.size : 1
+    m.tokens = Math.min(limits.burst * share, m.tokens + (now - m.seen) / 1000 * limits.rate * share) - size
     m.seen = m.heard = now
     if (size > limits.message) { this.drop(m, 'too-big', 'The message is too big'); return }
     if (m.tokens < 0) { this.drop(m, 'too-much', 'Too many messages'); return }
@@ -120,7 +121,7 @@ export class Relay {
   }
 
   list(app: string): RoomInfo[] {
-    return [...this.rooms.values()].filter(r => r.app === app && r.listed && r.open).slice(0, 200).map(r => ({ room: r.code, players: r.members.size, max: r.max, meta: r.meta, locked: r.password !== '' }))
+    return [...this.rooms.values()].filter(r => r.app === app && r.listed && r.open).slice(0, 200).map(r => ({ room: r.code, players: r.members.size - +r.dedicated, max: r.max - +r.dedicated, meta: r.meta, locked: r.password !== '' }))
   }
 
   private join(m: Member, q: Record<string, unknown>): void {
@@ -133,7 +134,7 @@ export class Relay {
       if (this.rooms.size >= this.limits.rooms) return refuse('full', 'The server has no more rooms')
       let name = wanted
       while (!name || this.rooms.has(key(name))) name = code()
-      room = { code: name, app, host: 0, members: new Map(), next: 1, max: Math.min(this.limits.members, Math.max(1, Math.floor(Number(q.max)) || 8)), mesh: q.mesh === true, open: true, listed: q.listed !== false, password: text(q.password, 64), meta: meta(q.meta) }
+      room = { code: name, app, host: 0, members: new Map(), next: 1, max: Math.min(this.limits.members, Math.max(1, Math.floor(Number(q.max)) || 8)), mesh: q.mesh === true, open: true, listed: q.listed !== false, password: text(q.password, 64), meta: meta(q.meta), dedicated: q.dedicated === true }
       this.rooms.set(key(name), room)
     } else {
       // Without a name, the only room there is: a server for one game.
@@ -172,6 +173,7 @@ export class Relay {
     if (!room.members.size) { this.rooms.delete(`${room.app}\n${room.code}`); return }
     if (room.host === m.id) {
       room.host = Math.min(...room.members.keys())
+      room.dedicated = false
       for (const o of room.members.values()) this.tell(o, { t: 'host', id: room.host })
     }
   }

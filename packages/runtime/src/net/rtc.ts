@@ -4,8 +4,11 @@ const LOOSE = 0, FIRM = 1, SEEN = 2
 /** Larger messages than this do not fit through every data channel; they take the way over the relay. */
 const MOST = 60000
 const TRIES = 3
-/** Bytes that may wait for a message that was overtaken. Nobody honest comes near it. */
-const HELD = 32 << 20
+/** Bytes that may wait for a message that was overtaken, or for being confirmed. Nobody honest comes near it. */
+const HELD = 16 << 20
+/** What keeping a message costs beside its content. */
+const EACH = 200
+const OFFERS = 5
 /** So long a direct connection may be silent, in milliseconds. */
 const SILENCE = 2500
 
@@ -14,7 +17,9 @@ interface Way {
   /** Candidates that came before the description they belong to. */
   early: RTCIceCandidateInit[]
   /** Number of the last reliable message sent and delivered, and what has not been confirmed. */
-  sent: number; got: number; unseen: { seq: number; data: Uint8Array }[]; ahead: Map<number, Uint8Array>; held: number; owed: number
+  sent: number; got: number; unseen: { seq: number; data: Uint8Array; /** Went over the direct connection, which may lose it. */ direct: boolean }[]; waiting: number; ahead: Map<number, Uint8Array>; held: number; owed: number
+  /** New connections they may still ask for, and since when that is counted. */
+  offers: number; offered: number
 }
 
 /**
@@ -67,7 +72,7 @@ export class DirectTransport implements NetTransport {
 
   private way(id: number): Way {
     let w = this.ways.get(id)
-    if (!w) this.ways.set(id, w = { connection: null, firm: null, loose: null, tries: 0, again: null, early: [], sent: 0, got: 0, unseen: [], ahead: new Map(), held: 0, owed: 0 })
+    if (!w) this.ways.set(id, w = { connection: null, firm: null, loose: null, tries: 0, again: null, early: [], sent: 0, got: 0, unseen: [], waiting: 0, ahead: new Map(), held: 0, owed: 0, offers: OFFERS, offered: performance.now() })
     return w
   }
   private forget(id: number): void {
@@ -90,30 +95,38 @@ export class DirectTransport implements NetTransport {
       return
     }
     const out = numbered(FIRM, ++w.sent, data)
-    w.unseen.push({ seq: w.sent, data: out })
-    if (w.firm?.readyState === 'open' && out.length <= MOST && this.push(w.firm, out)) return
-    this.relay.send(to, true, out)
+    const direct = w.firm?.readyState === 'open' && out.length <= MOST && this.push(w.firm, out)
+    w.unseen.push({ seq: w.sent, data: out, direct })
+    if ((w.waiting += out.length + EACH) > HELD) { this.turnAway(to); return }
+    if (!direct) this.relay.send(to, true, out)
   }
   private push(channel: RTCDataChannel, data: Uint8Array): boolean { try { channel.send(data as Uint8Array<ArrayBuffer>); return true } catch { return false } }
+  /** Whoever confirms nothing or leaves out what everything else waits for is not playing. For this side they have left. */
+  private turnAway(id: number): void { this.shut.add(id); this.forget(id); this.events?.left(id) }
   private receive(from: number, data: Uint8Array): void {
     if (this.over || !data.length || this.shut.has(from)) return
     const kind = data[0]
     if (kind === LOOSE) { this.events?.data(from, data.subarray(1)); return }
     if (data.length < 5) return
     const w = this.way(from), seq = new DataView(data.buffer, data.byteOffset).getUint32(1, true)
-    if (kind === SEEN) { while (w.unseen.length && w.unseen[0]!.seq <= seq) w.unseen.shift(); return }
+    if (kind === SEEN) {
+      let n = 0
+      while (n < w.unseen.length && w.unseen[n]!.seq <= seq) w.waiting -= w.unseen[n++]!.data.length + EACH
+      if (n) w.unseen.splice(0, n)
+      return
+    }
     if (kind !== FIRM || seq <= w.got) { w.owed++; return }
     // Overtaken on the other way: it has to wait for those before it.
     if (seq > w.got + 1) {
       if (w.ahead.has(seq)) return
       w.ahead.set(seq, data.slice(5))
-      // Leaving one out would block the way for good. Whoever sends this much without the one that is missing is not playing.
-      if ((w.held += data.length) > HELD) { this.shut.add(from); this.forget(from); this.events?.left(from) }
+      // Leaving one out would block the way for good.
+      if ((w.held += data.length + EACH) > HELD) this.turnAway(from)
       return
     }
     w.got = seq
     this.events?.data(from, data.subarray(5))
-    for (let next = w.ahead.get(w.got + 1); next; next = w.ahead.get(w.got + 1)) { w.ahead.delete(++w.got); w.held -= next.length + 5; this.events?.data(from, next) }
+    for (let next = w.ahead.get(w.got + 1); next; next = w.ahead.get(w.got + 1)) { w.ahead.delete(++w.got); w.held -= next.length + 5 + EACH; this.events?.data(from, next) }
     if (++w.owed >= 32) this.confirm(from, w)
   }
   private confirm(id: number, w: Way): void {
@@ -161,6 +174,12 @@ export class DirectTransport implements NetTransport {
     if (!this.possible || this.over || this.shut.has(from) || typeof data !== 'object' || data === null) return
     const { description, candidate } = data as { description?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit }
     if (description?.type === 'offer') {
+      const now = performance.now(), known = this.way(from)
+      known.offers = Math.min(OFFERS, known.offers + (now - known.offered) / 3000)
+      known.offered = now
+      // It is always the one who came later who asks, and not without end.
+      if (from < this.id || known.offers < 1) return
+      known.offers--
       const w = this.connect(from), { connection } = w
       await connection.setRemoteDescription(description)
       for (const c of w.early.splice(0)) await connection.addIceCandidate(c)
@@ -173,9 +192,10 @@ export class DirectTransport implements NetTransport {
     if (description?.type === 'answer') {
       await connection.setRemoteDescription(description)
       for (const c of w.early.splice(0)) await connection.addIceCandidate(c)
-    } else if (candidate) { if (connection.remoteDescription) await connection.addIceCandidate(candidate); else w.early.push(candidate) }
+    } else if (candidate) { if (connection.remoteDescription) await connection.addIceCandidate(candidate); else if (w.early.length < 100) w.early.push(candidate) }
   }
-  private resend(id: number, w: Way): void { for (const m of w.unseen) this.relay.send(id, true, m.data) }
+  /** Only what the connection took with it: the relay loses nothing. */
+  private resend(id: number, w: Way): void { for (const m of w.unseen) if (m.direct) { m.direct = false; this.relay.send(id, true, m.data) } }
   /** The direct way is gone: what may have been lost goes over the relay, and a while later there is another attempt. */
   private lose(id: number): void {
     const w = this.ways.get(id)

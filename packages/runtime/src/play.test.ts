@@ -504,6 +504,22 @@ describe('physics', () => {
     s.dispose()
   })
 
+  it('moves what another computer controls at a steady speed when frames contain several steps', async () => {
+    const w = fakeWorld([createEntity({ id: 'car', components: { mesh: box, physics: defaultPhysics(), scripts: [{ src: 'S.ts' }] } })],
+      { 'S.ts': S('onFixedUpdate(){ calls.push(this.body.getLinearVelocity().x) }') })
+    const s = await w.start(), scene = w.world.scene as Scene, node = w.world.entities.get('car').node as TransformNode
+    scene.activeCamera = new FreeCamera('c', Vector3.Zero(), scene)
+    Object.assign(s, { warmUp: null })
+    s.drive('car', true, null)
+    s.update(1 / 12); node.position.x += 14 / 12; s.update(1 / 12)
+    calls.length = 0
+    for (let i = 0; i < 12; i++) { node.position.x += 14 / 12; s.update(1 / 12); expect(node.position.x).toBeCloseTo(14 / 12 * (i + 2)); scene.render() }
+    expect(calls.length).toBeGreaterThan(40)
+    expect(Math.min(...calls as unknown as number[])).toBeGreaterThan(13)
+    expect(Math.max(...calls as unknown as number[])).toBeLessThan(15)
+    s.dispose()
+  })
+
   it('moves a kinematic body at a steady speed when frames contain several steps', async () => {
     const w = fakeWorld([createEntity({ id: 'lift', components: { mesh: box, physics: { ...defaultPhysics(), body: 'kinematic' }, scripts: [{ src: 'S.ts' }] } })],
       { 'S.ts': S('onFixedUpdate(dt){ if (this.time.frame > 2) calls.push(this.body.getLinearVelocity().x.toFixed(2)); this.node.position.x += 2 * dt }') })
