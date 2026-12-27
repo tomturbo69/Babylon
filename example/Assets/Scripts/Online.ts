@@ -275,7 +275,14 @@ export default class Online extends Behaviour {
     if (!o.isAuthority) car.puppet = new Puppet(o, state)
   }
   /** Whether anybody else is within so many metres. */
-  near(p: { x: number; z: number }, reach: number): boolean { for (const r of this.rivals.values()) if (r.npc && flatDistance(r.npc.node.position, p) < reach) return true; return false }
+  near(p: { x: number; z: number }, reach: number): boolean {
+    for (const r of this.rivals.values()) {
+      // A server without a picture has no figures, but knows where everybody is.
+      const q = r.npc?.node.position ?? (this.net.isDedicated ? this.placeOf(r.id) : null)
+      if (q && Math.hypot(q.x - p.x, q.z - p.z) < reach) return true
+    }
+    return false
+  }
   /** Others within so many metres of the hero, who fill the streets as well. */
   company(reach: number): number { let n = 0; const p = G.player?.position; if (p) for (const r of this.rivals.values()) if (r.npc && flatDistance(r.npc.node.position, p) < reach) n++; return n }
   /** Whether somebody else would see something appear or vanish there. */

@@ -303,13 +303,17 @@ export default class Traffic extends Behaviour {
     const p = G.player!.position, { wins } = town()
     if (!wins.length || this.drivers.length < 4 || this.queue.length < 6) return
     const near = [...wins].map(w => [Math.hypot(w[0] - p.x, w[1] - p.z), w] as const).filter(([d]) => d < 160).sort((a, b) => a[0] - b[0]).slice(0, 2).map(([, w]) => w)
-    if (near.length === this.stands.length && near.every(w => this.stands.includes(w))) return
+    if (near.length === this.stands.length && near.every(w => this.stands.includes(w))) {
+      // The drivers here may have belonged to another player who has gone.
+      this.stands.forEach((w, n) => { if (this.hidden(w[0], w[1])) this.post(w, n, true) })
+      return
+    }
     // Those who are in view stay.
     if (this.time.elapsed > 4 && [...near, ...this.stands].some(w => near.includes(w) !== this.stands.includes(w) && !this.hidden(w[0], w[1]))) return
     near.forEach((w, n) => {
       if (this.stands[n] === w) return
       const yaw = w[2] * Math.PI / 180, s = Math.sin(yaw), c = Math.cos(yaw), at = (right: number, ahead: number) => [w[0] + c * right + s * ahead, w[1] - s * right + c * ahead] as const
-      for (let k = 0; k < 2; k++) { const d = this.drivers[n * 2 + k]; if (d) { const [x, z] = at(k * 1.1 - 0.5, 0.75 + k * 0.2); if (![...G.npcs].some(n => n.puppet && Math.hypot(n.node.position.x - x, n.node.position.z - z) < 0.8)) d.wait(x, z, yaw + (k ? -0.5 : 0.35)) } }
+      this.post(w, n)
       // Bikes stand wherever there is room beside it.
       let used = 0
       for (const [right, ahead] of BAYS) {
@@ -323,6 +327,16 @@ export default class Traffic extends Behaviour {
       for (; used < 3; used++) { const b = this.queue[n * 3 + used]; if (b && b !== G.player!.car && !b.keep) b.place(rand(-300, 300), -11, rand(-300, 300), 0) }
     })
     this.stands = near
+  }
+
+  /** Puts the drivers of a stand in their places, unless somebody else's are there. `missing`: only those who are not there. */
+  private post(w: readonly [number, number, number], n: number, missing = false) {
+    const yaw = w[2] * Math.PI / 180, s = Math.sin(yaw), c = Math.cos(yaw)
+    for (let k = 0; k < 2; k++) {
+      const d = this.drivers[n * 2 + k], right = k * 1.1 - 0.5, ahead = 0.75 + k * 0.2, x = w[0] + c * right + s * ahead, z = w[1] - s * right + c * ahead
+      if (!d || (missing && !d.idle && Math.hypot(d.node.position.x - x, d.node.position.z - z) < 6)) continue
+      if (![...G.npcs].some(n => n.puppet && !n.idle && Math.hypot(n.node.position.x - x, n.node.position.z - z) < 0.8)) d.wait(x, z, yaw + (k ? -0.5 : 0.35))
+    }
   }
 
   /** Whether a motorbike can stand here: level ground below, and nothing in the way from wheel to wheel. */
@@ -391,9 +405,13 @@ export default class Traffic extends Behaviour {
       const scene = c.runaway > 0 || c.riders.some(r => r.dead) || c.hitByHero
       const strayed = used && list === this.fleet && !this.routes.has(c), stuck = d > 45 && (this.routes.get(c)?.lost ?? 0) > 12, left = d > (scene ? 150 : 90) && (c.wrecked || !used)
       const last = list === this.fleet ? this.wants.fleet : this.wants.standing
-      if (k >= last * share) {
-        if (y < -3 || !this.hidden(x, z)) { if (y < -3 && k >= last) this.retire(c); continue }
-        if (k >= last) this.retire(c); else { c.reset(); c.place(rand(-300, 300), -11, rand(-300, 300), 0); this.routes.delete(c) }
+      // Helicopters and boats of a mission have no place among parked cars once they are not needed any more.
+      const extra = k >= last || c.spec.mode !== 'car'
+      if (extra || k >= last * share) {
+        // What stands about near the hero may be the car they have just got out of.
+        const stays = (scene || c.driver === 'none') && d < (scene ? 150 : 90)
+        if (y < -3 || stays || !this.hidden(x, z)) { if (y < -3 && extra) this.retire(c); continue }
+        if (extra) this.retire(c); else { c.reset(); c.place(rand(-300, 300), -11, rand(-300, 300), 0); this.routes.delete(c) }
         continue
       }
       // Somebody else is there: they take it over as soon as nobody here is near.

@@ -34,7 +34,6 @@ export default class Missions extends Behaviour {
   private extras: { mesh: Mesh; rest: number }[] = []
   private loaded = false
   private rest = 2
-  private readonly left: Vehicle[] = []
   private readonly givers = new Map<string, Npc>()
 
   async onStart() {
@@ -93,7 +92,6 @@ export default class Missions extends Behaviour {
     // The colour pulses, not the alpha, because Babylon walks through the whole scene when a material's alpha changes.
     const pulse = 1 + 0.25 * Math.sin(this.time.elapsed * 4)
     this.glow.emissiveColor.set(1.6 * pulse, 0.42 * pulse, 0.75 * pulse)
-    this.clean()
     const free = !this.job && player.state === 'alive'
     this.extras.forEach((e, k) => { e.rest -= dt; e.mesh.setEnabled(free && e.rest < 0 && flatDistance(EXTRAS[k]!.at as never, player.position) < 220) })
     if (this.job) { this.job.update(dt); this.blips = this.job?.blips ?? []; return }
@@ -145,7 +143,7 @@ export default class Missions extends Behaviour {
       if (!(e instanceof Failed)) console.error(e)
       reason = e instanceof Failed ? e.message : 'Something went wrong.'
     }
-    this.left.push(...job.close())
+    this.giveBack(job.close())
     this.job = null
     this.blips = []
     this.rest = Math.max(this.rest, 3)
@@ -163,7 +161,7 @@ export default class Missions extends Behaviour {
       if (!(e instanceof Failed)) console.error(e)
       reason = e instanceof Failed ? e.message : 'Something went wrong.'
     }
-    this.left.push(...job.close())
+    this.giveBack(job.close())
     this.job = null
     this.blips = []
     if (G.missions !== this) return
@@ -182,13 +180,6 @@ export default class Missions extends Behaviour {
       else if (reason) G.hud?.toast('Mission failed. Go back to the marker to try again.')
     }
   }
-  /** Vehicles of finished missions go once the hero has left them behind. */
-  private clean() {
-    for (let k = this.left.length - 1; k >= 0; k--) {
-      const c = this.left[k]!
-      if (c === G.player!.car || flatDistance(c.node.position, G.player!.position) < 140) continue
-      this.left.splice(k, 1)
-      c.entity.destroy()
-    }
-  }
+  /** Vehicles of finished missions are like any others from now on: anybody may take them, and they go when nobody sees it. */
+  private giveBack(cars: readonly Vehicle[]) { for (const c of cars) { c.keep = false; G.traffic?.adopt(c) } }
 }

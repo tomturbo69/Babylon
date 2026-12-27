@@ -335,7 +335,7 @@ export default class Player extends Behaviour implements Target {
     if (car === this.left && this.time.elapsed - this.leftAt < 1.5) return
     const { vx, vy, vz } = car.puppet.object.pose, hard = Math.hypot(vx, vz)
     if (hard < 5) return
-    G.online.blame(car.puppet.object.owner)
+    G.online.blame(car.puppet.object.holder)
     Sound.thud(0.8)
     G.effects?.puff('mist', info.point, 10, 0.05, 1)
     this.damage(hard * 6, 'rival', new Vector3(vx, vy, vz).scale(50).addInPlaceFromFloats(0, 90 + hard * 12, 0))
@@ -426,13 +426,16 @@ export default class Player extends Behaviour implements Target {
   /** Another player's car only has room beside or behind the driver. */
   private getIn(best: Vehicle, seat = 0) {
     this.seat = seat
+    // Whoever flies along gets one as well: the pilot may jump first.
+    const packed = /^(plane|heli)$/.test(best.spec.mode ?? '') && !this.hasChute
+    if (packed) this.hasChute = true
     if (seat) {
       this.car = best
       this.raised = 0
       if (this.body) ghost(this.body)
       Sound.door()
       G.camera?.follow(best)
-      G.hud?.toast(`You ride with ${G.online?.nameOf(best.puppet?.object.owner ?? 0) ?? 'somebody'}. F gets you out.`)
+      G.hud?.toast(`You ride with ${G.online?.nameOf(best.puppet?.object.holder ?? 0) ?? 'somebody'}. F gets you out${packed ? ', with a parachute on your back: Space opens it' : ''}.`)
       return
     }
     if (best.driver === 'traffic') G.wanted?.crime(9)
@@ -447,7 +450,7 @@ export default class Player extends Behaviour implements Target {
     this.raised = 0
     if (this.body) ghost(this.body)
     if (best.spec.bike) Sound.stand(); else Sound.door()
-    if (/^(plane|heli)$/.test(best.spec.mode ?? '') && !this.hasChute) { this.hasChute = true; G.hud?.toast('Parachute on your back. Jump out with F, open it with Space.') }
+    if (packed) G.hud?.toast('Parachute on your back. Jump out with F, open it with Space.')
     G.camera?.follow(best)
     if (!this.stopRadio && !best.spec.bike && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
     G.missions?.enteredCar(best)
