@@ -167,6 +167,20 @@ fn components(nullable: bool) -> Value {
             },
             "required": ["body"],
         },
+        "network": {
+            "type": "object",
+            "description": "Makes the entity exist for every player of a network game. Its scripts say in `static synced` which of their fields are sent. Without a connection it changes nothing.",
+            "properties": {
+                "authority": { "type": "string", "enum": ["owner", "server"], "description": "Whose word counts: owner = the player it belongs to (default), server = the host, whoever controls it." },
+                "transform": { "type": "string", "enum": ["none", "position", "full"], "description": "What is sent of its place. full = position and rotation (default)." },
+                "rate": { "type": "number", "minimum": 0, "maximum": 60, "description": "Updates per second at most; 0 = as in the project settings." },
+                "range": { "type": "number", "minimum": 0, "description": "Metres from a player beyond which it does not exist for them; 0 = it always exists." },
+                "transfer": { "type": "string", "enum": ["fixed", "request", "free"], "description": "Whether other players may take it over: never, if its scripts agree (default), or always." },
+                "ownerLeft": { "type": "string", "enum": ["destroy", "keep"], "description": "What happens to it when its owner leaves. Entities of the scene always stay." },
+                "maxSpeed": { "type": "number", "minimum": 0, "description": "Only with authority owner: metres per second above which the server puts it back; 0 = not checked." },
+                "predict": { "type": "boolean", "description": "Only with authority server: the player who controls it does not wait for the server. Needs a script with onNetInput and onNetStep." },
+            },
+        },
         "audio": {
             "type": "object",
             "properties": {
@@ -304,10 +318,10 @@ fn table() -> &'static [Tool] {
                 "Returns the TypeScript declarations of the script API (@studio/runtime): the Behaviour base class with its lifecycle methods (onStart, onUpdate, collision and trigger callbacks, …), the Entity wrapper, input, audio, physics, scene loading and the decorators that expose fields to the editor. Read this before writing or changing a script. A script is a .ts file that default-exports a class extending Behaviour; attach it to an entity through components.scripts. Use this.log(...) for output that get_console should show. The full Babylon.js API is available to scripts as well.",
                 json!({}), &[], Reads),
             tool("build_game", false, "Build the game",
-                "Exports the project as a standalone game and returns { ok, outDir, entry, files, totalBytes, compressedBytes, durationMs, player, diagnostics }. target 'web' makes a folder with index.html for any static web host; 'desktop' makes an executable for this operating system. The output folder is replaced. Builds what is on disk, so call save_all first. May take a minute.",
+                "Exports the project as a standalone game and returns { ok, outDir, entry, files, totalBytes, compressedBytes, durationMs, player, diagnostics }. target 'web' makes a folder with index.html for any static web host; 'desktop' makes an executable for this operating system; 'server' makes a dedicated server for the multiplayer mode, a folder for any computer with Node.js 20 or newer (start.cmd, start.sh, `node server.mjs --help`). The output folder is replaced. Builds what is on disk, so call save_all first. May take a minute.",
                 json!({
-                    "target": { "type": "string", "enum": ["web", "desktop"] },
-                    "outDir": { "type": "string", "description": "Absolute path of the output folder. Default: Builds/web or Builds/desktop in the project folder. Must not be the project folder or inside Assets." },
+                    "target": { "type": "string", "enum": ["web", "desktop", "server"] },
+                    "outDir": { "type": "string", "description": "Absolute path of the output folder. Default: Builds/web, Builds/desktop or Builds/server in the project folder. Must not be the project folder or inside Assets." },
                 }), &["target"], Changes),
             // ---- the editor window ----
             tool("get_editor_state", true, "Get the editor state",
@@ -645,8 +659,8 @@ fn rust_tool(host: &dyn Host, name: &str, args: Value) -> AppResult<Output> {
         "check_project" => json_of(studio_build::check_project(p)),
         "build_game" => {
             let BuildArgs { target, out_dir } = arguments(args)?;
-            if target != "web" && target != "desktop" {
-                return Err(AppError::input("target must be \"web\" or \"desktop\"."));
+            if !["web", "desktop", "server"].contains(&target.as_str()) {
+                return Err(AppError::input("target must be \"web\", \"desktop\" or \"server\"."));
             }
             let out_dir = out_dir.unwrap_or_else(|| PathBuf::from(crate::state::display_path(p.root())).join("Builds").join(&target));
             let options: BuildOptions = serde_json::from_value(json!({ "target": target, "outDir": out_dir, "compress": true, "minify": true })).map_err(AppError::internal)?;
@@ -895,7 +909,7 @@ mod tests {
     #[test]
     fn builds_respect_the_flag_and_the_output_rules() {
         let host = fake(None);
-        assert!(call(&host, "build_game", json!({ "target": "console" })).unwrap_err().contains("\"web\" or \"desktop\""));
+        assert!(call(&host, "build_game", json!({ "target": "console" })).unwrap_err().contains("\"web\", \"desktop\" or \"server\""));
         host.building.store(true, Ordering::Release);
         assert!(call(&host, "build_game", json!({ "target": "web" })).unwrap_err().contains("already running"));
         assert!(host.building.load(Ordering::Acquire), "the other build's flag is left alone");
@@ -913,6 +927,11 @@ mod tests {
         let out = PathBuf::from(built["outDir"].as_str().unwrap());
         assert!(out.ends_with("Builds/web") && out.starts_with(dunce_free(&root)) && out.join("index.html").is_file(), "{out:?}");
         assert!(!host.building.load(Ordering::Acquire));
+        if resources().join("web-player/server/server.mjs").exists() {
+            let built = call(&host, "build_game", json!({ "target": "server" })).unwrap();
+            assert_eq!((&built["ok"], &built["player"]), (&json!(true), &json!("server")), "{built}");
+            assert!(PathBuf::from(built["outDir"].as_str().unwrap()).join("server.mjs").is_file());
+        }
     }
     /// `root` as tools report paths: without the `\\?\` prefix.
     fn dunce_free(path: &Path) -> PathBuf {

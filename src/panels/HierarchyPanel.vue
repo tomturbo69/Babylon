@@ -55,6 +55,7 @@ function iconOf({ components: c }: EntityDef): string {
   if (c.mesh?.kind === 'building') return 'fa-solid fa-building text-orange-200'
   if (c.mesh?.kind === 'car') return 'fa-solid fa-car text-sky-300'
   if (c.mesh) return c.mesh.kind === 'model' ? 'fa-solid fa-shapes text-sky-300' : 'fa-solid fa-cube text-sky-300'
+  if (c.network) return 'fa-solid fa-tower-broadcast text-indigo-400'
   if (c.audio) return 'fa-solid fa-volume-high text-purple-300'
   return 'fa-regular fa-square text-neutral-400'
 }

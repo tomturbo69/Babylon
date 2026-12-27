@@ -19,11 +19,12 @@ import Toolbar from '@/components/shell/Toolbar.vue'
 import WelcomeScreen from '@/components/shell/WelcomeScreen.vue'
 import Workspace from '@/components/shell/Workspace.vue'
 import { installStreets } from '@/streets/install'
+import { installNetwork } from '@/net/install'
 import { startToolWindows } from '@/windows/host'
 import { startMcpBridge } from '@/mcp/bridge'
 import McpDialog from '@/mcp/McpDialog.vue'
 
-const disposers = [registerAppCommands(), installStreets()]
+const disposers = [registerAppCommands(), installStreets(), installNetwork()]
 
 watchEffect(() => {
   const name = project.info?.settings.name

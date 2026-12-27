@@ -3,6 +3,7 @@ import type { Component } from 'vue'
 
 const PANELS = {
   streets: () => import('@/streets/StreetsPanel.vue'),
+  network: () => import('@/net/NetworkPanel.vue'),
 } satisfies Record<string, () => Promise<{ default: Component }>>
 export type ToolWindowId = keyof typeof PANELS
 export const toolPanels: Record<string, (() => Promise<{ default: Component }>) | undefined> = PANELS

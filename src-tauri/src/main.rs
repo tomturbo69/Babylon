@@ -6,6 +6,7 @@ mod error;
 mod http;
 mod lsp;
 mod mcp;
+mod net;
 mod preview;
 mod protocol;
 mod state;
@@ -60,6 +61,10 @@ fn main() {
             commands::preview_stop,
             commands::open_external,
             windows::tool_window_open,
+            windows::player_window_open,
+            windows::player_windows_close,
+            net::net_open_server,
+            net::net_close_server,
             ai::ai_config,
             ai::ai_configure,
             ai::ai_chat,
@@ -81,6 +86,7 @@ fn main() {
             let state = app.state::<AppState>();
             drop(state.lsp.lock().take());
             drop(state.preview.lock().take());
+            drop(state.relay.lock().take());
             state.mcp.stop();
         }
     });

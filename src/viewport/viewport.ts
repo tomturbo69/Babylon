@@ -9,6 +9,9 @@ import { edit, entity, localTransformUnder, sceneState, select, subtree, topLeve
 import { project } from '@/stores/project'
 import { log, reportError, ui } from '@/stores/ui'
 import type { FileChange } from '@/lib/backend'
+import { Heartbeat } from '@/net/heartbeat'
+import { watchSession } from '@/net/panel'
+import { gather, type Party } from '@/net/party'
 import { DEFAULT_VIEW, EditorCamera, type CameraView } from './editorCamera'
 import { createGrid } from './grid'
 import { GroundFinder } from './ground'
@@ -65,6 +68,10 @@ export class EditorViewport implements SceneSync {
   private session: EditSession | null = null
   private playWorld: World | null = null
   private playToken = 0
+  /** The other players of the running game, and what else ends with it. */
+  private party: Party | null = null
+  private unwatch: (() => void) | null = null
+  private heart: Heartbeat | null = null
   private loadToken = 0
   private view: CameraView = DEFAULT_VIEW
   private viewRoot = ''
@@ -92,7 +99,7 @@ export class EditorViewport implements SceneSync {
     canvas.addEventListener('pointerdown', e => this.setGizmoPicking(e.button === 0), { capture: true, signal: this.listeners.signal })
     window.addEventListener('pointerup', () => this.setGizmoPicking(true), { signal: this.listeners.signal })
     this.listenForTools(canvas)
-    this.engine.runRenderLoop(() => this.render())
+    this.engine.runRenderLoop(() => { this.render(); this.heart?.beat() })
     current = this
   }
 
@@ -143,12 +150,15 @@ export class EditorViewport implements SceneSync {
   }
   async play(doc: SceneDoc): Promise<void> {
     const token = ++this.playToken
-    const world = await this.createWorld('play')
     const cancelled = () => token !== this.playToken || this.disposed
     const check = () => { if (cancelled()) throw new Error('cancelled') }
+    const path = sceneState.path, party = await gather()
+    let world: World | null = null
     try {
       check()
-      await world.load(doc)
+      world = await this.createWorld('play', party)
+      check()
+      await world.load(doc, path ?? undefined)
       check()
       await world.start()
       check()
@@ -156,7 +166,14 @@ export class EditorViewport implements SceneSync {
       this.showTool(null)
       this.failures = 0
       this.playWorld = world
+      this.party = party
+      this.unwatch = watchSession(world.net, party.url.replace(/^ws:\/\//, ''))
+      // Others play on while this window is covered or shows another panel.
+      this.heart = new Heartbeat(() => { if (this.playWorld?.net.online) { this.engine.beginFrame(); this.render(); this.engine.endFrame() } })
+      // For automated checks, as in the player of a build.
+      Object.assign(globalThis, { __WORLD__: world })
       world.tick()
+      void party.invite(world, doc, path, world.assets.url(''), () => world?.paused ?? false)
       // The game holds still until shaders are compiled and scripts have created their first prefabs. Bounded, because
       // a hidden window draws no frames.
       for (const end = Date.now() + 32000; Date.now() < end && !world.warm;) {
@@ -164,19 +181,27 @@ export class EditorViewport implements SceneSync {
         check()
       }
     } catch (e) {
-      world.dispose()
-      if (this.playWorld === world) this.stop()
+      world?.dispose()
+      if (world && this.playWorld === world) this.stop()
+      party.end()
       throw e
     }
     this.canvas.focus()
   }
-  pause(paused: boolean): void { if (this.playWorld) this.playWorld.paused = paused }
+  pause(paused: boolean): void { if (this.playWorld) this.playWorld.paused = paused; this.party?.pause(paused) }
   stop(): void {
     this.playToken++
     const world = this.playWorld
     this.playWorld = null
     if (!world) return
+    this.heart?.dispose()
+    this.heart = null
+    this.unwatch?.()
+    this.unwatch = null
+    delete (globalThis as { __WORLD__?: World }).__WORLD__
     try { world.dispose() } finally {
+      this.party?.end()
+      this.party = null
       if (document.pointerLockElement) document.exitPointerLock()
       this.canvas.style.cursor = ''
       this.session?.world.scene.attachControl()
@@ -292,6 +317,8 @@ export class EditorViewport implements SceneSync {
     if (visible) this.resize()
   }
   resize(): void {
+    // A panel in the background has no size, but a network game in it goes on.
+    if (this.playWorld?.net.online && !this.canvas.clientWidth) return
     const ratio = Math.min(window.devicePixelRatio || 1, project.info?.settings.rendering.maxPixelRatio ?? 2)
     this.engine.setHardwareScalingLevel(1 / ratio)
     this.engine.resize()
@@ -455,13 +482,14 @@ export class EditorViewport implements SceneSync {
   private setGizmoPicking(enabled: boolean): void {
     if (this.session) for (const layer of this.session.overlays) layer.pickingEnabled = enabled
   }
-  private createWorld(mode: 'edit' | 'play'): Promise<World> {
+  private createWorld(mode: 'edit' | 'play', party?: Party): Promise<World> {
     const info = project.info
     return World.create({
       engine: this.engine, canvas: this.canvas, mode,
       assets: new AssetSource(`${info?.assetOrigin ?? ''}asset/${project.rev}/`),
       settings: JSON.parse(JSON.stringify(info?.settings ?? defaultSettings('Untitled'))),
       onLog: (level, message, source) => log(level, message, source),
+      launch: party?.launch, program: party?.program,
     })
   }
   private openSession(world: World): EditSession {
@@ -589,8 +617,9 @@ export class EditorViewport implements SceneSync {
     }, drag.key)
   }
 
+  private get drawing(): boolean { return this.visible && !document.hidden }
   private render(): void {
-    if (!this.visible || document.hidden) return
+    if (!this.drawing && !this.playWorld?.net.online) return
     const world = this.playWorld ?? this.session?.world
     if (!world) return
     try {

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { open } from '@tauri-apps/plugin-dialog'
-import { backend, type BuildResult, type Diagnostic } from '@/lib/backend'
+import { backend, type BuildOptions, type BuildResult, type Diagnostic } from '@/lib/backend'
 import { project, saveSettings } from '@/stores/project'
 import { log, openPanel, reportError, toast } from '@/stores/ui'
 import { flushMaterialAssets } from '@/inspector/materialAsset'
@@ -10,23 +10,29 @@ import { saveScene, sceneState } from '@/stores/scene'
 import { formatBytes, nameOf } from '@/project/files'
 
 const key = computed(() => `studio.build:${project.info?.root ?? ''}`)
-const defaults = { target: 'web' as 'web' | 'desktop', webDir: '', desktopDir: '', compress: true, minify: true }
+type Target = BuildOptions['target']
+const targets = [
+  { id: 'web', icon: 'fa-solid fa-globe', title: 'Web', text: 'A static folder for any web host' },
+  { id: 'desktop', icon: 'fa-solid fa-desktop', title: 'Desktop', text: 'One executable for this operating system' },
+  { id: 'server', icon: 'fa-solid fa-server', title: 'Server', text: 'Hosts multiplayer games, needs Node.js 20' },
+] as const
+const defaults = { target: 'web' as Target, webDir: '', desktopDir: '', serverDir: '', compress: true, minify: true }
 const options = reactive({ ...defaults })
 watch(key, k => {
   let saved = {}
   try { saved = JSON.parse(localStorage.getItem(k) ?? '{}') } catch { /* defaults */ }
   const root = project.info?.root ?? ''
   const sep = root.includes('\\') ? '\\' : '/'
-  Object.assign(options, defaults, { webDir: `${root}${sep}Builds${sep}web`, desktopDir: `${root}${sep}Builds${sep}desktop` }, saved)
+  Object.assign(options, defaults, { webDir: `${root}${sep}Builds${sep}web`, desktopDir: `${root}${sep}Builds${sep}desktop`, serverDir: `${root}${sep}Builds${sep}server` }, saved)
 }, { immediate: true })
 watch(options, value => localStorage.setItem(key.value, JSON.stringify(value)))
-const outDir = computed({ get: () => (options.target === 'web' ? options.webDir : options.desktopDir), set: v => { if (options.target === 'web') options.webDir = v; else options.desktopDir = v } })
+const outDir = computed({ get: () => options[`${options.target}Dir`], set: v => { options[`${options.target}Dir`] = v } })
 
 const running = ref(false)
 const steps = ref<string[]>([])
 const progress = ref(0)
 const diagnostics = ref<Diagnostic[]>([])
-const result = ref<(BuildResult & { target: 'web' | 'desktop' }) | null>(null)
+const result = ref<(BuildResult & { target: Target }) | null>(null)
 const previewUrl = ref('')
 const settings = computed(() => project.info?.settings)
 
@@ -76,8 +82,8 @@ onBeforeUnmount(() => { stopPreview().catch(e => console.error(e)) })
 <template>
   <div class="h-full overflow-y-auto bg-panel p-3 text-xs text-neutral-200">
     <div v-if="settings" class="mx-auto flex max-w-2xl flex-col gap-3">
-      <div class="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Build target">
-        <button v-for="t in ([{ id: 'web', icon: 'fa-solid fa-globe', title: 'Web', text: 'A static folder for any web host' }, { id: 'desktop', icon: 'fa-solid fa-desktop', title: 'Desktop', text: 'One executable for this operating system' }] as const)" :key="t.id" role="radio" :aria-checked="options.target === t.id" :disabled="running" class="flex items-center gap-3 rounded-md border p-2.5 text-left" :class="options.target === t.id ? 'border-sky-500 bg-accent/40' : 'border-line bg-bg hover:bg-hover'" @click="options.target = t.id">
+      <div class="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Build target">
+        <button v-for="t in targets" :key="t.id" role="radio" :aria-checked="options.target === t.id" :disabled="running" class="flex items-center gap-3 rounded-md border p-2.5 text-left" :class="options.target === t.id ? 'border-sky-500 bg-accent/40' : 'border-line bg-bg hover:bg-hover'" @click="options.target = t.id">
           <i :class="t.icon" class="text-lg text-sky-300" /><span><b class="block font-semibold">{{ t.title }}</b><span class="text-[11px] text-neutral-400">{{ t.text }}</span></span>
         </button>
       </div>
@@ -88,7 +94,7 @@ onBeforeUnmount(() => { stopPreview().catch(e => console.error(e)) })
 
       <div class="grid grid-cols-2 gap-x-4 gap-y-2 rounded-md border border-line bg-bg/60 p-2.5">
         <label class="flex items-center gap-2"><input v-model="options.minify" type="checkbox" :disabled="running" />Minify scripts</label>
-        <label class="flex items-center gap-2"><input v-model="options.compress" type="checkbox" :disabled="running" />Compress files (Brotli, gzip)</label>
+        <label class="flex items-center gap-2" :class="{ 'opacity-50': options.target === 'server' }"><input v-model="options.compress" type="checkbox" :disabled="running || options.target === 'server'" />Compress files (Brotli, gzip)</label>
         <label class="flex items-center gap-2" title="Off: only assets reachable from the start scene are shipped"><input v-model="settings.build.includeAllAssets" type="checkbox" :disabled="running" @change="persist" />Include unused assets</label>
         <label class="flex items-center justify-between gap-2">Largest texture
           <select v-model.number="settings.build.maxTextureSize" :disabled="running" class="rounded border border-line bg-input px-1 py-0.5" @change="persist"><option :value="0">Original</option><option v-for="s in [512, 1024, 2048, 4096]" :key="s" :value="s">{{ s }} px</option></select>
@@ -96,7 +102,7 @@ onBeforeUnmount(() => { stopPreview().catch(e => console.error(e)) })
         <p class="col-span-2 text-[11px] text-neutral-400">{{ settings.window.title }} {{ settings.version }}, starting with {{ settings.startScene ? nameOf(settings.startScene) : 'no scene' }}. <button class="text-sky-400 hover:underline" @click="openPanel('settings')">Project settings</button></p>
       </div>
 
-      <button class="rounded bg-sky-600 py-2 font-semibold text-white hover:bg-sky-500 disabled:opacity-50" :disabled="running || !outDir.trim() || !settings.startScene" @click="build"><i class="mr-2" :class="running ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-hammer'" />{{ running ? 'Building...' : `Build for ${options.target === 'web' ? 'Web' : 'Desktop'}` }}</button>
+      <button class="rounded bg-sky-600 py-2 font-semibold text-white hover:bg-sky-500 disabled:opacity-50" :disabled="running || !outDir.trim() || !settings.startScene" @click="build"><i class="mr-2" :class="running ? 'fa-solid fa-circle-notch fa-spin' : 'fa-solid fa-hammer'" />{{ running ? 'Building...' : options.target === 'server' ? 'Build Server' : `Build for ${options.target === 'web' ? 'Web' : 'Desktop'}` }}</button>
 
       <div v-if="running || steps.length" aria-live="polite">
         <div class="h-1.5 overflow-hidden rounded bg-input" role="progressbar" :aria-valuenow="Math.round(progress * 100)" aria-valuemin="0" aria-valuemax="100"><div class="h-full bg-accent-bright transition-[width]" :style="{ width: `${progress * 100}%` }" /></div>
@@ -106,9 +112,10 @@ onBeforeUnmount(() => { stopPreview().catch(e => console.error(e)) })
       <section v-if="result" class="rounded-md border p-2.5" :class="result.ok ? 'border-emerald-700 bg-emerald-950/30' : 'border-red-700 bg-red-950/30'">
         <template v-if="result.ok">
           <p class="font-semibold text-emerald-300"><i class="fa-solid fa-circle-check mr-1.5" />Build finished in {{ (result.durationMs / 1000).toFixed(1) }} s</p>
-          <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[11px]"><dt class="text-neutral-400">Files</dt><dd>{{ result.files }}</dd><dt class="text-neutral-400">Size</dt><dd>{{ formatBytes(result.totalBytes) }}<template v-if="result.compressedBytes && result.compressedBytes !== result.totalBytes">, {{ formatBytes(result.compressedBytes) }} compressed</template></dd><dt class="text-neutral-400">Engine</dt><dd>{{ result.player === 'lean' ? 'Lean (only what the engine uses)' : 'Full Babylon.js (needed by a script)' }}</dd><dt class="text-neutral-400">Folder</dt><dd class="select-text break-all font-mono">{{ result.outDir }}</dd></dl>
+          <dl class="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-[11px]"><dt class="text-neutral-400">Files</dt><dd>{{ result.files }}</dd><dt class="text-neutral-400">Size</dt><dd>{{ formatBytes(result.totalBytes) }}<template v-if="result.compressedBytes && result.compressedBytes !== result.totalBytes">, {{ formatBytes(result.compressedBytes) }} compressed</template></dd><dt class="text-neutral-400">Engine</dt><dd>{{ { lean: 'Lean (only what the engine uses)', full: 'Full Babylon.js (needed by a script)', server: 'Dedicated server, draws nothing' }[result.player] }}</dd><dt class="text-neutral-400">Folder</dt><dd class="select-text break-all font-mono">{{ result.outDir }}</dd></dl>
+          <p v-if="result.target === 'server'" class="mt-2 text-[11px] text-neutral-300">Copy the folder to a computer with Node.js 20 or newer and start it with start.cmd (Windows) or start.sh. Everyone who can reach that computer can join. README.txt lists the options.</p>
           <div class="mt-2.5 flex gap-1.5">
-            <button class="rounded bg-emerald-700 px-3 py-1 text-white hover:bg-emerald-600" @click="run"><i class="fa-solid fa-play mr-1.5" />{{ result.target === 'web' ? 'Preview in Browser' : 'Run Game' }}</button>
+            <button v-if="result.target !== 'server' || result.entry.endsWith('.cmd')" class="rounded bg-emerald-700 px-3 py-1 text-white hover:bg-emerald-600" @click="run"><i class="fa-solid fa-play mr-1.5" />{{ { web: 'Preview in Browser', desktop: 'Run Game', server: 'Start Server' }[result.target] }}</button>
             <button class="rounded border border-line bg-bg px-3 py-1 hover:bg-hover" @click="showFolder">Open Folder</button>
             <button v-if="previewUrl" class="rounded border border-line bg-bg px-3 py-1 hover:bg-hover" @click="stopPreview().catch(e => reportError('Could not stop the preview', e))">Stop Preview ({{ previewUrl }})</button>
           </div>

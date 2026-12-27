@@ -25,6 +25,8 @@ pub struct AppState {
     pub lsp: Mutex<Option<LspSession>>,
     pub next_lsp_id: AtomicU32,
     pub preview: Mutex<Option<Preview>>,
+    /// Where the players of a test meet, see net.rs.
+    pub relay: Mutex<Option<studio_relay::Relay>>,
     /// Output folder and entry point of the last build.
     pub last_build: Mutex<Option<(PathBuf, PathBuf)>>,
     pub building: AtomicBool,

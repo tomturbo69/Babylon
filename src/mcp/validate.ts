@@ -1,6 +1,6 @@
 /** Argument checks for MCP tools. Messages are read by a model, so each says what was wrong and what is accepted. */
-import { defaultCamera, defaultLight, defaultMaterial, defaultPhysics, defaultPostFx } from '@studio/runtime/defaults'
-import type { AudioComponent, CameraComponent, EntityComponents, EnvironmentDef, LightComponent, MaterialDef, MeshComponent, PhysicsComponent, PostFx, ScriptRef, ShaderParamValue, Transform, Vec3 } from '@studio/runtime/types'
+import { defaultCamera, defaultLight, defaultMaterial, defaultNetwork, defaultPhysics, defaultPostFx } from '@studio/runtime/defaults'
+import type { AudioComponent, CameraComponent, EntityComponents, EnvironmentDef, LightComponent, MaterialDef, MeshComponent, NetworkComponent, PhysicsComponent, PostFx, ScriptRef, ShaderParamValue, Transform, Vec3 } from '@studio/runtime/types'
 import type { AssetType } from '@/lib/backend'
 
 /** A failure the caller can act on. Anything else thrown is reported as an internal error. */
@@ -167,6 +167,20 @@ function physics(v: unknown): PhysicsComponent {
   })
   return { ...defaultPhysics(), ...given }
 }
+function network(v: unknown): NetworkComponent {
+  const what = 'components.network'
+  const out = { ...defaultNetwork(), ...fields<NetworkComponent>(object(v, what), what, {
+    authority: (x, w) => oneOf(x, w, ['owner', 'server'] as const),
+    transform: (x, w) => oneOf(x, w, ['none', 'position', 'full'] as const),
+    rate: (x, w) => number(x, w, 0, 60), range: positive,
+    transfer: (x, w) => oneOf(x, w, ['fixed', 'request', 'free'] as const),
+    ownerLeft: (x, w) => oneOf(x, w, ['destroy', 'keep'] as const),
+    maxSpeed: positive, predict: boolean,
+  }) }
+  if (out.predict && out.authority !== 'server') fail(`${what}.predict only works with authority "server"; an owner never waits for anybody.`)
+  if (out.maxSpeed && out.authority !== 'owner') fail(`${what}.maxSpeed only works with authority "owner"; what the server moves itself is not checked.`)
+  return out
+}
 function audio(v: unknown, file: FileCheck): AudioComponent {
   const what = 'components.audio'
   const a = object(v, what)
@@ -190,14 +204,14 @@ function scripts(v: unknown, file: FileCheck): ScriptRef[] {
   })
 }
 
-export const COMPONENTS = ['mesh', 'material', 'light', 'camera', 'physics', 'audio', 'scripts'] as const
+export const COMPONENTS = ['mesh', 'material', 'light', 'camera', 'physics', 'network', 'audio', 'scripts'] as const
 export type ComponentKey = typeof COMPONENTS[number]
 /** Complete components for those given; `null` marks one for removal. Missing fields get the editor's defaults. */
 export function components(v: unknown, file: FileCheck): { [K in ComponentKey]?: EntityComponents[K] | null } {
   const c = object(v, 'components')
   only(c, 'components', COMPONENTS)
   const read: { [K in ComponentKey]: (value: unknown) => EntityComponents[K] } = {
-    mesh: x => mesh(x, file), material: x => material(x, file), light, camera, physics, audio: x => audio(x, file), scripts: x => scripts(x, file),
+    mesh: x => mesh(x, file), material: x => material(x, file), light, camera, physics, network, audio: x => audio(x, file), scripts: x => scripts(x, file),
   }
   const out: Record<string, unknown> = {}
   for (const key of COMPONENTS) if (c[key] !== undefined) out[key] = c[key] === null ? null : read[key](c[key])

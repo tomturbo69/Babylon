@@ -13,9 +13,9 @@ export interface FileChange { path: string; kind: 'created' | 'modified' | 'remo
 export interface Diagnostic { path: string; line: number; column: number; endLine?: number; endColumn?: number; severity: 'error' | 'warning' | 'info'; message: string; source: string }
 export interface SearchOptions { caseSensitive: boolean; regex: boolean; wholeWord: boolean; maxResults: number }
 export interface SearchHit { path: string; line: number; column: number; length: number; preview: string }
-export interface BuildOptions { target: 'web' | 'desktop'; /** absolute */ outDir: string; compress: boolean; minify: boolean }
+export interface BuildOptions { target: 'web' | 'desktop' | 'server'; /** absolute */ outDir: string; compress: boolean; minify: boolean }
 export type BuildEvent = { type: 'step'; message: string; progress: number } | { type: 'diagnostic'; diagnostic: Diagnostic }
-export interface BuildResult { ok: boolean; outDir: string; entry: string; files: number; totalBytes: number; compressedBytes: number; durationMs: number; player: 'lean' | 'full'; diagnostics: Diagnostic[] }
+export interface BuildResult { ok: boolean; outDir: string; entry: string; files: number; totalBytes: number; compressedBytes: number; durationMs: number; player: 'lean' | 'full' | 'server'; diagnostics: Diagnostic[] }
 export interface AiMessage { role: 'user' | 'assistant'; text: string }
 export interface AiConfig { model: string; hasKey: boolean }
 export interface McpStatus { enabled: boolean; running: boolean; port: number; url: string; token: string; /** absolute path of this executable */ exe: string; error: string | null }
@@ -76,6 +76,14 @@ export const backend = {
 
   /** Opens the window of a tool, or brings it to the front. */
   openToolWindow: (id: string, title: string, width: number, height: number) => invoke<void>('tool_window_open', { id, title, width, height }),
+
+  /** Opens the relay on which players on this computer meet, or returns the one that is open. Port 0, or one in use: any free port. */
+  openNetServer: (port: number) => invoke<{ url: string; addresses: string[] }>('net_open_server', { port }),
+  closeNetServer: () => invoke<void>('net_close_server'),
+  /** Opens the window of a further player without taking the focus. `index` of `count` says where it goes. */
+  openPlayerWindow: (player: number, index: number, count: number, title: string) => invoke<void>('player_window_open', { player, index, count, title }),
+  /** Resolves when all of them are gone. */
+  closePlayerWindows: () => invoke<void>('player_windows_close'),
 
   aiConfig: () => invoke<AiConfig>('ai_config'),
   /** The key goes to the OS credential store. Empty string removes it. */

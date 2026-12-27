@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { AudioComponent, CameraComponent, EntityDef, LightComponent, LightKind, MeshComponent, PhysicsComponent, PostFx, PrimitiveShape } from '@studio/runtime/types'
+import type { AudioComponent, CameraComponent, EntityDef, LightComponent, LightKind, MeshComponent, NetworkComponent, PhysicsComponent, PostFx, PrimitiveShape } from '@studio/runtime/types'
 import { sceneState } from '@/stores/scene'
 import { toast } from '@/stores/ui'
 import AssetField from '@/components/inputs/AssetField.vue'
@@ -24,6 +24,10 @@ const bodies = opts<PhysicsComponent['body']>('static', 'dynamic', 'kinematic')
 const colliders = opts<PhysicsComponent['shape']>('auto', 'box', 'sphere', 'capsule', 'cylinder', 'convex', 'mesh')
 const tones: { value: PostFx['toneMapping']; label: string }[] = [{ value: 'none', label: 'None' }, { value: 'standard', label: 'Standard' }, { value: 'aces', label: 'ACES' }, { value: 'neutral', label: 'Neutral' }]
 const samples = ([1, 2, 4, 8] as const).map(value => ({ value, label: value === 1 ? 'Off' : `${value}x` }))
+const authorities: { value: NetworkComponent['authority']; label: string }[] = [{ value: 'owner', label: 'Its owner' }, { value: 'server', label: 'The server' }]
+const places: { value: NetworkComponent['transform']; label: string }[] = [{ value: 'full', label: 'Position and rotation' }, { value: 'position', label: 'Position only' }, { value: 'none', label: 'Nothing' }]
+const transfers: { value: NetworkComponent['transfer']; label: string }[] = [{ value: 'request', label: 'If its scripts agree' }, { value: 'free', label: 'Always' }, { value: 'fixed', label: 'Never' }]
+const farewells: { value: NetworkComponent['ownerLeft']; label: string }[] = [{ value: 'destroy', label: 'Goes too' }, { value: 'keep', label: 'Stays, with the host' }]
 const reject = (m: string) => toast(m, 'warn')
 
 const mesh = (key: string, fn: (m: MeshComponent) => void) => editComponent(props.entity.id, 'mesh', key, fn)
@@ -42,8 +46,9 @@ function setMain(main: boolean) {
   editEntities('Set main camera', [id, ...others], 'camera.main', e => { if (e.components.camera) e.components.camera.main = e.id === id && main })
 }
 const physics = <K extends keyof PhysicsComponent>(key: K, value: PhysicsComponent[K]) => editComponent(props.entity.id, 'physics', key, p => { p[key] = value })
+const network = <K extends keyof NetworkComponent>(key: K, value: NetworkComponent[K]) => editComponent(props.entity.id, 'network', key, n => { n[key] = value })
 const audio = <K extends keyof AudioComponent>(key: K, value: AudioComponent[K]) => editComponent(props.entity.id, 'audio', key, a => { a[key] = value })
-const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'audio') => setComponent(props.entity.id, name, undefined, `Remove ${name}`)
+const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'network' | 'audio') => setComponent(props.entity.id, name, undefined, `Remove ${name}`)
 </script>
 
 <template>
@@ -127,6 +132,19 @@ const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'aud
       <SliderField label="Angular Damping" :max="5" soft-max :model-value="entity.components.physics.angularDamping ?? 0" @update:model-value="physics('angularDamping', $event)" />
     </template>
     <CheckField label="Trigger" tooltip="Reports overlaps to scripts instead of colliding" :model-value="entity.components.physics.trigger ?? false" @update:model-value="physics('trigger', $event)" />
+  </Section>
+
+  <Section v-if="entity.components.network" title="Network" icon="fa-solid fa-tower-broadcast text-indigo-400" removable @remove="remove('network')">
+    <p class="text-[11px] text-neutral-400">Exists for every player of a network game. Its scripts list the fields to send in <code>static synced</code>.</p>
+    <SelectField label="Decided by" tooltip="Whose word counts. Its owner: the player it belongs to moves it, and everyone else follows. The server: the host moves it, whoever controls it, which makes cheating harder." :options="authorities" :model-value="entity.components.network.authority" @update:model-value="network('authority', $event)" />
+    <CheckField v-if="entity.components.network.authority === 'server'" label="Predict" tooltip="The player who controls it sees it react at once instead of after the server's answer. A script has to provide onNetInput and onNetStep." :model-value="entity.components.network.predict" @update:model-value="network('predict', $event)" />
+    <FieldRow v-else label="Speed Limit (m/s)" tooltip="The server puts back what a player moves faster than this; 0 = not checked. Only in games with a server."><NumberField class="w-24" title="Speed limit in metres per second" :min="0" :step="1" :model-value="entity.components.network.maxSpeed" @update:model-value="network('maxSpeed', $event)" /></FieldRow>
+    <SelectField label="Send" tooltip="What the others get to know of its place" :options="places" :model-value="entity.components.network.transform" @update:model-value="network('transform', $event)" />
+    <div v-if="entity.static && entity.components.network.transform !== 'none'" class="text-[11px] text-amber-300">This entity is marked as static and must not move while playing. Send nothing of its place, or turn Static off.</div>
+    <FieldRow label="Updates per Second" tooltip="At most; 0 = as often as the project settings say"><NumberField class="w-24" title="Updates per second" :min="0" :max="60" :step="1" :model-value="entity.components.network.rate" @update:model-value="network('rate', $event)" /></FieldRow>
+    <FieldRow label="Range (m)" tooltip="Farther away from a player it does not exist for them, which saves data; 0 = it always exists"><NumberField class="w-24" title="Range in metres" :min="0" :step="10" :model-value="entity.components.network.range" @update:model-value="network('range', $event)" /></FieldRow>
+    <SelectField label="Others may take it" tooltip="Whether another player can become its owner. The scripts decide in onOwnershipRequest." :options="transfers" :model-value="entity.components.network.transfer" @update:model-value="network('transfer', $event)" />
+    <SelectField label="When its owner leaves" tooltip="What belongs to the scene from the start always stays" :options="farewells" :model-value="entity.components.network.ownerLeft" @update:model-value="network('ownerLeft', $event)" />
   </Section>
 
   <Section v-if="entity.components.audio" title="Audio" icon="fa-solid fa-volume-high text-teal-400" removable @remove="remove('audio')">

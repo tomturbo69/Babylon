@@ -4,6 +4,7 @@ import { commands, keyLabel, runCommand } from '@/stores/commands'
 import { project } from '@/stores/project'
 import { sceneState, type Tool } from '@/stores/scene'
 import { viewportTools } from '@/viewport/tools'
+import { MOST_PLAYERS, party, type MainRole } from '@/net/party'
 import MenuBar from './MenuBar.vue'
 
 const TOOLS: { id: Tool; icon: string }[] = [
@@ -36,6 +37,12 @@ const toggle = (on: boolean): string => (on ? 'bg-accent text-white' : 'text-neu
         <button type="button" class="rounded px-2.5 py-1 disabled:opacity-40" :class="stopped ? 'text-emerald-400 hover:bg-hover' : 'bg-sky-600 text-white'" :disabled="!sceneState.doc || sceneState.playState === 'starting'" :title="hint('scene.play')" :aria-label="hint('scene.play')" @click="runCommand('scene.play')"><i class="fa-solid" :class="sceneState.playState === 'starting' ? 'fa-circle-notch fa-spin' : 'fa-play'" /></button>
         <button type="button" class="rounded px-2.5 py-1 disabled:opacity-40" :class="sceneState.playState === 'paused' ? 'bg-amber-600 text-white' : 'text-neutral-300 hover:bg-hover'" :disabled="stopped || sceneState.playState === 'starting'" :title="hint('scene.pause')" :aria-label="hint('scene.pause')" @click="runCommand('scene.pause')"><i class="fa-solid fa-pause" /></button>
         <button type="button" class="rounded px-2.5 py-1 text-red-400 hover:bg-hover disabled:opacity-40" :disabled="stopped" :title="hint('scene.stop')" :aria-label="hint('scene.stop')" @click="runCommand('scene.stop')"><i class="fa-solid fa-stop" /></button>
+        <select class="ml-0.5 border-l border-line bg-bg px-1.5 py-1 text-[11px] text-neutral-300 outline-none hover:text-white disabled:opacity-40" aria-label="Number of players" title="Players of a network game. Each further one gets a window of its own and joins." :value="party.players" :disabled="!stopped" @change="party.players = Number(($event.target as HTMLSelectElement).value)">
+          <option v-for="n in MOST_PLAYERS" :key="n" :value="n">{{ n }} {{ n === 1 ? 'player' : 'players' }}</option>
+        </select>
+        <select v-if="party.players > 1 || party.role === 'server'" class="border-l border-line bg-bg px-1.5 py-1 text-[11px] text-neutral-300 outline-none hover:text-white disabled:opacity-40" aria-label="Role of the main window" title="What the main window does in a network game. As the server only, nobody plays in it, as on a dedicated server." :value="party.role" :disabled="!stopped" @change="party.role = ($event.target as HTMLSelectElement).value as MainRole">
+          <option value="host">as host</option><option value="server">as server</option>
+        </select>
       </div>
     </div>
     <div v-else />

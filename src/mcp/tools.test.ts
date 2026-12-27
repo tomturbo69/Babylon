@@ -25,7 +25,7 @@ vi.mock('@/viewport/viewport', () => ({ captureViewport: () => state.capture, to
 const s = await import('@/stores/scene')
 const u = await import('@/stores/ui')
 const { runTool, ToolError, tools } = await import('./tools')
-const { createEntity, defaultCamera, defaultEnvironment, defaultLight, defaultMaterial, defaultPhysics } = await import('@studio/runtime/defaults')
+const { createEntity, defaultCamera, defaultEnvironment, defaultLight, defaultMaterial, defaultNetwork, defaultPhysics } = await import('@studio/runtime/defaults')
 
 u.registerPanelOpener(id => state.panels.push(id))
 const sync = { loadDoc: vi.fn(), applyEntity: vi.fn(), removeEntity: vi.fn(), setEnvironment: vi.fn(), play: vi.fn(async () => {}), pause: vi.fn(), stop: vi.fn() }
@@ -121,6 +121,8 @@ describe('entities', () => {
     s.undo()
     expect(names()).toEqual(['Camera', 'Box', 'Child'])
     expect(s.sceneState.dirty).toBe(false)
+    const { components: { network } } = await call<EntityDef>('create_entity', { name: 'Shared', components: { network: { authority: 'server', predict: true, rate: 10 } } })
+    expect(network).toEqual({ ...defaultNetwork(), authority: 'server', predict: true, rate: 10 })
   })
   it('creates under a parent and keeps a single main camera', async () => {
     const eye = await call<EntityDef>('create_entity', { name: 'Eye', parent: 'box', components: { camera: { main: true, fovDeg: 40, postFx: { bloom: false } } } })
@@ -157,6 +159,9 @@ describe('entities', () => {
       [{ name: 'A', components: { light: { color: '#ffffff' } } }, 'components.light.kind must be one of'],
       [{ name: 'A', components: { camera: { near: 5, far: 1 } } }, 'far (1) must be greater than near (5)'],
       [{ name: 'A', components: { physics: { body: 'rigid' } } }, '"static", "dynamic", "kinematic"'],
+      [{ name: 'A', components: { network: { authority: 'client' } } }, '"owner", "server"'],
+      [{ name: 'A', components: { network: { predict: true } } }, 'authority "server"'],
+      [{ name: 'A', components: { network: { authority: 'server', maxSpeed: 5 } } }, 'authority "owner"'],
       [{ name: 'A', components: { audio: { volume: 1 } } }, 'components.audio.src is required'],
       [{ name: 'A', components: { scripts: [{ src: 'Assets/a.png' }] } }, 'components.scripts[0].src'],
       [{ name: 'A', components: { scripts: { src: 'Assets/Scripts/Spin.ts' } } }, 'must be an array'],
