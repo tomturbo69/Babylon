@@ -14,7 +14,7 @@ import { Scene } from '@babylonjs/core/scene'
 import type { AirSettings } from './air'
 import type { AssetSource } from './assets'
 import { DetailLibrary, type DetailMaps, type DetailRule } from './details'
-import { completeEntity, defaultEnvironment, defaultPostFx } from './defaults'
+import { completeEntity, completeNetworkSettings, defaultEnvironment, defaultPostFx } from './defaults'
 import { markMaterialsAtOnce, speedUpDrawing } from './drawcost'
 import { EntityRuntime, type EntityServices } from './entity'
 import { EnvironmentController } from './environment'
@@ -24,6 +24,8 @@ import type { LogFn, LogLevel, LogSource } from './log'
 import type { Grade } from './lut'
 import { MaterialLibrary } from './materials'
 import { ModelLibrary } from './models'
+import type { NetProgram } from './net/launch'
+import { NetSession, type NetLaunch } from './net/session'
 import type { PlaySession } from './play'
 import type { StreetRunner } from './streets/driving'
 import { PostFxController } from './postfx'
@@ -34,6 +36,10 @@ import type { EntityDef, EnvironmentDef, PostFx, ProjectSettings, SceneDoc } fro
 export interface WorldOptions {
   engine: AbstractEngine; canvas: HTMLCanvasElement; assets: AssetSource; mode: 'edit' | 'play'; settings: ProjectSettings
   onLog?(level: LogLevel, message: string, source?: LogSource): void
+  /** Connects as soon as the first scene runs, see NetSession. */
+  launch?: NetLaunch | null
+  /** Opens servers on this computer, where that is possible. */
+  program?: NetProgram | null
 }
 export interface WorldStats { fps: number; drawCalls: number; meshes: number; triangles: number }
 
@@ -54,6 +60,10 @@ interface Stage {
 export class World {
   readonly assets: AssetSource
   readonly entities = new Map<string, EntityRuntime>()
+  /** The connection to other players. It outlives a change of scene. */
+  readonly net: NetSession
+  /** Project path of the running scene, as far as it is known. */
+  scenePath: string
   private stage: Stage
   /** Ids of the entities below each entity, including ones whose parent has not arrived yet. */
   private readonly children = new Map<string, Set<string>>()
@@ -80,6 +90,15 @@ export class World {
     this.assets = options.assets
     this.log = (level, message, source) => (options.onLog ? options.onLog(level, message, source) : console[level](message))
     this.stage = this.createStage()
+    const { settings } = options, world = this
+    this.scenePath = settings.startScene
+    this.net = new NetSession({
+      app: settings.name, version: settings.version, settings: completeNetworkSettings(settings.network), get scenePath() { return world.scenePath },
+      openScene: path => { if (this.session) this.session.loadScene(path) }, log: (level, message, source) => this.log(level, message, source),
+    })
+    this.net.camera = () => this.scene.activeCamera?.globalPosition ?? null
+    this.net.launch = options.launch ?? null
+    this.net.program = options.program ?? null
   }
 
   /** The Babylon scene. Loading another scene while playing replaces it, so do not keep a reference across that. */
@@ -119,7 +138,8 @@ export class World {
   }
 
   /** Replaces the whole scene. Resolves when models and materials are in place; asset failures are logged, not thrown. */
-  async load(input: SceneDoc): Promise<void> {
+  async load(input: SceneDoc, path?: string): Promise<void> {
+    if (path) this.scenePath = path
     const doc = copy(input)
     const sequence = ++this.loadSequence
     const played = this.session !== null
@@ -261,7 +281,16 @@ export class World {
     this.session = session
     this.drawn = performance.now()
     session.setPaused(this.isPaused)
+    const { launch } = this.net
+    if (!launch || this.launched) return
+    this.launched = true
+    const { role, ...rest } = launch
+    // A game that cannot connect still runs; its scripts hear of it through `net.launch` and the log.
+    // Not awaited: answers only arrive while the game runs.
+    const done = role === 'client' ? this.net.join(rest) : this.net.host({ ...rest, dedicated: role === 'server' })
+    void done.catch(e => this.log('error', `Not connected: ${e instanceof Error ? e.message : String(e)}`))
   }
+  private launched = false
 
   private held = false
   private hold(on: boolean): void { this.held = on; this.scene.blockMaterialDirtyMechanism = on }
@@ -283,8 +312,11 @@ export class World {
     if (this.held && !filling) this.hold(false)
     // Whatever goes wrong in a script or observer, the next frame gets its chance.
     try {
+      this.net.update()
       if (this.isPaused) this.session?.input.endFrame() // what was pressed meanwhile must not reach the game later
       else this.session?.update(dt)
+      // Even a paused game has to answer.
+      this.net.flush()
     } catch (e) { this.report(e) }
     // A script may have loaded another scene or disposed the world.
     if (this.disposed) return
@@ -353,6 +385,7 @@ export class World {
   dispose(): void {
     if (this.disposed) return
     this.loadSequence++
+    this.net.leave()
     this.session?.dispose()
     this.session = null
     this.clear()

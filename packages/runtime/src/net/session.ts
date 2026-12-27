@@ -1,0 +1,1166 @@
+import type { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode'
+import type { Behaviour, Entity } from '../behaviour'
+import type { NetworkSettings } from '../types'
+import { serverUrl, type NetProgram } from './launch'
+import { NetObject, type NetKind, type Prediction } from './object'
+import { NetError, listRooms, openTransport, type NetTransport } from './transport'
+import type { RoomInfo } from './relay'
+import { codecOf, NetReader, NetWriter, type NetFields, type NetPose } from './wire'
+
+/** `offline`: alone. `host`: plays and decides for everyone. `server`: decides without playing. `client`: plays on a server. `peer`: plays among equals. */
+export type NetRole = 'offline' | 'host' | 'server' | 'client' | 'peer'
+/** Whom a message is for: a player by id, `server` = whoever decides, `owner` = the player who controls the object. */
+export type NetTarget = number | 'server' | 'owner' | 'all' | 'others'
+/** Where a method runs that is called with `rpc`, and who may call it. By default anybody may call the server and the owner; only owner and server may call everyone. */
+export type NetRpc = NetTarget | { to: NetTarget; from?: 'anyone' | 'owner' | 'server' }
+
+export interface NetPlayer {
+  readonly id: number
+  /** What the player told about themselves when joining, such as a name. */
+  info: Record<string, unknown>
+  readonly isLocal: boolean
+  readonly isHost: boolean
+  /** Seconds for a message there and back. */
+  rtt: number
+  /** Where the player looks from. */
+  view: { x: number; y: number; z: number } | null
+}
+export interface NetHostOptions {
+  /** Server that brings the players together. Default: that of the project settings; without one, the desktop build opens a server for the local network. */
+  url?: string
+  room?: string
+  /** 'server': the host decides, everyone talks to it. 'peer': everyone decides about what is theirs and talks to everyone. Default: project settings. */
+  topology?: 'server' | 'peer'
+  maxPlayers?: number
+  password?: string
+  /** Whether the room shows up in `rooms()`. */
+  listed?: boolean
+  meta?: Record<string, unknown>
+  /** About this player. */
+  info?: Record<string, unknown>
+  /** True for a server without a player of its own. */
+  dedicated?: boolean
+}
+/** `url`: address of the server; `192.168.0.5` is enough for a game that somebody hosts in the local network. */
+export interface NetJoinOptions { url?: string; room?: string; password?: string; info?: Record<string, unknown> }
+/** What the game was started with: the command line of the desktop build, the address of a web page, or the editor. */
+export interface NetLaunch { role: 'host' | 'server' | 'client'; url?: string; room?: string; topology?: 'server' | 'peer'; password?: string; info?: Record<string, unknown> }
+
+export interface NetEventMap {
+  /** Connected; everyone who is already there follows as `playerJoined`. */ connected: []
+  /** Not connected any more. `code` is 'left' if this side wanted it. */ disconnected: [code: string, message: string]
+  playerJoined: [player: NetPlayer]
+  playerLeft: [player: NetPlayer]
+  /** Somebody else decides now. */ hostChanged: [player: number]
+  /** A shared value has changed. */ state: [key: string, value: unknown]
+  spawned: [object: NetObject]
+  removed: [object: NetObject]
+  ownerChanged: [object: NetObject, before: number]
+}
+export interface NetStats { /** Bytes per second. */ in: number; out: number; /** Messages per second. */ messagesIn: number; messagesOut: number; /** Seconds. */ rtt: number; /** Share of unreliable messages that did not arrive, 0 to 1. */ loss: number; objects: number; players: number }
+
+/** @internal What the session needs from the game around it. World provides it. */
+export interface NetWorld {
+  readonly app: string
+  readonly version: string
+  readonly settings: NetworkSettings
+  /** Where a program that can open a server itself has opened one. */
+  readonly scenePath: string
+  openScene(path: string): void
+  log(level: 'info' | 'warn' | 'error', message: string, source?: { path?: string; entityId?: string }): void
+}
+/** @internal A running scene. PlaySession provides it. */
+export interface NetStage {
+  instantiate(path: string, position?: { x: number; y: number; z: number }, prepare?: (e: Entity) => void): Promise<Entity>
+  destroy(id: string): void
+  behaviours(id: string): readonly Behaviour[]
+  /** Hands the body over to the network, or back to the physics. */
+  drive(id: string, remote: boolean, pose: NetPose | null): void
+  /** Exact place and speed of a simulated body, not smoothed for display. */
+  motion(id: string, out: NetPose): boolean
+  /** Puts a body somewhere else at once. */
+  teleport(id: string, pose: NetPose, keepSmooth: boolean): void
+}
+
+const PROTOCOL = 1
+const enum M { Hello = 1, Welcome, Player, Ready, Spawn, Despawn, Owner, Request, Denied, Call, Event, State, Scene, Snapshot, Ping, Pong, Input }
+/** Addresses beside the ids of players. */
+const TO = { all: 0xffff, others: 0xfffe, owner: 0xfffd, server: 0xfffc } as const
+/** Messages that may overtake others. */
+const LOOSE: ReadonlySet<number> = new Set([M.Snapshot, M.Ping, M.Pong, M.Input])
+const PACKET = 1150
+/** Things a client may have made at the same time on somebody else's server. */
+const MOST_CLIENT_OBJECTS = 512
+const FAULTS = 25
+/** Steps for which the input of a player is repeated when nothing arrives. */
+const REPEAT = 12
+
+interface Known { /** Everything up to here has arrived. */ acked: number; sent: number; at: number; input: number }
+interface Link {
+  id: number; seq: number; packets: Map<number, { list: [NetObject, number][]; at: number }>; known: Map<number, Known>
+  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; made: number; pinged: number; sentAt: number
+  lost: number; arrived: number; quiet: number
+}
+
+/**
+ * The network side of a game: `this.net` in every script. Without a connection everything belongs to the player, so the same scripts work
+ * alone and together.
+ */
+export class NetSession {
+  role: NetRole = 'offline'
+  /** This player's id, 0 when alone. */
+  id = 0
+  /** Who decides. */
+  hostId = 0
+  /** Code of the room, to be given to friends. */
+  room = ''
+  topology: 'server' | 'peer' = 'server'
+  /** Where others reach a game that this computer hosts, to be passed on to friends. Empty if they meet on another server. */
+  addresses: string[] = []
+  /** @internal */
+  program: NetProgram | null = null
+  /** How the game was started, for scripts that want to connect in their own way. */
+  launch: NetLaunch | null = null
+  readonly players = new Map<number, NetPlayer>()
+  readonly objects = new Map<number, NetObject>()
+  /** Player whose call is being carried out. */
+  sender = 0
+  /** Decides who may come in. Return a text to refuse with. Only asked where the decision is made. */
+  onJoin: ((info: Record<string, unknown>, id: number) => string | void) | null = null
+  /** On a server: whether a client may create this kind of object. Default: no, except for prefabs and kinds with `authority: 'owner'` when `clientObjects` is on in the project settings. */
+  onSpawn: ((kind: string, player: number, data: unknown) => boolean) | null = null
+  /** On a server: whether a message from one client to others is passed on. */
+  onRelay: ((name: string, player: number, data: unknown) => boolean) | null = null
+  /** For tests with a bad connection: seconds of delay and variation, and share of unreliable messages to lose. */
+  readonly simulate = { latency: 0, jitter: 0, loss: 0 }
+
+  private transport: NetTransport | null = null
+  private info: Record<string, unknown> = {}
+  private stage: NetStage | null = null
+  private readonly links = new Map<number, Link>()
+  private readonly kinds = new Map<string, NetKind>()
+  private readonly byEntity = new Map<string, NetObject>()
+  private readonly byTarget = new Map<object, NetObject>()
+  private readonly shared = new Map<string, unknown>()
+  private readonly listeners = new Map<string, Set<(...args: any[]) => void>>()
+  private readonly receivers = new Map<string, Set<(data: any, from: number) => void>>()
+  private readonly gone = new Set<number>()
+  private inbox: { from: number; data: Uint8Array; at: number }[] = []
+  /** When the latest message arrives that must not overtake others. */
+  private queued = 0
+  private counter = 0
+  private version = 0
+  private sceneNumber = 0
+  private sceneHere = -1
+  private lastSend = 0
+  private lastUpdate = 0
+  private offset = 0
+  private clockSamples: { rtt: number; offset: number }[] = []
+  private arrival: { resolve(): void; reject(e: Error): void } | null = null
+  private viewOf: (() => { x: number; y: number; z: number } | null) | null = null
+  private readonly count = { in: 0, out: 0, messagesIn: 0, messagesOut: 0, since: 0 }
+  private rate = { in: 0, out: 0, messagesIn: 0, messagesOut: 0 }
+  private readonly writer = new NetWriter(2048)
+  private readonly part = new NetWriter(512)
+
+  /** @internal */
+  constructor(private readonly world: NetWorld, private readonly now: () => number = () => performance.now() / 1000) {}
+
+  // --- State -------------------------------------------------------------------------------------------------------------------
+  get online(): boolean { return this.role !== 'offline' }
+  /** Whether this side decides about whatever belongs to nobody in particular. True when alone. */
+  get isHost(): boolean { return this.id === this.hostId }
+  /** A server that nobody plays on. */
+  get isDedicated(): boolean { return this.role === 'server' }
+  /** Seconds on a clock that is the same for everyone in the game. */
+  get time(): number { return this.now() + this.offset }
+  get player(): NetPlayer | null { return this.players.get(this.id) ?? null }
+  get settings(): NetworkSettings { return this.world.settings }
+  get stats(): NetStats {
+    const links = [...this.links.values()], all = links.reduce((n, l) => n + l.lost + l.arrived, 0)
+    return { ...this.rate, rtt: this.players.get(this.hostId)?.rtt || Math.max(0, ...[...this.players.values()].map(p => p.rtt)), loss: all ? links.reduce((n, l) => n + l.lost, 0) / all : 0, objects: this.objects.size, players: this.players.size }
+  }
+  /** Whether messages to a player go there directly instead of over the server. */
+  isDirect(player: number): boolean { return this.transport?.direct?.(player) ?? false }
+  /** @internal */
+  isMe(player: number): boolean { return (player || this.hostId) === this.id }
+
+  on<K extends keyof NetEventMap>(event: K, fn: (...args: NetEventMap[K]) => void): () => void {
+    let set = this.listeners.get(event)
+    if (!set) this.listeners.set(event, set = new Set())
+    set.add(fn)
+    return () => { set.delete(fn) }
+  }
+  private emit<K extends keyof NetEventMap>(event: K, ...args: NetEventMap[K]): void { for (const fn of [...(this.listeners.get(event) ?? [])]) this.guard(() => fn(...args)) }
+  /** @internal One faulty listener must not stop the connection. */
+  guard<R>(fn: () => R): R | undefined {
+    try { return fn() } catch (e) { this.world.log('error', `Network: ${e instanceof Error ? `${e.message}${at(e)}` : String(e)}`); return undefined }
+  }
+  /** From where this player sees the game. Decides what is worth sending to them. Default: the active camera. */
+  setView(view: (() => { x: number; y: number; z: number } | null) | null): void { this.viewOf = view }
+
+  // --- Coming and going -------------------------------------------------------------------------------------------------------------
+  /** Whether others can connect to this computer without another server. True in desktop builds, false on web pages. */
+  get canOpenServer(): boolean { return this.program !== null }
+  /** Opens a game for others. Resolves with the code of the room. */
+  async host(o: NetHostOptions = {}): Promise<string> {
+    if (this.transport || this.connecting) throw new NetError('busy', 'Already connected. Call net.leave() first.')
+    const s = this.settings, mesh = (o.topology ?? s.topology) === 'peer'
+    let url = o.url || this.launch?.url || s.server, own = false
+    if (!url && this.program) {
+      const open = await this.program.openServer(s.port)
+      url = open.url; own = true
+      this.addresses = open.addresses
+    }
+    try { return await this.openRoom({ ...o, url }, mesh) } catch (e) { if (own) this.closeServer(); throw e }
+  }
+  private closeServer(): void { if (this.addresses.length) { this.addresses = []; this.program?.closeServer() } }
+  private async openRoom(o: NetHostOptions, mesh: boolean): Promise<string> {
+    const s = this.settings
+    await this.connect({ url: o.url, room: o.room, password: o.password, info: o.info }, { create: true, mesh, max: o.maxPlayers ?? s.maxPlayers, meta: { ...o.meta }, listed: o.listed })
+    this.role = o.dedicated ? 'server' : mesh ? 'peer' : 'host'
+    this.offset = 0
+    this.sceneNumber = 1
+    if (this.sceneHere >= 0) this.sceneHere = 1
+    this.begin()
+    if (o.dedicated) this.players.delete(this.id)
+    this.emit('connected')
+    return this.room
+  }
+  /** Joins somebody's game. Resolves once this side knows what is going on there. Without a room, the server must have exactly one. */
+  async join(o: NetJoinOptions = {}): Promise<void> {
+    await this.connect(o, { create: false, mesh: false, max: 0 })
+    this.role = this.topology === 'peer' ? 'peer' : 'client'
+    const { transport } = this
+    const welcome = new Promise<void>((resolve, reject) => { this.arrival = { resolve, reject } })
+    this.begin()
+    const timer = setTimeout(() => this.end('timeout', 'The host does not answer', false), 15000)
+    try { await welcome } finally { clearTimeout(timer) }
+    if (this.transport !== transport) throw new NetError('left', 'The connection was closed')
+    this.emit('connected')
+    for (const p of this.players.values()) if (!p.isLocal) this.emit('playerJoined', p)
+  }
+  /** Rooms that are open for this game. */
+  rooms(url = this.address()): Promise<RoomInfo[]> { return listRooms(serverUrl(url, this.settings.port), this.world.app) }
+  /** Leaves the game. Whatever others own disappears, everything else belongs to this player again. */
+  leave(): void { if (this.transport) this.end('left', 'You have left the game', true) }
+  /** Removes a player. Only the host can. */
+  kick(player: number, reason = ''): void { if (this.isHost) this.transport?.kick(player, reason) }
+  /** Changes what others see of the room, or closes it to newcomers. Only the host can. */
+  updateRoom(room: { open?: boolean; listed?: boolean; meta?: Record<string, unknown> }): void { if (this.isHost) this.transport?.update(room) }
+
+  private address(): string { return this.launch?.url || this.settings.server || 'local:' }
+  private async connect(o: NetJoinOptions, more: { create: boolean; mesh: boolean; max: number; meta?: Record<string, unknown>; listed?: boolean }): Promise<void> {
+    if (this.transport || this.connecting) throw new NetError('busy', 'Already connected. Call net.leave() first.')
+    this.connecting = true
+    try {
+      const { iceServers, direct } = this.settings
+      const t = await openTransport({ url: serverUrl(o.url || this.address(), this.settings.port), app: this.world.app, room: o.room, password: o.password, iceServers, direct, ...more })
+      this.transport = t
+      this.id = t.id; this.hostId = t.host; this.room = t.room; this.topology = t.mesh ? 'peer' : 'server'
+      this.info = { ...o.info }
+    } finally { this.connecting = false }
+  }
+  private connecting = false
+
+  /** From playing alone to playing together. */
+  private begin(): void {
+    const t = this.transport!
+    this.links.clear(); this.gone.clear(); this.shared.clear(); this.players.clear()
+    this.inbox = []; this.queued = 0; this.clockSamples = []
+    this.counter = 0
+    // What a script made while it was alone keeps its number only on the host.
+    for (const o of [...this.objects.values()]) if (!o.inScene) { this.objects.delete(o.id); const id = this.newId(); Object.assign(o, { id }); this.objects.set(id, o); o.owner = this.id }
+    this.addPlayer(this.id, this.info)
+    t.listen({
+      // Clients of a server have nothing to do with each other.
+      peer: id => { if (t.mesh || this.isHost) this.link(id) },
+      left: id => this.left(id),
+      host: id => this.newHost(id),
+      data: (from, data) => { this.count.in += data.length; this.count.messagesIn++; this.receiveLater(from, data) },
+      closed: (code, message) => this.end(code, message, true),
+    })
+    for (const id of t.peers) if (t.mesh || t.host === this.id || id === t.host) this.greet(this.link(id))
+    for (const o of this.objects.values()) { o.forget(); this.settle(o) }
+  }
+  private receiveLater(from: number, data: Uint8Array): void {
+    let at = this.now() + this.delayed()
+    if (!LOOSE.has(data[0]!)) this.queued = at = Math.max(at, this.queued)
+    this.inbox.push({ from, data: data.slice(), at })
+  }
+  private greet(l: Link): void { this.sendTo(l.id, w => w.u8(M.Hello).u8(PROTOCOL).string(this.world.version).value(this.info)) }
+
+  private end(code: string, message: string, joined: boolean): void {
+    const { transport, arrival } = this
+    if (!transport) return
+    this.transport = null
+    this.arrival = null
+    transport.close()
+    this.closeServer()
+    const me = this.id
+    this.links.clear(); this.gone.clear()
+    this.inbox = []
+    // Things of others go, things of this player stay as if nothing had happened.
+    for (const o of [...this.objects.values()]) {
+      if (!o.inScene && o.owner !== me) { this.drop(o, true); continue }
+      const before = o.owner
+      o.owner = 0
+      if (before !== 0) this.owned(o, before)
+    }
+    this.role = 'offline'; this.id = this.hostId = 0; this.room = ''
+    this.offset = 0
+    this.players.clear()
+    for (const o of this.objects.values()) { o.forget(); this.settle(o) }
+    if (arrival) arrival.reject(new NetError(code, message)); else if (joined) this.emit('disconnected', code, message)
+  }
+
+  private link(id: number): Link {
+    let l = this.links.get(id)
+    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, made: 0, pinged: 0, sentAt: 0, lost: 0, arrived: 0, quiet: this.now() })
+    return l
+  }
+  private addPlayer(id: number, info: Record<string, unknown>): NetPlayer {
+    const net = this
+    const player: NetPlayer = { id, info, rtt: 0, view: null, get isLocal() { return id === net.id }, get isHost() { return id === net.hostId } }
+    this.players.set(id, player)
+    return player
+  }
+  private left(id: number): void {
+    // Clients hear it from the host, in order with everything else.
+    if (this.role === 'client') return
+    this.links.delete(id)
+    const player = this.players.get(id)
+    this.players.delete(id)
+    this.inbox = this.inbox.filter(m => m.from !== id)
+    if (this.topology === 'server') this.toAll(w => w.u8(M.Player).u16(id).u8(0))
+    for (const o of [...this.objects.values()]) if (o.owner === id) this.abandon(o)
+    if (player) this.emit('playerLeft', player)
+  }
+  /** Its owner is gone. */
+  private abandon(o: NetObject): void {
+    if (o.options.ownerLeft === 'destroy' && !o.inScene) {
+      if (this.topology === 'server') this.remove(o, true); else this.drop(o, true)
+      return
+    }
+    // Everyone comes to the same result by themselves.
+    this.setOwner(o, 0, (o.epoch + 1) & 255)
+    if (this.isHost) { if (this.topology === 'server') this.tellOwner(o) } else o.orphaned = this.now() + 5
+  }
+  private newHost(id: number): void {
+    const before = this.hostId
+    if (before === id) return
+    this.hostId = id
+    for (const o of [...this.objects.values()]) {
+      if (o.owner !== 0 && o.options.authority === 'owner') continue
+      o.forget()
+      this.settle(o)
+      if (this.isHost) this.adopt(o); else o.orphaned = this.now() + 5
+    }
+    this.emit('hostChanged', id)
+  }
+
+  // --- Shared values -----------------------------------------------------------------------------------------------------------------
+  /** A value that is the same for everyone, for instance the score or the weather. Also survives a change of host. */
+  getState<V = unknown>(key: string): V | undefined { return this.shared.get(key) as V | undefined }
+  /** Only the host can set shared values. */
+  setState(key: string, value: unknown): void {
+    if (!this.isHost) { this.world.log('warn', `Only the host can set the shared value "${key}"`); return }
+    if (this.shared.has(key) && JSON.stringify(this.shared.get(key)) === JSON.stringify(value)) return
+    this.shared.set(key, value)
+    this.toAll(w => w.u8(M.State).string(key).value(value))
+    this.emit('state', key, value)
+  }
+
+  // --- Messages -----------------------------------------------------------------------------------------------------------------------
+  /** Sends a message to others; they get it with `receive`. It always arrives, in order, unless `reliable` is false. */
+  send(name: string, data?: unknown, to: NetTarget = 'others', reliable = true): void {
+    const target = to === 'owner' ? TO.server : typeof to === 'number' ? to : TO[to]
+    if (target === this.id || target === TO.all || (target === TO.server && this.isHost)) this.deliver(name, data, this.id)
+    if (target === this.id || !this.online) return
+    const write = (w: NetWriter) => w.u8(M.Event).u16(this.id).u16(target).u8(reliable ? 1 : 0).string(name).value(data)
+    for (const id of this.route(target)) this.sendTo(id, write, reliable)
+  }
+  /** Listens to messages of this name. Returns a function that ends it. */
+  receive<D = any>(name: string, fn: (data: D, from: number) => void): () => void {
+    let set = this.receivers.get(name)
+    if (!set) this.receivers.set(name, set = new Set())
+    set.add(fn)
+    return () => { set.delete(fn) }
+  }
+  private deliver(name: string, data: unknown, from: number): void {
+    const before = this.sender
+    this.sender = from
+    for (const fn of [...(this.receivers.get(name) ?? [])]) this.guard(() => fn(data, from))
+    this.sender = before
+  }
+  /** Whom to hand a message for `target`. Clients have only the server to talk to. */
+  private route(target: number): number[] {
+    if (this.role === 'client') return target === this.id ? [] : [this.hostId]
+    if (target === TO.all || target === TO.others) return [...this.links.keys()]
+    const id = target === TO.server ? this.hostId : target
+    return id !== this.id && this.links.has(id) ? [id] : []
+  }
+
+  // --- Things -------------------------------------------------------------------------------------------------------------------------
+  /** Describes a kind of object that scripts create themselves with `create`. Everyone must register the same kinds. */
+  register<T extends object>(kind: string, definition: NetKind<T>): () => void {
+    this.kinds.set(kind, definition)
+    return () => { if (this.kinds.get(kind) === definition) this.kinds.delete(kind) }
+  }
+  /** Makes something of a registered kind known to everyone. `target` holds its fields. */
+  create<T extends object>(kind: string, target: T, o: { data?: unknown; entity?: Entity; node?: TransformNode; owner?: number } = {}): NetObject<T> {
+    const definition = this.kinds.get(kind)
+    if (!definition) throw new Error(`net.register("${kind}", …) has to come first`)
+    const object = new NetObject<T>(this, this.newId(), kind, definition, definition.options ?? {})
+    object.owner = o.owner ?? this.id
+    object.data = o.data ?? null
+    this.bind(object, target, o.entity ?? null, o.node ?? o.entity?.node ?? null)
+    this.add(object)
+    return object
+  }
+  /** Creates a prefab with a network component for everyone. The host may make it for another player with `owner`. */
+  async spawn(prefab: string, o: { position?: { x: number; y: number; z: number }; owner?: number; data?: unknown; prepare?: (e: Entity) => void } = {}): Promise<Entity> {
+    if (!this.stage) throw new Error('Nothing can be created before the scene runs')
+    if (o.owner !== undefined && o.owner !== this.id && !this.isHost) throw new Error('Only the host can create things for others')
+    return this.stage.instantiate(prefab, o.position, e => {
+      const network = e.def.components.network
+      if (!network) throw new Error(`${prefab} needs a network component to be created for everyone`)
+      // Only now, because the player may have joined a game while the prefab was loading.
+      const object = new NetObject<any>(this, this.newId(), prefab, {}, network)
+      object.owner = o.owner ?? this.id
+      object.data = o.data ?? null
+      this.attach(object, e)
+      o.prepare?.(e)
+      this.add(object)
+    })
+  }
+  /** The networked object of an entity, or of the target given to `create`. */
+  objectOf(of: Entity | object): NetObject | null { return this.byEntity.get((of as Entity).id) ?? this.byTarget.get(of) ?? null }
+  /** @internal */
+  ofEntity(id: string): NetObject | null { return this.byEntity.get(id) ?? null }
+
+  private newId(): number {
+    // The first half says who made it, so nobody has to ask for a number.
+    do { this.counter = (this.counter + 1) & 0xffff } while (this.objects.has((((this.id & 0x7fff) << 16) | this.counter) >>> 0))
+    return (((this.id & 0x7fff) << 16) | this.counter) >>> 0
+  }
+  private add(o: NetObject): void {
+    if (o.removed) return
+    this.objects.set(o.id, o)
+    this.settle(o)
+    if (o.isAuthority) o.collect(this.time, () => ++this.version)
+    this.emit('spawned', o)
+  }
+  private bind(o: NetObject, target: object | null, entity: Entity | null, node: TransformNode | null): void {
+    o.target = target; o.entity = entity; o.node = node
+    if (entity) this.byEntity.set(entity.id, o)
+    if (target) this.byTarget.set(target, o)
+  }
+  /** Connects an entity with its object: fields and calls belong to its scripts. */
+  private attach(o: NetObject, e: Entity): void {
+    const scripts = this.stage!.behaviours(e.id), owners = new Map<string, Behaviour>()
+    const fields: NetFields = {}
+    for (const b of scripts) for (const [name, spec] of Object.entries((b.constructor as { synced?: NetFields }).synced ?? {})) {
+      if (owners.has(name)) { this.world.log('error', `"${name}" is synced by two scripts of "${e.name}"`, { entityId: e.id }); continue }
+      owners.set(name, b); fields[name] = spec
+    }
+    o.describe(fields)
+    // One object that stands for all scripts.
+    const target = {}
+    for (const [name, b] of owners) Object.defineProperty(target, name, { get: () => (b as unknown as Record<string, unknown>)[name], set: v => { (b as unknown as Record<string, unknown>)[name] = v }, enumerable: true })
+    ;(o.definition as NetKind).changed = (_, name) => owners.get(name)?.onSynced?.(name)
+    ;(o.definition as NetKind).owned = () => { for (const b of scripts) b.onOwnerChanged?.() }
+    ;(o.definition as NetKind).allow = (_, player) => scripts.every(b => b.onOwnershipRequest?.(player) ?? true)
+    this.bind(o, target, e, e.node)
+    if (o.options.predict) o.driver = this.prediction(scripts)
+  }
+  private prediction(scripts: readonly Behaviour[]): Prediction | null {
+    const b = scripts.find(s => s.onNetStep), spec = (b?.constructor as { input?: NetFields } | undefined)?.input
+    if (!b || !spec) return null
+    return {
+      names: Object.keys(spec), codecs: Object.values(spec).map(s => codecOf(s).codec), history: [], queue: [], seq: 0, done: 0, last: null, idle: 0, filling: true,
+      collect: () => this.guard(() => b.onNetInput?.()) as Record<string, unknown> ?? null, step: (input, dt) => { this.guard(() => b.onNetStep!(input, dt)) },
+    }
+  }
+  /** Tells physics and scripts who moves it from now on. */
+  private settle(o: NetObject): void {
+    const drives = o.isAuthority || (!!o.driver && o.isMine), remote = !drives
+    if (o.remote === remote) return
+    o.remote = remote
+    if (o.driver) { o.driver.history = []; o.driver.queue = []; o.driver.seq = o.driver.done = 0; o.driver.last = null; o.driver.filling = true }
+    if (o.entity) this.stage?.drive(o.entity.id, remote, remote ? null : o.pose)
+  }
+
+  /** @internal Something with a network component has appeared in the scene. */
+  entityReady(e: Entity): void {
+    const network = e.def.components.network
+    if (!network || this.byEntity.has(e.id) || !this.stage) return
+    // Copies of prefabs are networked only by `spawn`.
+    if (!this.sceneEntities.has(e.id)) return
+    let id = 0x811c9dc5
+    for (const c of e.id) id = Math.imul(id ^ c.charCodeAt(0), 0x01000193)
+    id = (id | 0x80000000) >>> 0
+    if (this.gone.has(id)) { this.stage.destroy(e.id); return }
+    if (this.objects.has(id)) { this.world.log('error', `"${e.name}" cannot be told apart from another object of the scene. Duplicate it and delete the original.`, { entityId: e.id }); return }
+    const o = new NetObject<any>(this, id, '', {}, network)
+    this.guard(() => this.attach(o, e))
+    this.add(o)
+  }
+  /** @internal */
+  entityGone(id: string): void { const o = this.byEntity.get(id); if (o && !o.removed) this.remove(o) }
+  private sceneEntities = new Set<string>()
+  /** @internal The scene begins; `ids` belong to it from the start. */
+  enter(stage: NetStage, ids: Iterable<string>): void {
+    this.stage = stage
+    this.sceneEntities = new Set(ids)
+  }
+  /** @internal All entities of the scene have their scripts. */
+  entered(): void {
+    this.sceneHere = this.sceneNumber
+    this.tellReady()
+  }
+  /** @internal The scene ends. */
+  exit(stage: NetStage): void {
+    if (this.stage !== stage) return
+    for (const o of [...this.objects.values()]) this.drop(o, false)
+    this.objects.clear(); this.byEntity.clear(); this.byTarget.clear(); this.gone.clear()
+    for (const l of this.links.values()) { l.known.clear(); l.packets.clear() }
+    this.stage = null
+    this.sceneHere = -1
+  }
+  /** @internal A script wants another scene. Returns whether the game may load it now. */
+  sceneWanted(path: string): boolean {
+    if (!this.online || this.following) return true
+    if (!this.isHost) { this.world.log('warn', `The host decides about the scene; ${path} is not loaded.`); return false }
+    this.sceneNumber++
+    this.toAll(w => w.u8(M.Scene).varint(this.sceneNumber).string(path))
+    return true
+  }
+  private following = false
+  private follow(number: number, path: string): void {
+    this.sceneNumber = number
+    this.sceneHere = -1
+    this.following = true
+    this.world.openScene(path)
+  }
+  /** @internal */
+  sceneLoaded(): void { this.following = false }
+  private tellReady(): void { for (const l of this.links.values()) this.sendTo(l.id, w => w.u8(M.Ready).varint(this.sceneHere)) }
+
+  /** @internal Removes it for everyone, if this side decides. */
+  remove(o: NetObject, force = false): void {
+    if (o.removed) return
+    if (!force && this.online && !o.isAuthority && !(this.isHost && this.topology === 'server')) { this.world.log('warn', `Only its owner can remove "${o.entity?.name ?? o.kind}"`); return }
+    if (o.inScene) this.gone.add(o.id)
+    for (const l of this.links.values()) if (l.known.delete(o.id) || o.inScene) this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(1))
+    this.drop(o, true)
+  }
+  /** Removes it here. */
+  private drop(o: NetObject, destroy: boolean): void {
+    if (o.removed) return
+    o.removed = true
+    this.objects.delete(o.id)
+    if (o.target) this.byTarget.delete(o.target)
+    for (const l of this.links.values()) l.known.delete(o.id)
+    for (const done of o.requests.splice(0)) done(false)
+    if (o.entity) {
+      this.byEntity.delete(o.entity.id)
+      if (destroy && !this.kinds.has(o.kind)) this.stage?.destroy(o.entity.id)
+    }
+    this.guard(() => o.definition.remove?.(o))
+    this.emit('removed', o)
+  }
+
+  // --- Who controls what ----------------------------------------------------------------------------------------------------------------
+  /** @internal */
+  request(o: NetObject): Promise<boolean> {
+    if (o.isMine) return Promise.resolve(true)
+    return new Promise(resolve => {
+      o.requests.push(resolve)
+      if (o.requests.length > 1) return
+      const judge = this.topology === 'server' ? this.hostId : o.holder
+      if (judge === this.id) { this.judge(o, this.id); return }
+      this.sendTo(judge, w => w.u8(M.Request).u32(o.id))
+      // The one who decides may have left meanwhile.
+      setTimeout(() => { for (const done of o.requests.splice(0)) done(o.isMine) }, 3000)
+    })
+  }
+  private judge(o: NetObject, player: number): void {
+    const { transfer } = o.options
+    const yes = transfer === 'free' || (transfer === 'request' && (this.guard(() => o.definition.allow?.(o, player) ?? true) ?? false))
+    if (yes) { this.give(o, player); return }
+    if (player === this.id) for (const done of o.requests.splice(0)) done(false)
+    else this.sendTo(player, w => w.u8(M.Denied).u32(o.id))
+  }
+  /** @internal */
+  give(o: NetObject, player: number): void {
+    if (!(this.topology === 'server' ? this.isHost : o.isAuthority)) { this.world.log('warn', 'Only the owner or the host can hand something over'); return }
+    if (o.owner === player) return
+    // In a scene shared by equals, whoever takes over has to know the thing.
+    this.setOwner(o, player, (o.epoch + 1) & 255)
+    this.tellOwner(o)
+  }
+  private tellOwner(o: NetObject): void { for (const l of this.links.values()) if (l.known.has(o.id) || o.inScene || l.id === o.owner) this.sendTo(l.id, w => w.u8(M.Owner).u32(o.id).u16(o.owner).u8(o.epoch)) }
+  private setOwner(o: NetObject, owner: number, epoch: number): void {
+    const before = o.owner, held = o.isAuthority
+    o.owner = owner; o.epoch = epoch; o.orphaned = 0
+    if (!held || !o.isAuthority) o.forget()
+    this.settle(o)
+    if (!held && o.isAuthority) this.adopt(o)
+    if (o.isMine) for (const done of o.requests.splice(0)) done(true)
+    if (before !== owner) this.owned(o, before)
+  }
+  private owned(o: NetObject, before: number): void { this.guard(() => o.definition.owned?.(o)); this.emit('ownerChanged', o, before) }
+  /** This side speaks for it from now on, without knowing who has heard of it. */
+  private adopt(o: NetObject): void {
+    o.orphaned = 0
+    if (this.topology === 'server' && !this.isHost) return
+    if (this.topology === 'peer') for (const l of this.links.values()) if (l.scene === this.sceneNumber) this.introduce(l, o)
+  }
+
+  // --- Calls ------------------------------------------------------------------------------------------------------------------------------
+  /** @internal */
+  call(o: NetObject, method: string, args: unknown[]): void {
+    const rule = this.ruleOf(o, method)
+    if (!rule) { this.world.log('error', `"${method}" cannot be called over the network: it is missing in \`static rpcs\``); return }
+    const target = rule.to === 'owner' ? (o.owner || TO.server) : typeof rule.to === 'number' ? rule.to : TO[rule.to]
+    if (target === this.id || target === TO.all || (target === TO.server && this.isHost)) this.invoke(o, method, args, this.id)
+    if (!this.online || target === this.id) return
+    const write = (w: NetWriter) => w.u8(M.Call).u16(this.id).u16(target).u32(o.id).string(method).value(args)
+    for (const id of this.route(target)) this.sendTo(id, write)
+  }
+  private ruleOf(o: NetObject, method: string): { to: NetTarget; from: 'anyone' | 'owner' | 'server' } | null {
+    const lists = o.entity && !this.kinds.has(o.kind) ? this.stage?.behaviours(o.entity.id).map(b => (b.constructor as { rpcs?: Record<string, NetRpc> }).rpcs) ?? [] : [o.definition.rpcs]
+    const rule = lists.find(l => l && Object.hasOwn(l, method))?.[method]
+    if (rule === undefined) return null
+    const { to, from } = typeof rule === 'object' ? rule : { to: rule, from: undefined }
+    return { to, from: from ?? (to === 'server' || to === 'owner' ? 'anyone' : 'owner') }
+  }
+  private invoke(o: NetObject, method: string, args: unknown[], from: number): void {
+    const on = o.entity && !this.kinds.has(o.kind) ? this.stage?.behaviours(o.entity.id).find(b => { const l = (b.constructor as { rpcs?: Record<string, NetRpc> }).rpcs; return l && Object.hasOwn(l, method) }) : o.target
+    const fn = (on as Record<string, unknown> | null | undefined)?.[method]
+    if (typeof fn !== 'function') return
+    const before = this.sender
+    this.sender = from
+    this.guard(() => { const r = fn.apply(on, args) as unknown; if (r instanceof Promise) r.catch(e => this.guard(() => { throw e })) })
+    this.sender = before
+  }
+
+  // --- Every frame --------------------------------------------------------------------------------------------------------------------------
+  /** @internal Before the scripts: takes in what has arrived and moves what others control. */
+  update(): void {
+    if (!this.online) return
+    const now = this.now()
+    if (this.inbox.length) {
+      // Messages that came in while others are being handled wait for the next frame.
+      const ready = this.inbox.filter(m => m.at <= now)
+      if (ready.length) { this.inbox = this.inbox.filter(m => m.at > now); for (const m of ready.sort((a, b) => a.at - b.at)) this.handle(m.from, m.data) }
+    }
+    if (!this.online) return
+    const time = this.time, gap = 1 / this.settings.sendRate, least = this.settings.interpolation, dt = Math.min(0.25, now - this.lastUpdate)
+    this.lastUpdate = now
+    for (const o of this.objects.values()) {
+      if (o.orphaned && now > o.orphaned && !o.inScene) { this.drop(o, true); continue }
+      if (!o.remote || !o.sampled || o.raw) continue
+      const jumped = o.show(o.playAt(time - o.delay(o.options.rate ? Math.max(gap, 1 / o.options.rate) : gap, least), dt))
+      if (jumped && o.entity) this.stage?.teleport(o.entity.id, o.pose, false)
+    }
+  }
+  /** @internal After the scripts: sends what has changed. `idle`: the game itself stands still. */
+  flush(): void {
+    if (!this.online) return
+    const now = this.now(), { sendRate } = this.settings
+    if (now - this.count.since >= 1) {
+      const s = this.count.since ? now - this.count.since : 1, { in: i, out, messagesIn, messagesOut } = this.count
+      this.rate = { in: i / s, out: out / s, messagesIn: messagesIn / s, messagesOut: messagesOut / s }
+      Object.assign(this.count, { in: 0, out: 0, messagesIn: 0, messagesOut: 0, since: now })
+    }
+    for (const l of this.links.values()) if (now - l.pinged > (this.clockSamples.length < 6 && l.id === this.hostId ? 0.15 : 0.5)) { l.pinged = now; this.sendTo(l.id, w => w.u8(M.Ping).f64(now), false) }
+    // A little early is better than a whole frame late.
+    if (now - this.lastSend >= 1 / sendRate - 0.004) {
+      this.lastSend = Math.max(this.lastSend + 1 / sendRate, now - 1 / sendRate)
+      const time = this.time
+      for (const o of this.objects.values()) if (o.isAuthority) o.collect(time, () => ++this.version)
+      this.sendInputs()
+      const view = this.view()
+      if (this.player) this.player.view = view
+      for (const l of this.links.values()) this.snapshot(l, now, time, view)
+    }
+  }
+  private view(): { x: number; y: number; z: number } | null { return this.isDedicated ? null : this.guard(() => this.viewOf?.() ?? this.camera?.() ?? null) ?? null }
+  /** @internal */
+  camera: (() => { x: number; y: number; z: number } | null) | null = null
+
+  /** Whether this side has to tell a member about an object. */
+  private speaksFor(o: NetObject, l: Link): boolean {
+    if (this.topology === 'server') return this.isHost ? o.holder !== l.id : o.isAuthority
+    return o.isAuthority
+  }
+  private relevant(o: NetObject, l: Link, known: boolean): boolean {
+    const { range } = o.options
+    // A server has to know everything.
+    if (!range || o.inScene || o.owner === l.id || !this.isHost && this.topology === 'server') return true
+    const view = this.players.get(l.id)?.view
+    if (!view) return known
+    const p = o.pose, d = Math.hypot(p.x - view.x, p.y - view.y, p.z - view.z)
+    // Not back and forth at the border.
+    return d < (known ? range * 1.15 : range)
+  }
+  private introduce(l: Link, o: NetObject): void {
+    if (o.raw) return
+    const version = o.newest()
+    this.sendTo(l.id, w => {
+      w.u8(M.Spawn).u32(o.id).u16(o.owner).u8(o.epoch).u16(o.schema).f64(this.time).string(o.kind).value(o.data)
+      const at = w.length
+      if (!o.write(w, -1, this.time)) { w.rewind(at); w.varint(0).u8(0) }
+    })
+    l.known.set(o.id, { acked: version, sent: version, at: this.now(), input: 0 })
+  }
+  private snapshot(l: Link, now: number, time: number, view: { x: number; y: number; z: number } | null): void {
+    const due: { o: NetObject; k: Known; rank: number }[] = [], rtt = this.players.get(l.id)?.rtt ?? 0.1
+    if (l.scene === this.sceneNumber && this.sceneHere === this.sceneNumber) for (const o of this.objects.values()) {
+      if (o.raw || !this.speaksFor(o, l)) continue
+      let k = l.known.get(o.id)
+      const near = this.relevant(o, l, !!k)
+      if (!near) { if (k) { l.known.delete(o.id); this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(0)) } continue }
+      if (!k) { this.introduce(l, o); continue }
+      const newest = o.newest(), input = o.driver && o.owner === l.id ? o.driver.done : 0
+      if (newest <= k.acked && input === k.input) continue
+      const waited = now - k.at
+      // Known to be under way: only once more if it does not seem to arrive.
+      if (newest <= k.sent && input === k.input && waited < rtt * 1.5 + 2 / this.settings.sendRate) continue
+      let pause = o.options.rate ? 1 / o.options.rate : 0
+      if (o.options.range && o.owner !== l.id) { const v = this.players.get(l.id)?.view; if (v) { const d = Math.hypot(o.pose.x - v.x, o.pose.z - v.z) / o.options.range; pause = Math.max(pause, d > 0.75 ? 3 / this.settings.sendRate : d > 0.45 ? 2 / this.settings.sendRate : 0) } }
+      if (waited < pause - 0.01) continue
+      due.push({ o, k, rank: waited * (o.owner === l.id ? 8 : 1) })
+    }
+    if (!due.length && !l.owe && now - l.sentAt < 0.25) return
+    due.sort((a, b) => b.rank - a.rank)
+    let left = this.settings.maxBytes / this.settings.sendRate, n = 0
+    do {
+      const w = this.writer, list: [NetObject, number][] = []
+      w.rewind(0)
+      l.seq = (l.seq + 1) & 0xffff
+      w.u8(M.Snapshot).u16(l.seq).u16(l.top).u32(l.bits).u8((view ? 1 : 0) | (l.heard ? 2 : 0)).f64(time)
+      if (view) w.f32(view.x).f32(view.y).f32(view.z)
+      for (; n < due.length; n++) {
+        const { o, k } = due[n]!, p = this.part, input = o.driver && o.owner === l.id ? o.driver.done : -1
+        p.rewind(0)
+        p.u8(input >= 0 ? 1 : 0)
+        if (input >= 0) { p.u32(input); k.input = input }
+        if (!o.write(p, input >= 0 ? Math.min(k.acked, o.newest() - 1) : k.acked, time)) p.varint(0).u8(0)
+        if (list.length && w.length + p.length + 7 > PACKET) break
+        w.u32(o.id).u8(o.epoch).varint(p.length).raw(p.done())
+        const newest = o.newest()
+        list.push([o, newest])
+        k.sent = newest; k.at = now
+      }
+      l.packets.set(l.seq, { list, at: now })
+      const data = w.done()
+      left -= data.length
+      this.post(l.id, false, data)
+    } while (n < due.length && left > 0)
+    l.owe = false; l.sentAt = now
+    // Whatever is not confirmed after this long has been lost; it is sent again because `acked` has not moved.
+    for (const [seq, p] of l.packets) { if (now - p.at < 2) break; l.packets.delete(seq); l.lost++ }
+    if (l.lost + l.arrived > 400) { l.lost /= 2; l.arrived /= 2 }
+  }
+
+  // --- Prediction -----------------------------------------------------------------------------------------------------------------------------
+  /** @internal Before each step of the physics. */
+  fixed(dt: number): void {
+    for (const o of this.objects.values()) {
+      const d = o.driver
+      if (!d) continue
+      if (o.isMine) {
+        const input = d.collect()
+        if (!input) continue
+        if (!o.isAuthority) { d.seq++; d.history.push({ seq: d.seq, input: { ...input }, pose: null }); if (d.history.length > 240) d.history.shift() }
+        d.step(input, dt)
+      } else if (o.isAuthority) {
+        // A small stock evens out irregular arrivals; a large one is only delay.
+        if (d.filling && d.queue.length < 2) { if (d.last) d.step(d.last, dt); continue }
+        d.filling = false
+        if (d.queue.length > 8) d.queue.splice(0, d.queue.length - 3)
+        const next = d.queue.shift()
+        if (next) { d.last = next.input; d.done = next.seq; d.idle = 0 } else if (++d.idle > REPEAT) { d.last = null; d.filling = true }
+        if (d.last) d.step(d.last, dt)
+      }
+    }
+  }
+  /** @internal After each step. */
+  stepped(): void {
+    for (const o of this.objects.values()) {
+      const last = o.driver && !o.isAuthority && o.isMine ? o.driver.history.at(-1) : undefined
+      if (last && !last.pose) { last.pose = { ...o.pose }; this.motion(o, o.node!.position, o.node!.rotationQuaternion, last.pose) }
+    }
+  }
+  private sendInputs(): void {
+    for (const o of this.objects.values()) {
+      const d = o.driver
+      if (!d || !o.isMine || o.isAuthority || !d.history.length) continue
+      // Each one several times, since a lost one could not be made up for.
+      const list = d.history.slice(-10)
+      this.sendTo(this.hostId, w => {
+        w.u8(M.Input).u32(o.id).u32(list[0]!.seq).u8(list.length)
+        for (const h of list) d.names.forEach((n, i) => d.codecs[i]!.write(w, h.input[n]))
+      }, false)
+    }
+  }
+  /** The host has carried out this player's input up to `seq` and got there. */
+  private correct(o: NetObject, seq: number, truth: NetPose): void {
+    const d = o.driver!, k = d.history.findIndex(h => h.seq === seq), then = d.history[k]?.pose
+    if (k >= 0) d.history.splice(0, k)
+    if (!then || !o.node || !o.entity) return
+    const dx = truth.x - then.x, dy = truth.y - then.y, dz = truth.z - then.z, off = Math.hypot(dx, dy, dz)
+    const dvx = truth.vx - then.vx, dvy = truth.vy - then.vy, dvz = truth.vz - then.vz
+    if (off < 0.02 && Math.hypot(dvx, dvy, dvz) < 0.1) return
+    // Small errors are taken back bit by bit, large ones at once.
+    const share = off > 2.5 || truth.warp !== then.warp ? 1 : 0.18
+    const pose = { ...o.pose }
+    this.motion(o, o.node.position, o.node.rotationQuaternion, pose)
+    pose.x += dx * share; pose.y += dy * share; pose.z += dz * share
+    pose.vx += dvx * share; pose.vy += dvy * share; pose.vz += dvz * share
+    if (share === 1) { pose.qx = truth.qx; pose.qy = truth.qy; pose.qz = truth.qz; pose.qw = truth.qw }
+    this.stage?.teleport(o.entity.id, pose, share < 1)
+    for (const h of d.history) if (h.pose) { h.pose.x += dx * share; h.pose.y += dy * share; h.pose.z += dz * share; h.pose.vx += dvx * share; h.pose.vy += dvy * share; h.pose.vz += dvz * share }
+  }
+  /** @internal */
+  motion(o: NetObject, p: Vector3, q: Quaternion | null, out: NetPose): void {
+    if (o.entity && this.stage?.motion(o.entity.id, out)) { if (o.driver) return } else {
+      const now = this.now(), dt = now - (this.lastLook.get(o) ?? 0)
+      // Without a body, the speed follows from the way covered.
+      if (dt > 0.001) { const jump = dt > 0.5; out.vx = jump ? 0 : (p.x - out.x) / dt; out.vy = jump ? 0 : (p.y - out.y) / dt; out.vz = jump ? 0 : (p.z - out.z) / dt; this.lastLook.set(o, now) }
+      if (Math.hypot(out.vx, out.vy, out.vz) > 400) out.vx = out.vy = out.vz = 0
+    }
+    out.x = p.x; out.y = p.y; out.z = p.z
+    if (q) { out.qx = q.x; out.qy = q.y; out.qz = q.z; out.qw = q.w } else if (o.node) {
+      const { x, y, z } = o.node.rotation, a = Math.sin(x / 2), b = Math.cos(x / 2), c = Math.sin(y / 2), d = Math.cos(y / 2), e = Math.sin(z / 2), f = Math.cos(z / 2)
+      out.qx = d * a * f + c * b * e; out.qy = c * b * f - d * a * e; out.qz = d * b * e - c * a * f; out.qw = d * b * f + c * a * e
+    }
+    if (o.options.transform === 'position') { out.qx = out.qy = out.qz = 0; out.qw = 1 }
+  }
+  private readonly lastLook = new WeakMap<NetObject, number>()
+  /** @internal */
+  turn(node: TransformNode, p: NetPose): void {
+    const q = node.rotationQuaternion
+    if (q) q.copyFromFloats(p.qx, p.qy, p.qz, p.qw)
+    else {
+      const { qx: x, qy: y, qz: z, qw: w } = p
+      node.rotation.copyFromFloats(Math.asin(Math.max(-1, Math.min(1, 2 * (w * x - y * z)))), Math.atan2(2 * (x * z + w * y), 1 - 2 * (x * x + y * y)), Math.atan2(2 * (x * y + w * z), 1 - 2 * (x * x + z * z)))
+    }
+  }
+
+  // --- Sending ------------------------------------------------------------------------------------------------------------------------------------
+  private delayed(): number { const { latency, jitter } = this.simulate; return latency + jitter * Math.random() }
+  private sendTo(id: number, write: (w: NetWriter) => unknown, reliable = true): void {
+    const w = new NetWriter(128)
+    write(w)
+    this.post(id, reliable, w.done())
+  }
+  private toAll(write: (w: NetWriter) => unknown): void { for (const id of this.links.keys()) this.sendTo(id, write) }
+  private post(to: number, reliable: boolean, data: Uint8Array): void {
+    this.count.out += data.length; this.count.messagesOut++
+    if (!reliable && this.simulate.loss && Math.random() < this.simulate.loss) return
+    this.transport?.send(to, reliable, data)
+  }
+
+  // --- Receiving ----------------------------------------------------------------------------------------------------------------------------------
+  private handle(from: number, data: Uint8Array): void {
+    const l = this.links.get(from)
+    // Left while the message was waiting, or a stranger.
+    if (!l || !this.transport) return
+    l.quiet = this.now()
+    try { this.read(l, new NetReader(data)) } catch (e) {
+      l.faults++
+      if (l.faults === 1) this.world.log('warn', `Network: a message from player ${from} could not be understood (${e instanceof Error ? e.message : String(e)})`)
+      if (l.faults > FAULTS && this.isHost) this.kick(from, 'Your messages cannot be understood')
+    }
+  }
+  /** Whether a message about the whole game comes from somebody who may say so. */
+  private fromHost(l: Link): boolean { return l.id === this.hostId }
+
+  private read(l: Link, r: NetReader): void {
+    const kind = r.u8() as M, server = this.topology === 'server' && this.isHost
+    // Nobody is heard before they have introduced themselves.
+    if (kind !== M.Hello && kind !== M.Welcome && kind !== M.Ping && kind !== M.Pong && kind !== M.Ready && kind !== M.Scene && !this.players.has(l.id) && !(this.role === 'client')) return
+    switch (kind) {
+      case M.Hello: this.hello(l, r); return
+      case M.Welcome: if (this.fromHost(l)) this.welcome(l, r); return
+      case M.Player: {
+        if (!this.fromHost(l)) return
+        const id = r.u16()
+        if (r.u8()) { const p = this.addPlayer(id, record(r.value())); if (!this.arrival) this.emit('playerJoined', p) }
+        else { const p = this.players.get(id); this.players.delete(id); if (p) this.emit('playerLeft', p) }
+        return
+      }
+      case M.Ready: { l.scene = r.varint(); l.known.clear(); return }
+      case M.Scene: if (this.fromHost(l) && !this.isHost) this.follow(r.varint(), r.string()); return
+      case M.Spawn: this.spawned(l, r); return
+      case M.Despawn: {
+        const id = r.u32(), forGood = r.u8() === 1, o = this.objects.get(id)
+        if (!o) { if (forGood && id >= 0x80000000 && (this.fromHost(l))) this.gone.add(id); return }
+        if (o.holder !== l.id && !this.fromHost(l)) return
+        if (server) this.remove(o, true); else { if (o.inScene && forGood) this.gone.add(id); this.drop(o, true) }
+        return
+      }
+      case M.Owner: {
+        const o = this.objects.get(r.u32()), owner = r.u16(), epoch = r.u8()
+        if (!o || server || (o.holder !== l.id && !this.fromHost(l))) return
+        this.setOwner(o, owner, epoch)
+        return
+      }
+      case M.Request: { const o = this.objects.get(r.u32()); if (o && (server || o.isAuthority)) this.judge(o, l.id); return }
+      case M.Denied: { const o = this.objects.get(r.u32()); if (o) for (const done of o.requests.splice(0)) done(false); return }
+      case M.Call: this.called(l, r, server); return
+      case M.Event: {
+        let from = r.u16(); const to = r.u16(), reliable = r.u8() === 1, name = r.string(), value = r.value()
+        // Only a server may speak in the name of others.
+        if (this.role !== 'client') from = l.id
+        const here = to === this.id || to === TO.all || to === TO.others || (to === TO.server && this.isHost)
+        if (server && to !== this.id && to !== TO.server && (this.guard(() => this.onRelay?.(name, from, value) ?? true) ?? false)) {
+          const write = (w: NetWriter) => w.u8(M.Event).u16(from).u16(to).u8(reliable ? 1 : 0).string(name).value(value)
+          for (const id of this.route(to)) if (id !== from) this.sendTo(id, write, reliable)
+        } else if (server && to !== this.id && to !== TO.server) return
+        if (here) this.deliver(name, value, from)
+        return
+      }
+      case M.State: { if (!this.fromHost(l)) return; const key = r.string(), value = r.value(); this.shared.set(key, value); this.emit('state', key, value); return }
+      case M.Snapshot: this.snapshotFrom(l, r, server); return
+      case M.Ping: { const t = r.f64(); this.sendTo(l.id, w => w.u8(M.Pong).f64(t).f64(this.time), false); return }
+      case M.Pong: this.pong(l, r.f64(), r.f64()); return
+      case M.Input: this.input(l, r); return
+      default: throw new RangeError('The message is of an unknown kind')
+    }
+  }
+
+  private hello(l: Link, r: NetReader): void {
+    const protocol = r.u8(), version = r.string(), info = record(r.value())
+    const known = this.players.get(l.id)
+    if (known) { known.info = info; if (this.sceneHere >= 0) this.sendTo(l.id, w => w.u8(M.Ready).varint(this.sceneHere)); return }
+    if (this.isHost) {
+      const refusal = protocol !== PROTOCOL || version !== this.world.version ? `This game needs version ${this.world.version}` : this.guard(() => this.onJoin?.(info, l.id) ?? '') ?? 'The host could not decide'
+      if (refusal) { this.kick(l.id, refusal); return }
+    }
+    const everyone = [...this.players.values()].map(p => ({ id: p.id, info: p.info }))
+    const player = this.addPlayer(l.id, info)
+    if (this.isHost) {
+      this.sendTo(l.id, w => w.u8(M.Welcome).f64(this.time).varint(this.sceneNumber).string(this.world.scenePath).value(everyone).value([...this.shared]).value([...this.gone]))
+      if (this.topology === 'server') for (const id of this.links.keys()) if (id !== l.id && this.players.has(id)) this.sendTo(id, w => w.u8(M.Player).u16(l.id).u8(1).value(info))
+    }
+    if (this.sceneHere >= 0) this.sendTo(l.id, w => w.u8(M.Ready).varint(this.sceneHere))
+    // Among equals everybody introduces themselves to everybody; whoever was there first answers.
+    if (this.topology === 'peer' && l.id > this.id) this.greet(l)
+    if (!this.arrival) this.emit('playerJoined', player)
+  }
+  private welcome(l: Link, r: NetReader): void {
+    if (!this.arrival) return
+    const time = r.f64(), scene = r.varint(), path = r.string(), players = r.value() as { id: number; info: unknown }[], shared = r.value() as [string, unknown][], gone = r.value() as number[]
+    this.offset = time - this.now()
+    for (const p of players) if (p.id !== this.id && !this.players.has(p.id)) this.addPlayer(p.id, record(p.info))
+    for (const [k, v] of shared) this.shared.set(k, v)
+    for (const id of gone) { this.gone.add(id); const o = this.objects.get(id); if (o) this.drop(o, true) }
+    this.link(l.id)
+    if (path && path !== this.world.scenePath) this.follow(scene, path)
+    else { this.sceneNumber = scene; if (this.sceneHere >= 0) { this.sceneHere = scene; this.tellReady() } }
+    this.arrival.resolve()
+    this.arrival = null
+    for (const [k, v] of shared) this.emit('state', k, v)
+  }
+
+  private pong(l: Link, sent: number, theirs: number): void {
+    const now = this.now(), rtt = now - sent, player = this.players.get(l.id)
+    if (!(rtt >= 0 && rtt < 10)) return
+    if (player) player.rtt = player.rtt ? player.rtt + (rtt - player.rtt) * 0.3 : rtt
+    if (l.id !== this.hostId || this.isHost) return
+    this.clockSamples.push({ rtt, offset: theirs + rtt / 2 - now })
+    if (this.clockSamples.length > 12) this.clockSamples.shift()
+    // The quickest answer was held up least and says it best.
+    const { offset } = this.clockSamples.reduce((a, b) => (b.rtt < a.rtt ? b : a)), off = offset - this.offset
+    this.offset += Math.abs(off) > 0.2 || this.clockSamples.length < 4 ? off : Math.max(-0.01, Math.min(0.01, off * 0.2))
+  }
+
+  private spawned(l: Link, r: NetReader): void {
+    const id = r.u32(), owner = r.u16(), epoch = r.u8(), schema = r.u16(), time = r.f64(), kind = r.string(), data = r.value(), rest = r.raw(r.left)
+    // One of the two is still in another scene.
+    if (l.scene !== this.sceneNumber || this.sceneHere !== this.sceneNumber) return
+    const server = this.topology === 'server' && this.isHost, known = this.objects.get(id)
+    if (known) {
+      if (server ? known.holder !== l.id : known.holder !== l.id && owner !== l.id && !this.fromHost(l)) return
+      if (!server && (owner !== known.owner || epoch !== known.epoch)) this.setOwner(known, owner, epoch)
+      known.orphaned = 0
+      if (known.raw) { known.raw = rest.slice(); known.sampled = time } else if (!known.isAuthority) this.apply(known, rest, time, schema)
+      return
+    }
+    if (id >= 0x80000000) return // Its own copy of the scene is still loading, or has lost it.
+    if (server) {
+      const definition = this.kinds.get(kind)
+      if (id >>> 16 !== (l.id & 0x7fff) || owner !== l.id || l.made >= MOST_CLIENT_OBJECTS) throw new RangeError('The player may not create this')
+      const usual = this.settings.clientObjects && (definition ? (definition.options?.authority ?? 'owner') === 'owner' : /^Assets\/.+\.prefab\.json$/.test(kind))
+      if (!(this.guard(() => this.onSpawn?.(kind, l.id, data) ?? usual) ?? false)) {
+        // It has to disappear where it was made, too.
+        this.sendTo(l.id, w => w.u8(M.Despawn).u32(id).u8(1))
+        return
+      }
+      l.made++
+    } else if (!this.fromHost(l) && owner !== l.id && (owner !== 0 || this.topology !== 'peer')) return
+    this.make(id, owner, epoch, schema, time, kind, data, rest.slice())
+  }
+  private make(id: number, owner: number, epoch: number, schema: number, time: number, kind: string, data: unknown, raw: Uint8Array): void {
+    const definition = this.kinds.get(kind)
+    if (!definition && !/^Assets\/.+\.prefab\.json$/.test(kind)) { this.world.log('warn', `Network: nobody has registered the kind "${kind}"`); return }
+    const { stage } = this
+    if (!stage) return
+    const arrive = (o: NetObject) => {
+      if (o.removed) return
+      const { raw: first } = o
+      o.raw = null
+      o.remote = false
+      this.settle(o)
+      if (first) this.apply(o, first, o.sampled || time, schema)
+      if (o.node && o.fields.length) { o.show(o.sampled); if (o.entity) stage.teleport(o.entity.id, o.pose, false) }
+      this.emit('spawned', o)
+    }
+    if (definition) {
+      const o = new NetObject<any>(this, id, kind, definition, definition.options ?? {})
+      Object.assign(o, { owner, epoch, data, raw })
+      this.objects.set(id, o)
+      const use = (b: { target: object; entity?: Entity; node?: TransformNode } | null | undefined) => {
+        if (!b || o.removed) { if (!b && !o.removed) this.bind(o, {}, null, null); if (o.removed) return } else this.bind(o, b.target, b.entity ?? null, b.node ?? b.entity?.node ?? null)
+        arrive(o)
+      }
+      const made = definition.create ? this.guard(() => definition.create!(o)) : { target: {} }
+      if (made instanceof Promise) made.then(use, e => { this.guard(() => { throw e }); use(null) }); else use(made)
+      return
+    }
+    const place = new NetObject<any>(this, id, kind, {}, {})
+    // Its options are in the prefab; until that is there, a placeholder keeps the number and the latest message.
+    Object.assign(place, { owner, epoch, data, raw })
+    this.objects.set(id, place)
+    const at = firstPlace(raw)
+    stage.instantiate(kind, at, e => {
+      if (place.removed || !e.def.components.network) return
+      const o = new NetObject<any>(this, id, kind, {}, e.def.components.network)
+      Object.assign(o, { owner: place.owner, epoch: place.epoch, data, raw: place.raw, sampled: place.sampled })
+      this.objects.set(id, o)
+      place.removed = true
+      this.attach(o, e)
+      arrive(o)
+    }).then(e => {
+      // Removed while it was loading, or without a network component here.
+      if (this.byEntity.has(e.id)) return
+      stage.destroy(e.id)
+      if (this.objects.get(id) === place) this.drop(place, false)
+    }).catch(e => { this.world.log('error', `Network: ${kind} could not be created: ${e instanceof Error ? e.message : String(e)}`); if (this.objects.get(id)?.raw) this.objects.delete(id) })
+  }
+  private gap(o: NetObject): number { return Math.max(1 / this.settings.sendRate, o.options.rate ? 1 / o.options.rate : 0) }
+  private apply(o: NetObject, data: Uint8Array, time: number, schema: number): void {
+    if (schema !== o.schema) { this.world.log('error', `Network: "${o.entity?.name ?? o.kind}" has other fields here than on the other side; are the scripts the same?`, o.entity ? { entityId: o.entity.id } : undefined); return }
+    o.read(new NetReader(data), time, this.time, this.gap(o), ++this.version, false)
+  }
+
+  private snapshotFrom(l: Link, r: NetReader, server: boolean): void {
+    const seq = r.u16(), ack = r.u16(), bits = r.u32(), flags = r.u8(), time = r.f64()
+    if (flags & 1) { const view = { x: r.f32(), y: r.f32(), z: r.f32() }, p = this.players.get(l.id); if (p) p.view = view }
+    if (flags & 2) for (let i = 0; i < 33; i++) {
+      if (i && !((bits >>> (i - 1)) & 1)) continue
+      const s = (ack - i) & 0xffff, p = l.packets.get(s)
+      if (!p) continue
+      l.packets.delete(s); l.arrived++
+      for (const [o, version] of p.list) { const k = l.known.get(o.id); if (k && version > k.acked) k.acked = version }
+    }
+    // Far ahead of the clock means a broken or dishonest clock; it would block everything that comes later.
+    if (Math.abs(time - this.time) > 5) return
+    let complete = true
+    while (r.left) {
+      const id = r.u32(), epoch = r.u8(), body = new NetReader(r.blob()), o = this.objects.get(id)
+      if (!o || o.raw || o.epoch !== epoch || (server ? o.holder !== l.id : o.isAuthority)) {
+        // Not known yet, or not any more: without a confirmation it will come again.
+        if (o?.isAuthority !== true || o.epoch !== epoch) complete = false
+        continue
+      }
+      if (!server && l.id !== o.holder && !this.fromHost(l)) continue
+      o.orphaned = 0
+      const input = body.u8() ? body.u32() : -1
+      if (input >= 0 && o.driver && o.isMine) {
+        o.read(body, time, this.time, this.gap(o), ++this.version, true)
+        const p = o.place?.value as NetPose | undefined
+        if (p) this.correct(o, input, p)
+        continue
+      }
+      o.read(body, time, this.time, this.gap(o), ++this.version, true, server ? v => this.believe(o, v, l.id) : undefined)
+    }
+    if (!complete) return
+    l.owe = true
+    const ahead = (seq - l.top) & 0xffff
+    if (!l.heard) { l.heard = true; l.top = seq; l.bits = 0 }
+    else if (ahead && ahead < 0x8000) { l.bits = ahead > 32 ? 0 : (((ahead === 32 ? 0 : l.bits << ahead) | (1 << (ahead - 1))) >>> 0); l.top = seq }
+    else if (ahead) { const back = (l.top - seq) & 0xffff; if (back <= 32) l.bits = (l.bits | (1 << (back - 1))) >>> 0 }
+  }
+  /** A server's look at what a client says about its own things. */
+  private believe(o: NetObject, values: Record<string, unknown>, player: number): boolean {
+    const p = values.pose as NetPose | undefined, before = o.place?.value as NetPose | undefined, { maxSpeed } = o.options
+    if (p && before && maxSpeed) {
+      const now = this.now(), dt = Math.min(1.5, now - (this.lastLook.get(o) ?? now - 1)), way = Math.hypot(p.x - before.x, p.y - before.y, p.z - before.z)
+      this.lastLook.set(o, now)
+      // Messages come in bunches now and then, so there is some room.
+      if (way > maxSpeed * (dt + 0.35) && p.warp === before.warp) { this.reset(o, player, before); return false }
+    }
+    return this.guard(() => o.definition.check?.(o, values, player) ?? true) ?? false
+  }
+  /** Puts a client's thing back to where the server saw it last. */
+  private reset(o: NetObject, player: number, to: NetPose): void { this.sendTo(player, w => w.u8(M.Call).u16(this.id).u16(player).u32(o.id).string('\0place').value([to.x, to.y, to.z])) }
+
+  private called(l: Link, r: NetReader, server: boolean): void {
+    let from = r.u16(); const to = r.u16(), id = r.u32(), method = r.string(), args = r.value()
+    if (!Array.isArray(args)) throw new RangeError('A call without a list of arguments')
+    const o = this.objects.get(id)
+    if (this.role !== 'client') from = l.id
+    if (!o || o.raw) return
+    if (method === '\0place') {
+      if (this.role !== 'client' || !o.isMine || !o.node) return
+      const [x, y, z] = args.map(Number) as [number, number, number]
+      Object.assign(o.pose, { x, y, z, vx: 0, vy: 0, vz: 0 })
+      o.node.position.copyFromFloats(x, y, z)
+      if (o.entity) this.stage?.teleport(o.entity.id, o.pose, false)
+      return
+    }
+    const rule = this.ruleOf(o, method)
+    if (this.role !== 'client') {
+      const may = rule && (rule.from === 'anyone' || from === this.hostId || (rule.from === 'owner' && (from === o.owner || from === o.holder)))
+      if (!may) { this.world.log('warn', `Network: player ${from} may not call "${method}"`); return }
+    }
+    if (!rule) return
+    if (server && to !== TO.server && to !== this.id) {
+      const write = (w: NetWriter) => w.u8(M.Call).u16(from).u16(to).u32(id).string(method).value(args)
+      for (const other of this.route(to)) if (other !== from) this.sendTo(other, write)
+    }
+    if (to === this.id || to === TO.all || to === TO.others || (to === TO.server && this.isHost)) this.invoke(o, method, args, from)
+  }
+
+  private input(l: Link, r: NetReader): void {
+    const o = this.objects.get(r.u32()), d = o?.driver
+    if (!o || !d || o.owner !== l.id || !o.isAuthority) return
+    const first = r.u32(), n = r.u8()
+    for (let i = 0; i < n; i++) {
+      const input: Record<string, unknown> = {}
+      d.names.forEach((name, k) => { input[name] = d.codecs[k]!.read(r) })
+      const seq = first + i
+      if (seq > (d.queue.at(-1)?.seq ?? d.done) && d.queue.length < 60) d.queue.push({ seq, input })
+    }
+  }
+}
+
+const record = (v: unknown): Record<string, unknown> => (typeof v === 'object' && v !== null && !Array.isArray(v) ? v as Record<string, unknown> : {})
+const at = (e: Error): string => { const m = /(Assets\/[^?#()\n]+?\.[jt]s)(?:\.js)?(?:\?[^\s:)]*)?:(\d+)/.exec(e.stack ?? ''); return m ? ` (${m[1]}:${m[2]})` : '' }
+/** Where something new will stand, so that it does not first appear at the origin. */
+function firstPlace(raw: Uint8Array): { x: number; y: number; z: number } | undefined {
+  try {
+    const r = new NetReader(raw), mask = r.varint()
+    r.u8()
+    if (!(mask & 1)) return undefined
+    r.u16()
+    return { x: r.f32(), y: r.f32(), z: r.f32() }
+  } catch { return undefined }
+}

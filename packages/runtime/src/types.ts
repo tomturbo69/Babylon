@@ -93,7 +93,28 @@ export interface StreetsComponent {
   materials?: Partial<Record<StreetSurface, string>>
   traffic: StreetTrafficDef; buildings: StreetBuildingsDef
 }
-export interface EntityComponents { streets?: StreetsComponent; mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
+/**
+ * Makes an entity exist for everyone in a network game. Which fields of its scripts are sent is up to the scripts (`static synced`).
+ */
+export interface NetworkComponent {
+  /** Whose word counts: 'owner' = the player it belongs to, 'server' = the host, whoever controls it. */
+  authority: 'owner' | 'server'
+  /** What is sent of its place: nothing, only the position, or position and rotation. */
+  transform: 'none' | 'position' | 'full'
+  /** Updates per second at most; 0 = as often as the project settings say. */
+  rate: number
+  /** Metres from a player beyond which it does not exist for them; 0 = it always exists. */
+  range: number
+  /** Whether other players may take it over: never, if its scripts agree, or always. */
+  transfer: 'fixed' | 'request' | 'free'
+  /** What happens to it when its owner leaves: it goes too, or the host takes care of it. */
+  ownerLeft: 'destroy' | 'keep'
+  /** Metres per second; a server puts back what a player moves faster than that. 0 = not checked. */
+  maxSpeed: number
+  /** With authority 'server': the player who controls it does not wait for the server, see `onNetInput` and `onNetStep`. */
+  predict: boolean
+}
+export interface EntityComponents { network?: NetworkComponent; streets?: StreetsComponent; mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
 /** Rotation is Euler degrees (Babylon YXZ yaw/pitch/roll order), local to the parent. +Z is forward. */
 export interface Transform { position: Vec3; rotation: Vec3; scale: Vec3 }
 /** `static`: never moves while playing, nor does anything above it, so the engine draws and simulates it far more cheaply. */
@@ -108,11 +129,34 @@ export interface SceneDoc { formatVersion: 1; name: string; environment: Environ
 /** *.prefab.json: entities[0] is the root (parent null). Ids are remapped at instantiation. */
 export interface PrefabDoc { formatVersion: 1; name: string; entities: EntityDef[] }
 
+export interface NetworkSettings {
+  /** 'server': the host decides, everyone talks to it. 'peer': players decide about what is theirs and talk to each other directly. */
+  topology: 'server' | 'peer'
+  /** Address of the server where players meet, e.g. wss://play.example.com. Empty: the game itself, on this computer or in the local network. */
+  server: string
+  /** Port on which the game opens a server. */
+  port: number
+  maxPlayers: number
+  /** Messages per second. */
+  sendRate: number
+  /** Seconds that others are shown in the past at least, so that their movement is smooth. */
+  interpolation: number
+  /** Bytes per second to one player at most. */
+  maxBytes: number
+  /** On a server: whether players may create things that belong to them. */
+  clientObjects: boolean
+  /** Whether players among equals connect directly (WebRTC) instead of over the server. */
+  direct: boolean
+  /** STUN and TURN servers, which direct connections over the internet need, e.g. stun:stun.example.com:3478. */
+  iceServers: string[]
+}
 export interface ProjectSettings {
   formatVersion: 1; name: string; version: string; startScene: string
   window: { title: string; width: number; height: number; fullscreen: boolean; resizable: boolean }
   rendering: { antialias: boolean; maxPixelRatio: number }
   physics: { gravity: Vec3; fixedTimeStep: number }
+  /** Missing in projects from before there were network games. */
+  network?: Partial<NetworkSettings>
   /** icon: project path of a square image for the exported executable and the web favicon. */
   build: { includeAllAssets: boolean; maxTextureSize: number; icon?: string }
 }

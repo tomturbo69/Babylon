@@ -7,6 +7,8 @@ import { Entity, type Behaviour, type Coroutine, type EntityRaycastHit, type Scr
 import { newId } from './defaults'
 import { studioHost } from './globals'
 import { Input } from './input'
+import type { NetStage } from './net/session'
+import type { NetPose } from './net/wire'
 import { loadHavok, PhysicsWorld, type CollisionInfo, type PhysicsEntity } from './physics'
 import { applyProps, Coroutines, createInstance, describeError, loadScript, ScriptLoadError, type ScriptModule } from './scripts'
 import { StreetRunner } from './streets/driving'
@@ -22,7 +24,7 @@ const WARM_UP_LIMIT = 8000, WARM_UP_MOST = 30000
 const QUIET = 250
 
 /** Everything that exists only while playing: scripts, physics, input and audio. One session per running scene. */
-export class PlaySession implements ScriptHost {
+export class PlaySession implements ScriptHost, NetStage {
   readonly input: Input
   readonly time: Time & { delta: number; elapsed: number; frame: number }
   private readonly audio: AudioWorld
@@ -62,8 +64,10 @@ export class PlaySession implements ScriptHost {
   }
 
   static async start(world: World): Promise<PlaySession> {
-    const session = new PlaySession(world)
-    await session.activate([...world.entities.keys()])
+    const session = new PlaySession(world), ids = [...world.entities.keys()]
+    world.net.enter(session, ids)
+    await session.activate(ids)
+    if (!session.disposed) world.net.entered()
     return session
   }
 
@@ -87,7 +91,7 @@ export class PlaySession implements ScriptHost {
     this.input.beginFrame()
     this.coroutines.beginFrame()
     this.startPending()
-    if (this.physics) this.physics.advance(time.delta, step => this.each('onFixedUpdate', step), () => this.dispatchPhysics())
+    if (this.physics) this.physics.advance(time.delta, step => { this.world.net.fixed(step); this.each('onFixedUpdate', step) }, () => { this.world.net.stepped(); this.dispatchPhysics() })
     for (const s of this.streets.values()) s.update(time.delta)
     // Exits of bodies that were disabled since the last step.
     this.dispatchPhysics()
@@ -107,6 +111,7 @@ export class PlaySession implements ScriptHost {
 
   dispose(): void {
     if (this.disposed) return
+    this.world.net.exit(this)
     for (const i of [...this.instances]) this.disposeInstance(i)
     for (const s of this.streets.values()) s.dispose()
     this.streets.clear()
@@ -122,6 +127,7 @@ export class PlaySession implements ScriptHost {
 
   entityAdded(id: string): void { if (!this.held.has(id)) this.added.add(id) }
   entityRemoved(id: string): void {
+    this.world.net.entityGone(id)
     this.added.delete(id)
     this.streets.get(id)?.dispose()
     this.streets.delete(id)
@@ -181,11 +187,12 @@ export class PlaySession implements ScriptHost {
   /** Scripts are creating prefabs before the game begins. */
   get filling(): boolean { return !!this.warmUp && (this.creating > 0 || performance.now() - this.created < QUIET) }
 
-  async instantiate(path: string, position?: Vec3): Promise<Entity> {
+  /** `prepare` gets the root once its scripts exist, before they start. */
+  async instantiate(path: string, position?: Vec3, prepare?: (e: Entity) => void): Promise<Entity> {
     this.creating++
-    try { return await this.create(path, position) } finally { this.creating--; this.created = performance.now() }
+    try { return await this.create(path, position, prepare) } finally { this.creating--; this.created = performance.now() }
   }
-  private async create(path: string, position?: Vec3): Promise<Entity> {
+  private async create(path: string, position?: Vec3, prepare?: (e: Entity) => void): Promise<Entity> {
     const prefab = structuredClone(await this.world.assets.json<PrefabDoc>(path))
     if (this.disposed) throw new Error(`Play stopped while loading ${path}`)
     const ids = new Map(prefab.entities.map(e => [e.id, newId()]))
@@ -202,7 +209,7 @@ export class PlaySession implements ScriptHost {
         // The world may hold the next scene by now, where the rest of the prefab does not belong.
         if (this.disposed) throw new Error(`Play stopped while loading ${path}`)
       }
-      await this.activate(defs.map(d => d.id))
+      await this.activate(defs.map(d => d.id), prepare)
       const entity = this.entity(root.id)
       if (!entity) throw new Error(`${path} was destroyed while loading`)
       return entity
@@ -216,7 +223,13 @@ export class PlaySession implements ScriptHost {
     if (this.disposed || !this.world.entities.has(id)) return
     for (const e of [id, ...this.descendants(id)]) this.doomed.add(e)
   }
-  loadScene(path: string): void { this.nextScene = path }
+  loadScene(path: string): void { if (this.world.net.sceneWanted(path)) this.nextScene = path }
+  drive(id: string, remote: boolean, pose: NetPose | null): void { this.physics?.drive(id, remote, pose) }
+  motion(id: string, out: NetPose): boolean { return this.physics?.motion(id, out) ?? false }
+  teleport(id: string, pose: NetPose, smooth: boolean): void {
+    if (this.physics?.teleport(id, pose, smooth)) return
+    this.world.entities.get(id)?.node.position.copyFromFloats(pose.x, pose.y, pose.z)
+  }
 
   raycast(from: Vector3, to: Vector3): EntityRaycastHit | null {
     const hit = this.physics?.raycast(from, to)
@@ -243,7 +256,7 @@ export class PlaySession implements ScriptHost {
 
   // --- Internals ----------------------------------------------------------------------------------------------------
   /** Loads what the entities need, then brings up physics, scripts and sound for all of them together. */
-  private async activate(ids: string[]): Promise<void> {
+  private async activate(ids: string[], prepare?: (e: Entity) => void): Promise<void> {
     const defs = ids.flatMap(id => this.world.entities.get(id)?.def ?? [])
     const paths = new Set(defs.flatMap(d => (d.components.scripts ?? []).filter(s => s.src && s.enabled !== false).map(s => s.src)))
     const loaded = new Map<string, ScriptModule>()
@@ -284,6 +297,9 @@ export class PlaySession implements ScriptHost {
       this.audio.setEnabled(def.id, entity.node.isEnabled(true))
       if (audio?.src) this.audio.addEntity(def.id, entity.node, audio).catch(e => this.emit('error', `Sound on "${def.name}": ${describeError(e, audio.src)}`, audio.src, def.id))
     }
+    for (const def of defs) { const e = def.components.network && this.entity(def.id); if (e) this.world.net.entityReady(e) }
+    const root = prepare && this.entity(ids[0]!)
+    if (root) prepare(root)
     this.startPending()
   }
 
@@ -372,7 +388,7 @@ export class PlaySession implements ScriptHost {
   private addBodies(ids: string[]): void {
     for (const id of ids) {
       const rt = this.world.entities.get(id)
-      if (rt?.def.components.physics && rt.node.isEnabled(true)) this.withPhysics(rt, p => p.add(rt, this.compound(id)))
+      if (rt?.def.components.physics && rt.node.isEnabled(true)) this.withPhysics(rt, p => { p.add(rt, this.compound(id)); if (this.world.net.ofEntity(id)?.remote) p.drive(id, true, null) })
     }
   }
   private withPhysics({ def }: PhysicsEntity, fn: (physics: PhysicsWorld) => void): void {
@@ -440,7 +456,7 @@ export class PlaySession implements ScriptHost {
       const doc = await world.assets.json<SceneDoc>(path)
       if (this.disposed) return
       this.dispose()
-      await world.load(doc)
+      await world.load(doc, path)
       await world.start()
     })().catch(e => this.emit('error', `Cannot load scene ${path}: ${e instanceof Error ? e.message : String(e)}`, path))
   }

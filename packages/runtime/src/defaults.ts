@@ -1,4 +1,4 @@
-import type { CameraComponent, EntityComponents, EntityDef, EnvironmentDef, LightComponent, LightKind, MaterialDef, PhysicsComponent, PostFx, ProjectSettings, SceneDoc, StreetsComponent, Transform } from './types'
+import type { CameraComponent, EntityComponents, EntityDef, EnvironmentDef, LightComponent, LightKind, MaterialDef, NetworkComponent, NetworkSettings, PhysicsComponent, PostFx, ProjectSettings, SceneDoc, StreetsComponent, Transform } from './types'
 
 export const newId = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 16)
 
@@ -37,6 +37,8 @@ export const defaultPostFx = (): PostFx => ({
 
 export const defaultCamera = (): CameraComponent => ({ fovDeg: 60, near: 0.1, far: 500, main: true, postFx: defaultPostFx() })
 export const defaultPhysics = (): PhysicsComponent => ({ body: 'dynamic', shape: 'auto', mass: 1, friction: 0.5, restitution: 0.1, linearDamping: 0, angularDamping: 0.05 })
+export const defaultNetwork = (): NetworkComponent => ({ authority: 'owner', transform: 'full', rate: 0, range: 0, transfer: 'request', ownerLeft: 'destroy', maxSpeed: 0, predict: false })
+export const defaultNetworkSettings = (): NetworkSettings => ({ topology: 'server', server: '', port: 7777, maxPlayers: 8, sendRate: 20, interpolation: 0.1, maxBytes: 128 * 1024, clientObjects: true, direct: true, iceServers: [] })
 export const defaultStreets = (): StreetsComponent => ({
   nodes: [], segments: [], laneWidth: 3.5, bridge: { clearance: 2.5, spacing: 24, thickness: 1 },
   traffic: { count: 12, cars: [], radius: 250 },
@@ -52,6 +54,7 @@ export const defaultSettings = (name: string): ProjectSettings => ({
   window: { title: name, width: 1280, height: 720, fullscreen: false, resizable: true },
   rendering: { antialias: true, maxPixelRatio: 2 },
   physics: { gravity: { x: 0, y: -9.81, z: 0 }, fixedTimeStep: 1 / 60 },
+  network: defaultNetworkSettings(),
   build: { includeAllAssets: false, maxTextureSize: 4096, icon: '' },
 })
 
@@ -75,6 +78,10 @@ export function completeEnvironment(e: Partial<EnvironmentDef> | null | undefine
   const base = defaultEnvironment()
   return { ...merge(base, e), fog: merge(base.fog, e?.fog) }
 }
+export function completeNetworkSettings(n: Partial<NetworkSettings> | null | undefined): NetworkSettings {
+  const s = merge(defaultNetworkSettings(), n)
+  return { ...s, sendRate: Math.min(60, Math.max(1, s.sendRate)), maxPlayers: Math.min(64, Math.max(1, Math.round(s.maxPlayers))), maxBytes: Math.max(8192, s.maxBytes) }
+}
 export const completeMaterial = (m: Partial<MaterialDef> | null | undefined): MaterialDef => merge({ ...defaultMaterial(), clearCoat: 0, clearCoatRoughness: 0 }, m)
 /** Also drops segments whose ends do not exist and joins that lead back to where they start. */
 export function completeStreets(value: Partial<StreetsComponent>): StreetsComponent {
@@ -90,6 +97,7 @@ export function completeEntity(e: Partial<EntityDef> & { id: string }): EntityDe
   if (c.light) c.light = merge<LightComponent>(defaultLight(c.light.kind), c.light)
   if (c.camera) c.camera = { ...merge(defaultCamera(), c.camera), postFx: merge(defaultPostFx(), c.camera.postFx) }
   if (c.physics) c.physics = merge(defaultPhysics(), c.physics)
+  if (c.network) c.network = merge(defaultNetwork(), c.network)
   if (c.streets) c.streets = completeStreets(c.streets)
   return {
     ...e, id: e.id, name: e.name ?? 'Entity', parent: e.parent ?? null, enabled: e.enabled ?? true, components: c,

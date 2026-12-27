@@ -1,0 +1,504 @@
+import { readFileSync } from 'node:fs'
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine'
+import { Vector3 } from '@babylonjs/core/Maths/math.vector'
+import { Logger } from '@babylonjs/core/Misc/logger'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { AssetSource } from '../src/assets'
+import { Behaviour, type Entity } from '../src/behaviour'
+import { createEntity, defaultNetwork, defaultPhysics, defaultSettings } from '../src/defaults'
+import { parseLaunch, serverUrl } from '../src/net/launch'
+import type { NetObject } from '../src/net/object'
+import type { NetHostOptions } from '../src/net/session'
+import { NetReader, NetWriter, NET_TYPES, mixPose, poseCodec, restingPose } from '../src/net/wire'
+import { loadHavok } from '../src/physics'
+import type { EntityDef, NetworkComponent, NetworkSettings, SceneDoc } from '../src/types'
+import { World } from '../src/world'
+
+Logger.LogLevels = Logger.ErrorLogLevel
+const calls: string[] = []
+Object.assign(globalThis, { __NET_TEST__: { Behaviour, Vector3, calls } })
+
+const SCRIPTS: Record<string, string> = {
+  /** Belongs to a player and goes where it is told. */
+  'Assets/Walker.ts': `export default class Walker extends Behaviour {
+    static synced = { health: 'u8', label: 'string', lean: { type: 'f32', smooth: true } }
+    static rpcs = { hit: 'owner', cheer: 'all', score: 'server' }
+    health = 100; label = ''; lean = 0; go = new Vector3(0, 0, 0); hits = []; synced = []
+    onStart() { this.startedWith = [this.health, this.label, this.entity.isMine] }
+    onSynced(f) { this.synced.push(f) }
+    onUpdate(dt) { if (this.entity.isMine) this.node.position.addInPlace(this.go.scale(dt)) }
+    hit(n) { this.health -= n; this.hits.push([n, this.net.sender]) }
+    cheer(who) { calls.push(this.net.id + ' hears ' + who) }
+    score(n) { calls.push('server ' + this.net.id + ' counts ' + n + ' from ' + this.net.sender) }
+  }`,
+  /** Moved by the server, predicted by its player. */
+  'Assets/Ball.ts': `export default class Ball extends Behaviour {
+    static input = { x: 'signed', z: 'signed' }
+    want = { x: 0, z: 0 }; steps = 0
+    onNetInput() { return this.want }
+    onNetStep(i, dt) { this.steps++; const v = this.body.getLinearVelocity(); this.body.setLinearVelocity(new Vector3(i.x * 5, v.y, i.z * 5)) }
+  }`,
+}
+const primitive = (shape: 'box' | 'sphere' | 'ground') => ({ kind: 'primitive', shape } as const)
+const net = (o: Partial<NetworkComponent> = {}): NetworkComponent => ({ ...defaultNetwork(), ...o })
+const at = (x: number, y: number, z: number) => ({ position: { x, y, z } })
+const prefab = (e: EntityDef) => ({ formatVersion: 1, name: e.name, entities: [e] })
+const FILES: Record<string, unknown> = {
+  'Assets/Walker.prefab.json': prefab(createEntity({ id: 'w', name: 'Walker', components: { network: net(), scripts: [{ src: 'Assets/Walker.ts' }] } })),
+  'Assets/Near.prefab.json': prefab(createEntity({ id: 'n', name: 'Near', components: { network: net({ range: 50 }) } })),
+  'Assets/Checked.prefab.json': prefab(createEntity({ id: 'c', name: 'Checked', components: { network: net({ maxSpeed: 10 }) } })),
+  'Assets/Stays.prefab.json': prefab(createEntity({ id: 's', name: 'Stays', components: { network: net({ ownerLeft: 'keep' }) } })),
+  'Assets/Ball.prefab.json': prefab(createEntity({ id: 'b', name: 'Ball', components: { mesh: primitive('sphere'), physics: { ...defaultPhysics(), friction: 0 }, network: net({ authority: 'server', predict: true }), scripts: [{ src: 'Assets/Ball.ts' }] } })),
+  'Assets/Second.scene.json': { formatVersion: 1, name: 'Second', entities: [createEntity({ id: 'only2', name: 'Lamp', components: { network: net() } })] },
+}
+const scene = (): SceneDoc => ({
+  formatVersion: 1, name: 'Main', environment: undefined as never,
+  entities: [
+    createEntity({ id: 'floor', name: 'Floor', transform: { position: { x: 0, y: 0, z: 0 }, scale: { x: 100, y: 1, z: 100 } }, components: { mesh: primitive('ground'), physics: { ...defaultPhysics(), body: 'static' } } }),
+    createEntity({ id: 'crate', name: 'Crate', transform: at(3, 5, 0), components: { mesh: primitive('box'), physics: defaultPhysics(), network: net({ authority: 'server' }) } }),
+  ],
+})
+
+let clock = 1000, worlds: World[] = [], logs: string[] = []
+const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
+/** Everybody plays for so many seconds. */
+async function run(seconds: number, each?: () => void) {
+  for (let t = 0; t < seconds * 60; t++) {
+    clock += 1000 / 60
+    for (const w of worlds) w.tick()
+    each?.()
+    await settle()
+    // Prefabs are read and scripts are imported outside of the virtual time.
+    if (t % 6 === 0) await new Promise(r => setImmediate(r))
+  }
+}
+async function player(settings: Partial<NetworkSettings> = {}): Promise<World> {
+  const engine = new NullEngine()
+  engine.getDeltaTime = () => 1000 / 60
+  const assets = new AssetSource('http://x')
+  assets.url = path => 'data:text/javascript,' + encodeURIComponent(`const { Behaviour, Vector3, calls } = globalThis.__NET_TEST__;\n${SCRIPTS[path]}\n//# sourceURL=${path}`)
+  assets.json = (async (path: string) => { const f = FILES[path]; if (!f) throw new Error(`no ${path}`); return f }) as never
+  const world = await World.create({ engine, canvas: null as never, assets, mode: 'play', settings: { ...defaultSettings('T'), startScene: 'Assets/Main.scene.json', network: settings }, onLog: (l, m) => { if (l !== 'info' && !m.includes('no enabled camera')) logs.push(`${l}: ${m}`) } })
+  await world.load(scene())
+  await world.start()
+  worlds.push(world)
+  return world
+}
+let room = 0
+/** A host and others who have joined. */
+async function game(others: number, o: NetHostOptions = {}, settings: Partial<NetworkSettings> = {}): Promise<World[]> {
+  const url = `local:${++room}`, all: World[] = []
+  for (let i = 0; i <= others; i++) all.push(await player(settings))
+  await run(0.1)
+  const code = await playing(all[0]!.net.host({ url, info: { name: 'P1' }, ...o }))
+  for (const [i, w] of all.slice(1).entries()) await playing(w.net.join({ url, room: code.toLowerCase(), info: { name: `P${i + 2}` } }))
+  await run(0.5)
+  return all
+}
+/** The game goes on while something is awaited. */
+async function playing<T>(p: Promise<T>): Promise<T> {
+  let over = false
+  const done = p.finally(() => { over = true })
+  done.catch(() => {})
+  for (let i = 0; i < 200 && !over; i++) await run(1 / 60)
+  return done
+}
+const spawn = async (w: World, path: string, o: Parameters<World['net']['spawn']>[1] = {}) => playing(w.net.spawn(path, o))
+const twin = (w: World, of: Entity | NetObject): NetObject | undefined => w.net.objects.get('session' in of ? of.id : of.net!.id)
+const script = (o: NetObject | undefined): any => (o ? (o.session as any).stage.behaviours(o.entity!.id)[0] : undefined)
+
+beforeAll(async () => {
+  const wasm = readFileSync('node_modules/@babylonjs/havok/lib/esm/HavokPhysics.wasm')
+  await loadHavok(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) as ArrayBuffer)
+})
+beforeEach(() => { calls.length = 0; logs = []; worlds = []; vi.spyOn(performance, 'now').mockImplementation(() => clock) })
+afterEach(() => { for (const w of worlds) w.dispose(); vi.restoreAllMocks() })
+
+describe('starting', () => {
+  it('understands addresses and how the game was started', () => {
+    expect(parseLaunch('?net=join&url=ws%3A%2F%2Fx%3A1&room=AB&name=Bo&topology=nonsense')).toEqual({ role: 'client', url: 'ws://x:1', room: 'AB', password: undefined, topology: undefined, info: { name: 'Bo' } })
+    expect([parseLaunch('?a=1'), parseLaunch('?net=server')?.role]).toEqual([null, 'server'])
+    expect(['192.168.0.5', ' a.b:70 ', 'wss://q.w/x', 'https://q.w/', 'local:', ''].map(a => serverUrl(a, 7777))).toEqual(['ws://192.168.0.5:7777', 'ws://a.b:70', 'wss://q.w/x', 'wss://q.w', 'local:', ''])
+  })
+  it('opens a server of its own where that is possible, and closes it again', async () => {
+    const w = await player(), done: string[] = []
+    w.net.program = { openServer: async port => { done.push(`open ${port}`); return { url: 'local:own', addresses: ['10.0.0.2:7777'] } }, closeServer: () => done.push('close') }
+    await playing(w.net.host())
+    expect([w.net.online, w.net.addresses]).toEqual([true, ['10.0.0.2:7777']])
+    w.net.leave()
+    expect([done, w.net.addresses]).toEqual([['open 7777', 'close'], []])
+  })
+})
+describe('encoding', () => {
+  it('brings plain values back unchanged', () => {
+    const value = { a: 1, b: -7, c: 1.5, d: 0.1, e: 'ä€😀', f: [true, false, null, undefined, [1, 2]], g: new Uint8Array([1, 2, 3]), h: 5e9, i: {} }
+    expect(new NetReader(new NetWriter(1).value(value).done()).value()).toEqual(value)
+    expect(new NetReader(new NetWriter().value(new Vector3(1, 2, 3)).done()).value()).toEqual({ x: 1, y: 2, z: 3 })
+    for (const n of [0, 127, 128, 16384, 0xffffffff]) expect(new NetReader(new NetWriter().varint(n).done()).varint()).toBe(n)
+    expect(() => new NetWriter().value(() => {})).toThrow(/cannot be sent/)
+  })
+  it('keeps angles and poses close enough', () => {
+    const pass = (t: any, v: unknown) => { const w = new NetWriter(); t.write(w, v); return t.read(new NetReader(w.done())) }
+    expect(pass(NET_TYPES.angle, -3)).toBeCloseTo(-3, 3)
+    expect(NET_TYPES.angle.mix!(3.1, -3.1, 0.5)).toBeCloseTo(Math.PI, 1)
+    for (let i = 0; i < 200; i++) {
+      const q = Array.from({ length: 4 }, () => Math.random() * 2 - 1), l = Math.hypot(...q), [qx, qy, qz, qw] = q.map(v => v / l) as [number, number, number, number]
+      const p = pass(poseCodec, { ...restingPose(), x: 5123.25, y: -3, z: 0.5, qx, qy, qz, qw, vx: -12.5, warp: 3 })
+      expect(p).toMatchObject({ x: 5123.25, y: -3, z: 0.5, vx: -12.5, vy: 0, warp: 3 })
+      expect(Math.abs(p.qx * qx + p.qy * qy + p.qz * qz + p.qw * qw)).toBeGreaterThan(0.99999)
+    }
+  })
+  it('refuses what is broken or meant to do harm', () => {
+    expect(() => new NetReader(new Uint8Array([7, 255, 255, 255, 255, 15])).value()).toThrow(RangeError)
+    expect(() => new NetReader(new Uint8Array([1])).u32()).toThrow(RangeError)
+    expect(() => new NetReader(new NetWriter().f32(NaN).done()).f32()).toThrow(RangeError)
+    const evil = new NetReader(new NetWriter().u8(8).varint(1).string('__proto__').value({ x: 1 }).done()).value() as Record<string, unknown>
+    expect(evil.x).toBeUndefined()
+    const deep = new NetWriter(); for (let i = 0; i < 100; i++) deep.u8(7).varint(1)
+    expect(() => new NetReader(deep.u8(0).done()).value()).toThrow(RangeError)
+  })
+  it('follows a curve between two places', () => {
+    const a = { ...restingPose(), vx: 10 }, b = { ...restingPose(), x: 1, vx: 10 }, out = restingPose()
+    expect(mixPose(a, b, 0.5, 0.1, out).x).toBeCloseTo(0.5)
+    // Velocities that have nothing to do with the way must not throw it off.
+    expect(mixPose({ ...a, vx: 300 }, b, 0.5, 0.1, out).x).toBeCloseTo(0.5)
+  })
+})
+
+describe('alone', () => {
+  it('runs the same scripts without a connection', async () => {
+    const w = await player()
+    await run(0.1)
+    const e = await spawn(w, 'Assets/Walker.prefab.json'), s = script(e.net!)
+    expect([e.isMine, w.net.isHost, w.net.online, s.startedWith]).toEqual([true, true, false, [100, '', true]])
+    s.rpc('hit', 5); s.rpc('score', 2); s.rpc('cheer', 'me')
+    expect(s.health).toBe(95)
+    expect(calls).toEqual(['server 0 counts 2 from 0', '0 hears me'])
+    const heard: unknown[] = []
+    w.net.receive('x', d => heard.push(d))
+    w.net.send('x', 1); w.net.send('x', 2, 'all'); w.net.send('x', 3, 'server')
+    expect(heard).toEqual([2, 3])
+    expect(logs).toEqual([])
+  })
+})
+
+describe.each(['server', 'peer'] as const)('together, topology %s', topology => {
+  it('introduces everyone to everyone', async () => {
+    const [a, b, c] = await game(2, { topology }) as [World, World, World]
+    for (const w of [a, b, c]) {
+      expect([...w.net.players.values()].map(p => [p.id, p.info.name, p.isLocal, p.isHost]).sort()).toEqual([[1, 'P1', w === a, true], [2, 'P2', w === b, false], [3, 'P3', w === c, false]])
+      expect(Math.abs(w.net.time - a.net.time)).toBeLessThan(0.02)
+    }
+    expect([a.net.role, b.net.role]).toEqual(topology === 'peer' ? ['peer', 'peer'] : ['host', 'client'])
+    const left: number[] = []
+    a.net.on('playerLeft', p => left.push(p.id)); b.net.on('playerLeft', p => left.push(p.id))
+    c.net.leave()
+    await run(0.2)
+    expect(left).toEqual([3, 3])
+    expect(b.net.players.size).toBe(2)
+    expect(logs).toEqual([])
+  })
+  it('shows what others move, smoothly and a little later', async () => {
+    const [a, b, c] = await game(2, { topology }) as [World, World, World]
+    const e = await spawn(b, 'Assets/Walker.prefab.json', { position: { x: 0, y: 0, z: 10 }, prepare: e => { script(e.net!).label = 'Bee' } })
+    await run(0.5)
+    const mine = script(e.net!)
+    for (const w of [a, c]) {
+      const o = twin(w, e)!
+      expect([o.isMine, o.owner, o.entity!.name, script(o).label, script(o).startedWith]).toEqual([false, 2, 'Walker', 'Bee', [100, 'Bee', false]])
+      expect(o.node!.position.z).toBeCloseTo(10)
+    }
+    mine.go.x = 6
+    const seen: number[] = []
+    await run(1, () => { seen.push(twin(c, e)!.node!.position.x) })
+    const steps = seen.slice(20).map((x, i) => x - (seen.slice(19)[i] ?? 0))
+    expect(Math.min(...steps)).toBeGreaterThan(0.05)
+    expect(Math.max(...steps)).toBeLessThan(0.15)
+    expect(e.position.x - seen.at(-1)!).toBeLessThan(6 * 0.35)
+    mine.go.x = 0; mine.health = 40; mine.lean = 1
+    await run(0.6)
+    expect(twin(c, e)!.node!.position.x).toBeCloseTo(e.position.x, 2)
+    expect([script(twin(a, e)).health, script(twin(c, e)).health, script(twin(c, e)).lean]).toEqual([40, 40, 1])
+    expect(script(twin(c, e)).synced).toContain('health')
+    const { id } = e.net!
+    e.destroy()
+    await run(0.3)
+    expect([a.net.objects.has(id), c.net.objects.has(id)]).toEqual([false, false])
+    expect(c.net.objects.size).toBe(1)
+    expect(logs).toEqual([])
+  })
+  it('jumps when something is put somewhere else', async () => {
+    const [a, b] = await game(1, { topology }) as [World, World]
+    const e = await spawn(a, 'Assets/Walker.prefab.json')
+    await run(0.4)
+    e.position.x = 500
+    e.net!.warp()
+    const seen = new Set<number>()
+    await run(0.5, () => { seen.add(Math.round(twin(b, e)!.node!.position.x)) })
+    expect([...seen]).toEqual([0, 500])
+  })
+  it('tells latecomers what there is', async () => {
+    const [a, b] = await game(1, { topology }) as [World, World]
+    const e = await spawn(b, 'Assets/Walker.prefab.json', { position: { x: 7, y: 0, z: 0 } })
+    script(e.net!).health = 33
+    a.net.setState('weather', { rain: 1 })
+    ;[...a.net.objects.values()].find(o => o.inScene)!.destroy()
+    await run(0.4)
+    const late = await player()
+    await run(0.1)
+    await playing(late.net.join({ url: `local:${room}` }))
+    await run(0.5)
+    expect(twin(late, e)!.node!.position.x).toBeCloseTo(7)
+    expect(script(twin(late, e)).health).toBe(33)
+    expect(late.net.getState('weather')).toEqual({ rain: 1 })
+    expect(late.entities.has('crate')).toBe(false)
+    expect(b.entities.has('crate')).toBe(false)
+    expect(logs).toEqual([])
+  })
+  it('carries calls and messages to whom they are meant for', async () => {
+    const [a, b, c] = await game(2, { topology }) as [World, World, World]
+    const e = await spawn(b, 'Assets/Walker.prefab.json'), mine = script(e.net!)
+    await run(0.4)
+    script(twin(c, e)).rpc('hit', 25)
+    script(twin(c, e)).rpc('score', 3)
+    mine.rpc('cheer', 'bee')
+    // Only the owner may address everyone.
+    script(twin(c, e)).rpc('cheer', 'cheat')
+    const heard: string[] = []
+    for (const w of [a, b, c]) w.net.receive('chat', (d, from) => heard.push(`${w.net.id}<${from} ${d}`))
+    c.net.send('chat', 'hi'); c.net.send('chat', 'psst', 2); b.net.send('chat', 'all', 'all')
+    await run(0.4)
+    expect([mine.health, mine.hits]).toEqual([75, [[25, 3]]])
+    expect(script(twin(a, e)).health).toBe(75)
+    expect(calls.filter(x => !x.includes('cheat')).sort()).toEqual(['1 hears bee', '2 hears bee', '3 hears bee', 'server 1 counts 3 from 3'])
+    expect(calls.filter(x => x.includes('cheat'))).toEqual(['3 hears cheat'])
+    expect(heard.sort()).toEqual(['1<2 all', '1<3 hi', '2<2 all', '2<3 hi', '2<3 psst', '3<2 all'])
+    expect(logs.every(l => l.includes('may not call "cheer"'))).toBe(true)
+  })
+  it('hands things over', async () => {
+    const [a, b, c] = await game(2, { topology }) as [World, World, World]
+    const e = await spawn(b, 'Assets/Walker.prefab.json')
+    await run(0.4)
+    const changes: string[] = []
+    for (const w of [a, b, c]) w.net.on('ownerChanged', (o, before) => changes.push(`${w.net.id}: ${before}>${o.owner}`))
+    expect(await playing(twin(c, e)!.requestOwnership())).toBe(true)
+    await run(0.3)
+    expect(changes.sort()).toEqual(['1: 2>3', '2: 2>3', '3: 2>3'])
+    expect([e.isMine, twin(c, e)!.isMine]).toEqual([false, true])
+    script(twin(c, e)).go.x = 4
+    await run(1)
+    expect(e.position.x).toBeGreaterThan(2)
+    expect(twin(a, e)!.node!.position.x).toBeGreaterThan(2)
+    // Back again, in full motion.
+    expect(await playing(e.net!.requestOwnership())).toBe(true)
+    script(e.net!).go.x = -4
+    await run(1.5)
+    expect(twin(c, e)!.node!.position.x).toBeLessThan(e.position.x + 1.5)
+    script(e.net!).onOwnershipRequest = () => false
+    script(twin(a, e)).onOwnershipRequest = () => false
+    expect(await playing(twin(c, e)!.requestOwnership())).toBe(false)
+    expect(logs).toEqual([])
+  })
+  it('only shows what is near', async () => {
+    const [a, b] = await game(1, { topology }) as [World, World]
+    let view = { x: 0, y: 0, z: 0 }
+    b.net.setView(() => view)
+    await run(0.2)
+    const e = await spawn(a, 'Assets/Near.prefab.json', { position: { x: 200, y: 0, z: 0 } })
+    await run(0.5)
+    expect(twin(b, e)).toBeUndefined()
+    view = { x: 180, y: 0, z: 0 }
+    await run(0.5)
+    expect(twin(b, e)!.node!.position.x).toBeCloseTo(200)
+    view = { x: 0, y: 0, z: 0 }
+    await run(0.5)
+    expect(twin(b, e)).toBeUndefined()
+    expect(a.net.objects.has(e.net!.id)).toBe(true)
+  })
+  it('clears up after players who leave', async () => {
+    const [a, b, c] = await game(2, { topology }) as [World, World, World]
+    const goes = await spawn(b, 'Assets/Walker.prefab.json'), stays = await spawn(b, 'Assets/Stays.prefab.json', { position: { x: 4, y: 0, z: 0 } })
+    await run(0.4)
+    const [g, s] = [goes.net!.id, stays.net!.id]
+    b.net.leave()
+    await run(0.5)
+    for (const w of [a, c]) expect([w.net.objects.has(g), w.net.objects.has(s)]).toEqual([false, true])
+    expect(a.net.objects.get(s)!.isAuthority).toBe(true)
+    a.net.objects.get(s)!.node!.position.x = 9
+    await run(6)
+    expect(c.net.objects.get(s)!.node!.position.x).toBeCloseTo(9)
+    // For the one who left, the game goes on alone.
+    expect([b.net.online, goes.isMine, goes.destroyed, b.net.objects.size]).toEqual([false, true, false, 3])
+    expect(logs).toEqual([])
+  })
+  it('follows the host into another scene', async () => {
+    const [a, b] = await game(1, { topology }) as [World, World]
+    await spawn(b, 'Assets/Walker.prefab.json')
+    ;(a as any).session.loadScene('Assets/Second.scene.json')
+    await run(1)
+    for (const w of [a, b]) expect([w.scenePath, [...w.entities.keys()], w.net.objects.size]).toEqual(['Assets/Second.scene.json', ['only2'], 1])
+    const e = await spawn(b, 'Assets/Walker.prefab.json', { position: { x: 3, y: 0, z: 0 } })
+    await run(0.5)
+    expect(twin(a, e)!.node!.position.x).toBeCloseTo(3)
+    expect(logs).toEqual([])
+  })
+  it.each([1, 2, 3, 4, 5, 6])('survives a bad connection (%i)', async seed => {
+    // Always the same accidents.
+    vi.spyOn(Math, 'random').mockImplementation(() => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32 })
+    const [a, b] = await game(1, { topology }) as [World, World]
+    for (const w of [a, b]) Object.assign(w.net.simulate, { latency: 0.06, jitter: 0.04, loss: 0.15 })
+    const e = await spawn(b, 'Assets/Walker.prefab.json')
+    await run(1)
+    script(e.net!).go.x = 5
+    const seen: number[] = []
+    await run(2, () => { seen.push(twin(a, e)!.node!.position.x) })
+    const steps = seen.slice(60).map((x, i) => x - seen[59 + i]!)
+    expect(Math.min(...steps)).toBeGreaterThanOrEqual(-0.001)
+    expect(Math.max(...steps)).toBeLessThan(0.35)
+    script(e.net!).go.x = 0; script(e.net!).health = 12
+    await run(1.2)
+    expect(twin(a, e)!.node!.position.x).toBeCloseTo(e.position.x, 1)
+    expect(script(twin(a, e)).health).toBe(12)
+    expect(b.net.stats.rtt).toBeGreaterThan(0.1)
+  })
+})
+
+describe('server', () => {
+  it('simulates the physics for everyone', async () => {
+    const [a, b] = await game(1) as [World, World]
+    const crate = (w: World) => w.entities.get('crate')!.node
+    crate(a).position.set(3, 6, 0)
+    const gap: number[] = []
+    await run(1.6, () => gap.push(Math.abs(crate(a).position.y - crate(b).position.y)))
+    expect(crate(a).position.y).toBeCloseTo(0.5, 1)
+    expect(crate(b).position.y).toBeCloseTo(crate(a).position.y, 2)
+    expect(Math.max(...gap.slice(5))).toBeLessThan(2.5)
+    // What the server moves pushes what is simulated here.
+    expect((b as any).session.physics.records.get('crate').remote).toBe(true)
+  })
+  it('lets players feel no delay, and is right in the end', async () => {
+    const [a, b] = await game(1) as [World, World]
+    for (const w of [a, b]) Object.assign(w.net.simulate, { latency: 0.05, jitter: 0.01 })
+    const e = await spawn(a, 'Assets/Ball.prefab.json', { owner: 2, position: { x: 0, y: 0.5, z: 5 } })
+    await run(1)
+    const mine = twin(b, e)!
+    expect([mine.isMine, mine.isAuthority, mine.remote]).toEqual([true, false, false])
+    script(mine).want = { x: 1, z: 0 }
+    await run(0.1)
+    expect(mine.node!.position.x).toBeGreaterThan(0.3)
+    expect(e.position.x).toBeLessThan(0.1)
+    const seen: number[] = []
+    await run(1.5, () => { seen.push(mine.node!.position.x) })
+    const steps = seen.slice(1).map((x, i) => x - seen[i]!)
+    expect(Math.min(...steps)).toBeGreaterThan(0.05)
+    expect(Math.max(...steps)).toBeLessThan(0.12)
+    script(mine).want = { x: 0, z: 0 }
+    await run(1)
+    expect(mine.node!.position.x).toBeGreaterThan(6)
+    expect(mine.node!.position.x).toBeCloseTo(e.position.x, 1)
+    // A cheat only fools itself, and not for long.
+    mine.node!.position.x += 20
+    await run(1)
+    expect(mine.node!.position.x).toBeCloseTo(e.position.x, 1)
+    expect(e.position.x).toBeLessThan(12)
+  })
+  it('does not believe everything', async () => {
+    const [a, b] = await game(1) as [World, World]
+    const e = await spawn(b, 'Assets/Checked.prefab.json')
+    await run(1)
+    e.position.x = 80
+    await run(0.5)
+    expect(twin(a, e)!.node!.position.x).toBeLessThan(1)
+    expect(e.position.x).toBeLessThan(1)
+    a.net.onSpawn = () => false
+    const no = await spawn(b, 'Assets/Walker.prefab.json')
+    await run(0.4)
+    expect(no.destroyed).toBe(true)
+    // Things of the server and of the scene are not the client's to change.
+    b.net.objects.get([...b.net.objects.values()].find(o => o.inScene)!.id)!.destroy()
+    await run(0.3)
+    expect(a.entities.has('crate')).toBe(true)
+  })
+  it('decides who may come in', async () => {
+    const [a] = await game(0, { maxPlayers: 2, password: 'pw' }) as [World]
+    const url = `local:${room}`, b = await player(), c = await player()
+    await run(0.1)
+    await expect(playing(b.net.join({ url }))).rejects.toMatchObject({ code: 'password' })
+    a.net.onJoin = info => (info.name === 'Troll' ? 'Not you' : undefined)
+    await expect(playing(b.net.join({ url, password: 'pw', info: { name: 'Troll' } }))).rejects.toMatchObject({ code: 'kicked', message: 'Not you' })
+    expect(b.net.online).toBe(false)
+    await playing(b.net.join({ url, password: 'pw' }))
+    await expect(playing(c.net.join({ url, password: 'pw' }))).rejects.toMatchObject({ code: 'full' })
+    await expect(playing(c.net.join({ url, room: 'NOPE' }))).rejects.toMatchObject({ code: 'no-room' })
+    expect(await playing(c.net.rooms(url))).toMatchObject([{ players: 2, max: 2, locked: true }])
+    const end: string[] = []
+    b.net.on('disconnected', code => end.push(code))
+    a.net.kick(b.net.player!.id, 'Bye')
+    await run(0.2)
+    expect(end).toEqual(['kicked'])
+    await playing(b.net.join({ url, password: 'pw' }))
+    a.net.leave()
+    await run(0.2)
+    expect(end).toEqual(['kicked', 'closed'])
+  })
+  it('runs without a player of its own', async () => {
+    const [a, b] = await game(1, { dedicated: true }) as [World, World]
+    expect([a.net.role, a.net.isDedicated, [...a.net.players.keys()], [...b.net.players.keys()]]).toEqual(['server', true, [2], [2]])
+    const e = await spawn(b, 'Assets/Walker.prefab.json', { position: { x: 2, y: 0, z: 0 } })
+    await run(0.4)
+    expect(twin(a, e)!.node!.position.x).toBeCloseTo(2)
+  })
+})
+
+describe('equals', () => {
+  it('go on when the host leaves', async () => {
+    const [a, b, c] = await game(2, { topology: 'peer' }) as [World, World, World]
+    const crate = (w: World) => w.net.objects.get([...w.net.objects.values()].find(o => o.inScene)!.id)!
+    a.net.setState('round', 3)
+    const stays = await spawn(a, 'Assets/Stays.prefab.json')
+    await run(0.4)
+    const hosts: number[] = [], id = stays.net!.id
+    b.net.on('hostChanged', h => hosts.push(h)); c.net.on('hostChanged', h => hosts.push(h))
+    a.net.leave()
+    await run(0.4)
+    expect(hosts).toEqual([2, 2])
+    expect([b.net.isHost, crate(b).isAuthority, crate(c).isAuthority, crate(b).remote]).toEqual([true, true, false, false])
+    crate(b).node!.position.y = 9
+    await run(0.4)
+    expect(crate(c).node!.position.y).toBeGreaterThan(3)
+    await run(6)
+    expect(c.net.objects.has(id)).toBe(true)
+    b.net.setState('round', 4)
+    await run(0.2)
+    expect([c.net.getState('round'), Math.abs(b.net.time - c.net.time) < 0.02]).toEqual([4, true])
+    // Somebody new finds the new host.
+    const d = await player()
+    await run(0.1)
+    await playing(d.net.join({ url: `local:${room}` }))
+    await run(0.3)
+    expect([d.net.hostId, d.net.getState('round'), d.net.players.size]).toEqual([2, 4, 3])
+    expect(logs).toEqual([])
+  })
+})
+
+describe('kinds made by scripts', () => {
+  it('show up through what was registered', async () => {
+    const [a, b] = await game(1) as [World, World]
+    const made: string[] = []
+    for (const w of [a, b]) w.net.register<{ hp: number; tag: string }>('drone', {
+      fields: { hp: 'u8', tag: 'string' }, options: { transform: 'none' },
+      create: o => { made.push(`${w.net.id} ${JSON.stringify(o.data)}`); return { target: { hp: 0, tag: '' } } },
+      remove: o => { made.push(`${w.net.id} removes ${o.target!.tag}`) },
+    })
+    const target = { hp: 9, tag: 'x' }, o = b.net.create('drone', target, { data: { size: 2 } })
+    await run(0.3)
+    expect(a.net.objects.get(o.id)!.target).toEqual({ hp: 9, tag: 'x' })
+    target.hp = 4
+    await run(0.3)
+    expect(a.net.objects.get(o.id)!.target).toEqual({ hp: 4, tag: 'x' })
+    o.destroy()
+    await run(0.3)
+    expect(made).toEqual(['1 {"size":2}', '2 removes x', '1 removes x'])
+    expect(logs).toEqual([])
+  })
+})
