@@ -144,8 +144,8 @@ What is sent is the place of the entity itself. Its children, animations, sounds
 | `unit`, `signed` | 0 to 1, -1 to 1 | 1 |
 | `angle` | Radians | 2 |
 | `string` | Text | length + 1 or more |
-| `vec3` | `{ x, y, z }` or a `Vector3` | 12 |
-| `json` | Any plain value; sent whole when anything in it changes | varies |
+| `vec3` | `{ x, y, z }` or a `Vector3`, never `null` | 12 |
+| `json` | Any plain value, but no entities or meshes; sent whole when anything in it changes | varies |
 
 ```ts
 // Assets/Scripts/Turret.ts
@@ -233,13 +233,14 @@ export default class Crate extends Behaviour {
   /** Asked where it is decided: at the host or, among equals, at the owner. Without this method the answer is yes. */
   onOwnershipRequest(player: number) { this.log(`Player ${player} wants the crate`); return !this.carried }
   /** Also when the player who carried it has left. */
-  onOwnerChanged() { this.carried = false }
+  onOwnerChanged() { this.carried = this.entity.net!.owner !== 0 }
 }
 ```
 
 - `requestOwnership()` resolves with whether it worked, after 3 seconds at the latest.
 - `giveTo(player)` hands it over without asking, `giveTo(0)` back to the host. With a server only the host can do that, among equals whoever decides about it.
-- With a server, `onOwnershipRequest` runs at the host, which must therefore know what the answer depends on. That is why `carried` is synced.
+- With a server, `onOwnershipRequest` runs at the host, which must therefore know what the answer depends on. That is why `carried` is synced, and why `onOwnerChanged` sets it on every computer at once: the host then knows that the crate is taken even before its new owner has said so.
+- Something that is given to a player who has left by then goes the way of all their things: `net.spawn` with such an `owner` rejects, or the host gets it with "When its owner leaves: keep it".
 
 ## Prediction
 
@@ -273,7 +274,7 @@ import { Behaviour, type NetPlayer } from '@studio/runtime'
 
 export default class Referee extends Behaviour {
   onStart() {
-    const { net } = this, add = (p: NetPlayer) => { if (net.isHost) void net.spawn('Assets/Prefabs/Ball.prefab.json', { owner: p.id, position: { x: p.id * 2, y: 1, z: 0 } }) }
+    const { net } = this, add = (p: NetPlayer) => { if (net.isHost) net.spawn('Assets/Prefabs/Ball.prefab.json', { owner: p.id, position: { x: p.id * 2, y: 1, z: 0 } }).catch(() => { /* They have left while it was loading. */ }) }
     this.onCleanup(net.on('playerJoined', add))
     // Whoever is there already: everyone after a change of scene, otherwise the host.
     for (const p of net.players.values()) add(p)
@@ -334,7 +335,10 @@ export default class Round extends Behaviour {
     const { net } = this
     // Shared values: only the host sets them, everyone reads them, latecomers get them too.
     this.onCleanup(net.on('state', (key, value) => this.log(key, value)))
-    this.onCleanup(net.on('connected', () => { if (net.isHost) net.setState('round', { number: 1, endsAt: net.time + 120 }) }))
+    const begin = () => { if (net.isHost && !net.getState('round')) net.setState('round', { number: 1, endsAt: net.time + 120 }) }
+    // `connected` comes once for each connection. After a change of scene it is long past.
+    if (net.online) begin()
+    this.onCleanup(net.on('connected', begin))
     // Messages: to whoever is there right now.
     this.onCleanup(net.receive<string>('chat', (text, from) => this.log(`${String(net.players.get(from)?.info.name ?? 'Somebody')}: ${text}`)))
   }
@@ -347,10 +351,22 @@ export default class Round extends Behaviour {
 ```
 
 - `net.time` is a clock in seconds that is the same for everyone.
-- Shared values survive a change of scene and, among equals, of host. Connecting starts with an empty set: what was set while alone is dropped, so set it in `connected`.
+- Shared values survive a change of scene and, among equals, of host. Connecting starts with an empty set: what was set while alone is dropped, so set it in `connected`, or at once if `net.online` is already true.
 - `net.send(name, data, to, reliable)`: `to` is `'others'` (default), `'all'`, `'server'` or a player's id. Messages arrive in order unless `reliable` is false; then they may get lost or overtake each other, but never wait.
 
-**Changing the scene.** Only the host's `loadScene` counts; the others follow. What was spawned goes with the old scene. Scripts of the new one can spawn in `onStart`, as in the quick start.
+**Changing the scene.** Only the host's `loadScene` counts; the others follow. What was spawned goes with the old scene. Scripts of the new one can spawn in `onStart`, as in the quick start. Calls and messages that reach a player who is still loading are kept until the scene runs there; those with `reliable: false` are not.
+
+**Events**, all with `net.on(name, fn)`, which returns a function that ends it:
+
+| Event | When |
+|---|---|
+| `connected` | Once for each connection, not for each scene. After it, `playerJoined` comes for everyone who is already there. |
+| `disconnected` (code, message) | The connection has ended, also through `leave()`. |
+| `failed` (code, message) | The connection of the launch parameters could not be made. |
+| `playerJoined`, `playerLeft` (player) | Never for oneself, nor for a dedicated server. |
+| `hostChanged` (id) | Among equals, when the host has left. |
+| `state` (key, value) | A shared value is new or different. |
+| `spawned`, `removed` (object), `ownerChanged` (object, before) | For every networked object. |
 
 ## Rooms
 

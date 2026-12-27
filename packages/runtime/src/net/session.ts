@@ -5,7 +5,7 @@ import type { NetworkSettings } from '../types'
 import { serverUrl, type NetProgram } from './launch'
 import { NetObject, type NetKind, type Prediction } from './object'
 import { NetError, listRooms, openTransport, type NetTransport } from './transport'
-import type { RoomInfo } from './relay'
+import { RELAY_LIMITS, RELAY_OVERHEAD, type RoomInfo } from './relay'
 import { codecOf, NetReader, NetWriter, type NetFields, type NetPose } from './wire'
 
 /** `offline`: alone. `host`: plays and decides for everyone. `server`: decides without playing. `client`: plays on a server. `peer`: plays among equals. */
@@ -110,6 +110,12 @@ const FAULTS = 25
 const STALL = 0.15
 /** Calls kept for something that is still loading. */
 const MOST_WAITING = 256
+/** Seconds for which a message is kept that is only believed or understood once another one has arrived, and how many of them. */
+const PATIENCE = 5, MOST_EARLY = 256
+/** Messages kept while this side is loading a scene. */
+const MOST_HELD = 1024
+/** Seconds in which a player may still remove what was given to somebody else, because they had not heard of it yet. */
+const LATE = 2
 /** Steps for which the input of a player is repeated when nothing arrives. */
 const REPEAT = 12
 
@@ -117,7 +123,7 @@ interface Account { left: number; at: number }
 interface Known { /** Everything up to here has arrived. */ acked: number; sent: number; at: number; input: number }
 interface Link {
   id: number; seq: number; packets: Map<number, { list: [NetObject, number][]; at: number }>; known: Map<number, Known>
-  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; /** When they were last ready for the scene. */ readyAt: number; /** The latest delays, there and back. */ trips: number[]; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; pinged: number; sentAt: number
+  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; /** When they were last ready for the scene. */ readyAt: number; /** The latest delays, there and back. */ trips: number[]; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; /** When they last asked for everything. */ asked: number; /** Until when they are not told about the host's things, because they will ask for them. */ mute: number; /** The other side of the connection is a server that nobody plays on. */ dedicated: boolean; /** Bytes sent beyond the budget, below zero. */ debt: number; pinged: number; sentAt: number
   lost: number; arrived: number
 }
 
@@ -175,7 +181,19 @@ export class NetSession {
   /** Counts attempts to connect, so that one that was given up ends quietly. */
   private attempt = 0
   private disposed = false
-  private inbox: { from: number; data: Uint8Array; at: number }[] = []
+  private inbox: { from: number; data: Uint8Array | (() => void); at: number }[] = []
+  /** Messages for things or owners that this side does not know of yet, by object. */
+  private readonly early = new Map<number, { from: number; data: Uint8Array; until: number; refuse?: () => void }[]>()
+  /** Calls and messages that came while this side was loading the scene they are for. */
+  private held: { from: number; data: Uint8Array }[] = []
+  private replaying = false
+  /** Players who have left. Word of what they were given can come later than that. */
+  private readonly departed = new Set<number>()
+  /** `connected` has been told; before that nobody hears of the players one by one. */
+  private announced = false
+  /** What the relay still lets through, reckoned as it does it. */
+  private readonly purse: Account = { left: RELAY_LIMITS.burst, at: 0 }
+  private readonly blamed = new Set<string>()
   /** When the latest message arrives that must not overtake others. */
   private queued = 0
   private counter = 0
@@ -208,8 +226,10 @@ export class NetSession {
   get settings(): NetworkSettings { return this.world.settings }
   get stats(): NetStats {
     const links = [...this.links.values()], all = links.reduce((n, l) => n + l.lost + l.arrived, 0)
-    return { ...this.rate, rtt: this.players.get(this.hostId)?.rtt || Math.max(0, ...[...this.players.values()].map(p => p.rtt)), loss: all ? links.reduce((n, l) => n + l.lost, 0) / all : 0, objects: this.objects.size, players: this.players.size }
+    return { ...this.rate, rtt: this.delayOf(this.hostId) || Math.max(0, ...[...this.players.values()].map(p => p.rtt)), loss: all ? links.reduce((n, l) => n + l.lost, 0) / all : 0, objects: this.objects.size, players: this.players.size }
   }
+  /** Seconds to a member of the room and back. A server that nobody plays on is no player, but has one too. */
+  private delayOf(id: number): number { const t = this.links.get(id)?.trips; return t?.length ? [...t].sort((a, b) => a - b)[t.length >> 1]! : 0 }
   /** Whether messages to a player go there directly instead of over the server. */
   isDirect(player: number): boolean { return this.transport?.direct?.(player) ?? false }
   /** @internal */
@@ -275,6 +295,7 @@ export class NetSession {
     if (this.sceneHere >= 0) this.sceneHere = 1
     this.begin()
     if (o.dedicated) this.players.delete(this.id)
+    this.announced = true
     this.emit('connected')
     return this.room
   }
@@ -294,8 +315,9 @@ export class NetSession {
     const timer = setTimeout(() => this.end('timeout', 'The host does not answer', false), 15000)
     try { await welcome } finally { clearTimeout(timer) }
     if (this.transport !== transport) throw new NetError('left', 'The connection was closed')
+    this.announced = true
     this.emit('connected')
-    for (const p of this.players.values()) if (!p.isLocal) this.emit('playerJoined', p)
+    for (const p of [...this.players.values()]) if (!p.isLocal) this.emit('playerJoined', p)
   }
   /** Rooms that are open for this game. */
   rooms(url = this.address()): Promise<RoomInfo[]> { return listRooms(serverUrl(url, this.settings.port), this.world.app) }
@@ -335,6 +357,8 @@ export class NetSession {
     this.links.clear(); this.shared.clear(); this.told.clear(); this.players.clear()
     this.goneNext = null
     this.inbox = []; this.queued = 0; this.clockSamples = []
+    this.held = []; this.early.clear(); this.departed.clear(); this.announced = false
+    Object.assign(this.purse, { left: RELAY_LIMITS.burst, at: this.now() })
     this.counter = 0
     // What the server decides about cannot come along from a game somebody played alone.
     if (!this.isHost) for (const o of [...this.objects.values()]) if (!o.inScene && o.options.authority === 'server') this.drop(o, true)
@@ -343,11 +367,11 @@ export class NetSession {
     this.addPlayer(this.id, this.info)
     t.listen({
       // Clients of a server have nothing to do with each other.
-      peer: id => { if (t.mesh || this.isHost) this.link(id) },
-      left: id => this.left(id),
-      host: id => this.newHost(id),
+      peer: id => { this.departed.delete(id); if (t.mesh || this.isHost) this.link(id) },
+      left: id => this.inOrder(id, () => this.left(id)),
+      host: id => this.inOrder(id, () => this.newHost(id)),
       data: (from, data) => { this.count.in += data.length; this.count.messagesIn++; this.receiveLater(from, data) },
-      closed: (code, message) => this.end(code, message, true),
+      closed: (code, message) => { if (this.arrival) this.end(code, message, true); else this.inOrder(0, () => this.end(code, message, true)) },
     })
     for (const id of t.peers) if (t.mesh || t.host === this.id || id === t.host) this.greet(this.link(id))
     for (const o of this.objects.values()) { o.forget(); this.settle(o) }
@@ -357,7 +381,11 @@ export class NetSession {
     if (!LOOSE.has(data[0]!)) this.queued = at = Math.max(at, this.queued)
     this.inbox.push({ from, data: data.slice(), at })
   }
-  private greet(l: Link): void { this.sendTo(l.id, w => w.u8(M.Hello).u8(PROTOCOL).string(this.world.version).value(this.info)) }
+  /** Somebody going does not make undone what they have said before: that is still waiting to be read. */
+  private inOrder(from: number, happen: () => void): void {
+    if (this.inbox.some(m => typeof m.data === 'function' || !LOOSE.has(m.data[0]!))) this.inbox.push({ from, data: happen, at: this.queued = Math.max(this.now(), this.queued) }); else happen()
+  }
+  private greet(l: Link): void { this.sendTo(l.id, w => w.u8(M.Hello).u8(PROTOCOL).string(this.world.version).value(this.info).u8(this.isDedicated ? 1 : 0)) }
 
   private end(code: string, message: string, joined: boolean): void {
     const { transport, arrival } = this
@@ -369,7 +397,7 @@ export class NetSession {
     const me = this.id
     this.links.clear()
     this.goneNext = null
-    this.inbox = []
+    this.inbox = []; this.held = []; this.early.clear(); this.announced = false
     const mine: [NetObject, number][] = []
     // Things of others go, things of this player stay as if nothing had happened.
     for (const o of [...this.objects.values()]) {
@@ -380,7 +408,8 @@ export class NetSession {
     this.role = 'offline'; this.id = this.hostId = 0; this.room = ''
     this.offset = 0
     this.players.clear()
-    for (const o of this.objects.values()) { o.forget(); o.claim = null; this.settle(o) }
+    // The next game counts its owners from the beginning, too.
+    for (const o of this.objects.values()) { o.forget(); Object.assign(o, { claim: null, former: null, epoch: 0, vacant: 0, orphaned: 0, handed: false }); this.settle(o) }
     // Only now is it true for everyone who asks that nobody else decides any more.
     for (const [o, before] of mine) if (!o.removed) this.owned(o, before)
     if (arrival) arrival.reject(new NetError(code, message)); else if (joined) this.emit('disconnected', code, message)
@@ -388,7 +417,7 @@ export class NetSession {
 
   private link(id: number): Link {
     let l = this.links.get(id)
-    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, trips: [], credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
+    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, trips: [], credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, asked: -Infinity, mute: 0, dedicated: false, debt: 0, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
     return l
   }
   private addPlayer(id: number, info: Record<string, unknown>): NetPlayer {
@@ -401,12 +430,12 @@ export class NetSession {
     // Clients hear it from the host, in order with everything else.
     if (this.role === 'client') return
     this.links.delete(id)
+    this.departed.add(id)
     const player = this.players.get(id)
     this.players.delete(id)
-    this.inbox = this.inbox.filter(m => m.from !== id)
     if (this.topology === 'server') this.toAll(w => w.u8(M.Player).u16(id).u8(0))
     for (const o of [...this.objects.values()]) if (o.owner === id) this.abandon(o)
-    if (player) this.emit('playerLeft', player)
+    if (player && this.announced) this.emit('playerLeft', player)
   }
   /** Its owner is gone. */
   private abandon(o: NetObject): void {
@@ -436,7 +465,11 @@ export class NetSession {
         this.arrival = null
         arrival.resolve()
       }
-      for (const l of this.links.values()) if (this.players.has(l.id)) this.greetBack(l)
+      for (const l of this.links.values()) {
+        if (this.players.has(l.id)) this.greetBack(l)
+        // They ask for everything as soon as they hear of the new host. Telling them before that would be telling them twice.
+        l.mute = this.now() - l.asked < PATIENCE ? 0 : this.now() + 3
+      }
     } else {
       const l = this.link(id)
       // What the new host has said may have been quicker than this news.
@@ -446,7 +479,9 @@ export class NetSession {
       if (o.owner !== 0 && o.options.authority === 'owner') continue
       o.forget()
       this.settle(o)
-      if (this.isHost) this.adopt(o); else o.orphaned = this.now() + 5
+      if (!this.isHost) { o.orphaned = this.now() + 5; continue }
+      o.orphaned = 0
+      if (!held.has(o)) for (const l of this.links.values()) l.known.delete(o.id)
     }
     for (const o of [...this.objects.values()]) if (o.isAuthority && !held.has(o) && !o.removed) this.owned(o, o.owner)
     this.emit('hostChanged', id)
@@ -526,7 +561,7 @@ export class NetSession {
     const id = o.key === undefined ? this.newId() : keyed(`${kind} ${o.key}`)
     if (this.objects.has(id)) throw new Error(`There is already a "${kind}" called "${o.key}"`)
     const object = new NetObject<T>(this, id, kind, definition, definition.options ?? {})
-    object.owner = o.owner ?? (o.key === undefined ? this.id : 0)
+    object.owner = this.recipient(o.owner ?? (o.key === undefined ? this.id : 0), definition.options?.ownerLeft)
     object.data = o.data ?? null
     this.bind(object, target, o.entity ?? null, o.node ?? o.entity?.node ?? null)
     if (object.owner && object.owner !== this.id) object.handed = true
@@ -549,13 +584,19 @@ export class NetSession {
       if (network.authority === 'server') this.onlyHost(prefab)
       // Only now, because the player may have joined a game while the prefab was loading.
       const object = new NetObject<any>(this, this.newId(), prefab, {}, network)
-      object.owner = o.owner ?? this.id
+      object.owner = this.recipient(o.owner ?? this.id, network.ownerLeft)
       object.data = o.data ?? null
       object.handed = object.owner !== this.id && object.owner !== 0
       this.attach(object, e)
       o.prepare?.(e)
       this.add(object)
     })
+  }
+  /** Whoever something is made for may have left while it was loading: then the same happens as if they had left a moment later. */
+  private recipient(owner: number, ownerLeft: 'destroy' | 'keep' | undefined): number {
+    if (!owner || owner === this.id || !this.online || this.players.has(owner)) return owner
+    if (ownerLeft === 'keep') return 0
+    throw new Error(`Player ${owner} is not in the game`)
   }
   private onlyHost(what: string): void { if (this.online && !this.isHost) throw new Error(`The server decides about "${what}", so only the host can create it. Ask for it with a message or a call.`) }
   /** The networked object of an entity, or of the target given to `create`. */
@@ -587,7 +628,9 @@ export class NetSession {
     for (const b of scripts) for (const [name, spec] of Object.entries((b.constructor as { synced?: NetFields }).synced ?? {})) {
       if (owners.has(name)) { this.world.log('error', `"${name}" is synced by two scripts of "${e.name}"`, { entityId: e.id }); continue }
       owners.set(name, b); fields[name] = spec
+      if (!(name in b)) this.blame(b, `"${name}" is in \`static synced\`, but the script has no such field with a value`)
     }
+    for (const b of scripts) for (const name of Object.keys((b.constructor as { rpcs?: object }).rpcs ?? {})) if (typeof (b as unknown as Record<string, unknown>)[name] !== 'function') this.blame(b, `"${name}" is in \`static rpcs\`, but the script has no such method`)
     o.describe(fields)
     // One object that stands for all scripts.
     const target = {}
@@ -597,6 +640,20 @@ export class NetSession {
     ;(o.definition as NetKind).allow = (_, player) => scripts.every(b => b.onOwnershipRequest?.(player) ?? true)
     this.bind(o, target, e, e.node)
     if (o.options.predict) o.driver = this.prediction(scripts)
+  }
+  /** A mistake in a script, told once. */
+  private blame(b: Behaviour, what: string): void {
+    const { path } = b as unknown as { path?: string }, text = `${b.constructor.name || 'A script'}: ${what}`
+    if (this.blamed.has(text)) return
+    this.blamed.add(text)
+    this.world.log('warn', text, { path, entityId: b.entity?.id })
+  }
+  /** @internal A field holds something that cannot be sent. Everything else goes on. */
+  unsendable(o: NetObject, field: string, e: unknown): void {
+    const text = `"${field}" of "${o.entity?.name ?? o.kind}" cannot be sent: ${e instanceof Error ? e.message : String(e)}`
+    if (this.blamed.has(text) || this.blamed.size > 500) return
+    this.blamed.add(text)
+    this.world.log('error', text, o.entity ? { entityId: o.entity.id } : undefined)
   }
   private prediction(scripts: readonly Behaviour[]): Prediction | null {
     const b = scripts.find(s => s.onNetStep), spec = (b?.constructor as { input?: NetFields } | undefined)?.input
@@ -672,12 +729,14 @@ export class NetSession {
     this.sceneNumber++
     this.wanted = path
     this.leaving = true
+    this.held = []
     this.toAll(w => w.u8(M.Scene).varint(this.sceneNumber).string(path))
     return true
   }
   private follow(number: number, path: string): void {
     this.sceneNumber = number
     this.sceneHere = -1
+    this.held = []
     this.wanted = path
     this.leaving = true
     this.goneNext = new Set()
@@ -701,7 +760,7 @@ export class NetSession {
     this.objects.delete(o.id)
     if (o.target) this.byTarget.delete(o.target)
     for (const l of this.links.values()) l.known.delete(o.id)
-    for (const done of o.requests.splice(0)) done(false)
+    this.answer(o, false)
     if (o.entity) {
       this.byEntity.delete(o.entity.id)
       if (destroy && !this.kinds.has(o.kind)) this.stage?.destroy(o.entity.id)
@@ -723,20 +782,25 @@ export class NetSession {
       if (judge === this.id) { this.judge(o, this.id); return }
       this.sendTo(judge, w => w.u8(M.Request).u32(o.id))
       // The one who decides may have left meanwhile.
-      setTimeout(() => { for (const done of o.requests.splice(0)) done(o.isMine) }, 3000)
+      o.asking = setTimeout(() => this.answer(o, o.isMine), 3000)
     })
+  }
+  private answer(o: NetObject, granted: boolean): void {
+    clearTimeout(o.asking)
+    for (const done of o.requests.splice(0)) done(granted)
   }
   private judge(o: NetObject, player: number): void {
     const { transfer } = o.options
     const yes = transfer === 'free' || (transfer === 'request' && (this.guard(() => o.definition.allow?.(o, player) ?? true) ?? false))
     if (yes) { this.give(o, player); return }
-    if (player === this.id) for (const done of o.requests.splice(0)) done(false)
+    if (player === this.id) this.answer(o, false)
     else this.sendTo(player, w => w.u8(M.Denied).u32(o.id))
   }
   /** @internal */
   give(o: NetObject, player: number): void {
     if (!(this.topology === 'server' ? this.isHost : o.isAuthority)) { this.world.log('warn', 'Only the owner or the host can hand something over'); return }
     if (o.owner === player) return
+    if (player && player !== this.id && this.online && !this.players.has(player)) { this.world.log('warn', `Player ${player} is not in the game`); return }
     const before = o.owner
     // Whoever takes over has to know the thing, even if it is far away from them.
     o.handed = player !== 0 && player !== this.id && !this.links.get(player)?.known.has(o.id)
@@ -745,15 +809,41 @@ export class NetSession {
   }
   private tellOwner(o: NetObject, before = 0): void { for (const l of this.links.values()) if (l.known.has(o.id) || o.inScene || l.id === o.owner || l.id === before) this.sendTo(l.id, w => w.u8(M.Owner).u32(o.id).u16(o.owner).u8(o.epoch)) }
   private setOwner(o: NetObject, owner: number, epoch: number): void {
-    const before = o.owner, held = o.isAuthority
+    const before = o.owner, held = o.isAuthority, { holder } = o
     if (epoch !== o.epoch) this.restart(o)
     o.owner = owner; o.epoch = epoch; o.orphaned = o.vacant = 0; o.claim = null; o.leash = -1
     if (owner === this.id) o.handed = false
-    if (!held || !o.isAuthority) o.forget()
+    // Only another one who moves it counts on a clock of their own.
+    if (o.holder !== holder) {
+      o.former = { player: holder, until: this.now() + LATE }
+      // What has arrived but was still to be shown would not be told again.
+      if (o.remote && !o.raw && !o.isAuthority && o.sampled) { o.finish(); if (o.entity) this.stage?.teleport(o.entity.id, o.pose, true) }
+      o.forget()
+    }
     this.settle(o)
     if (!held && o.isAuthority) this.adopt(o)
-    if (o.isMine) for (const done of o.requests.splice(0)) done(true)
+    if (o.isMine) this.answer(o, true)
     if (before !== owner) this.owned(o, before)
+    this.catchUp(o.id)
+  }
+  /** Keeps a message until the one arrives that explains it. */
+  private postpone(id: number, from: number, data: Uint8Array, refuse?: () => void): void {
+    let list = this.early.get(id), n = 0
+    for (const l of this.early.values()) n += l.length
+    if (n >= MOST_EARLY) { refuse?.(); return }
+    if (!list) this.early.set(id, list = [])
+    list.push({ from, data, refuse, until: this.now() + PATIENCE })
+  }
+  /** Something is known now, or belongs to somebody else: what they have said about it already counts from now on. */
+  private catchUp(id: number): void {
+    const list = this.early.get(id), o = this.objects.get(id)
+    if (!list || !o) return
+    const i = list.findIndex(m => m.from === o.holder || m.from === this.hostId)
+    if (i < 0) return
+    const [m] = list.splice(i, 1)
+    if (!list.length) this.early.delete(id)
+    this.handle(m!.from, m!.data)
+    this.catchUp(id)
   }
   private owned(o: NetObject, before: number): void { this.guard(() => o.definition.owned?.(o)); this.emit('ownerChanged', o, before) }
   /** This side speaks for it from now on, without knowing who has heard of it. */
@@ -805,10 +895,23 @@ export class NetSession {
   update(): void {
     if (!this.online) return
     const now = this.now()
+    if (this.held.length && !this.wanted) {
+      const { held } = this
+      this.held = []
+      this.replaying = true
+      for (const m of held) this.handle(m.from, m.data)
+      this.replaying = false
+    }
+    for (const [id, list] of this.early) {
+      const rest = list.filter(m => m.until > now)
+      if (rest.length === list.length) continue
+      for (const m of list) if (m.until <= now) m.refuse?.()
+      if (rest.length) this.early.set(id, rest); else this.early.delete(id)
+    }
     if (this.inbox.length) {
       // Messages that came in while others are being handled wait for the next frame.
       const ready = this.inbox.filter(m => m.at <= now)
-      if (ready.length) { this.inbox = this.inbox.filter(m => m.at > now); for (const m of ready.sort((a, b) => a.at - b.at)) this.handle(m.from, m.data) }
+      if (ready.length) { this.inbox = this.inbox.filter(m => m.at > now); for (const m of ready.sort((a, b) => a.at - b.at)) { if (!this.transport) break; if (typeof m.data === 'function') m.data(); else this.handle(m.from, m.data) } }
     }
     if (!this.online) return
     const time = this.time, gap = 1 / this.settings.sendRate, least = this.settings.interpolation, dt = now - this.lastUpdate
@@ -891,7 +994,7 @@ export class NetSession {
     if (this.isHost) this.serve(l, this.count.out - before)
   }
   private snapshot(l: Link, now: number, time: number, view: { x: number; y: number; z: number } | null): void {
-    const due: { o: NetObject; k: Known; rank: number }[] = [], rtt = this.players.get(l.id)?.rtt ?? 0.1
+    const due: { o: NetObject; k: Known; rank: number }[] = [], rtt = this.delayOf(l.id) || 0.1, quiet = l.mute > now
     if (l.scene === this.sceneNumber && this.sceneHere === this.sceneNumber) for (const o of this.objects.values()) {
       if (o.raw) continue
       if (!this.speaksFor(o, l)) {
@@ -901,7 +1004,11 @@ export class NetSession {
       let k = l.known.get(o.id)
       const near = this.relevant(o, l, !!k)
       if (!near) { if (k) { l.known.delete(o.id); this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(0)) } continue }
-      if (!k) { this.introduce(l, o); continue }
+      if (!k) {
+        // What is too much for the relay now is told a little later. Nobody may be thrown out for it.
+        if (!(quiet && o.owner !== this.id) && this.allowance() > RELAY_LIMITS.burst / 2) this.introduce(l, o)
+        continue
+      }
       const newest = o.newest(), input = o.driver && o.owner === l.id ? o.driver.done : 0
       if (newest <= k.acked && input === k.input) continue
       const waited = now - k.at
@@ -914,7 +1021,10 @@ export class NetSession {
     }
     if (!due.length && !l.owe && now - l.sentAt < 0.25) return
     due.sort((a, b) => b.rank - a.rank)
-    let left = this.settings.maxBytes / this.settings.sendRate, n = 0
+    // The last message may be too much; the next ones make up for it.
+    let left = this.budget(l.id) / this.settings.sendRate + l.debt, n = 0
+    l.debt = Math.min(0, left)
+    if (left <= 0) return
     do {
       const w = this.writer, list: [NetObject, number][] = []
       w.rewind(0)
@@ -935,13 +1045,31 @@ export class NetSession {
       }
       l.packets.set(l.seq, { list, at: now })
       const data = w.done()
-      left -= data.length
+      left -= data.length + RELAY_OVERHEAD
       this.post(l.id, false, data)
     } while (n < due.length && left > 0)
+    l.debt = Math.min(0, left)
     l.owe = false; l.sentAt = now
     // Whatever is not confirmed after this long has been lost; it is sent again because `acked` has not moved.
     for (const [seq, p] of l.packets) { if (now - p.at < 2) break; l.packets.delete(seq); l.lost++ }
     if (l.lost + l.arrived > 400) { l.lost /= 2; l.arrived /= 2 }
+  }
+
+  /** Bytes per second for a member. Among equals the relay counts what a player sends to all the others together. */
+  private budget(id: number): number {
+    const { maxBytes } = this.settings
+    if (this.topology !== 'peer' || this.isHost || this.isDirect(id)) return maxBytes
+    let relayed = 0
+    for (const other of this.links.keys()) if (!this.isDirect(other)) relayed++
+    return Math.min(maxBytes, RELAY_LIMITS.rate * 0.75 / Math.max(1, relayed))
+  }
+  /** Bytes the relay would still take from this side at once. */
+  private allowance(): number {
+    // The host may say as much to each as others may to one.
+    const share = this.isHost ? this.links.size + 1 : 1, now = this.now()
+    this.purse.left = Math.min(RELAY_LIMITS.burst * share, this.purse.left + (now - this.purse.at) * RELAY_LIMITS.rate * share)
+    this.purse.at = now
+    return this.purse.left
   }
 
   // --- Prediction -----------------------------------------------------------------------------------------------------------------------------
@@ -1049,6 +1177,7 @@ export class NetSession {
     if (data.length > MOST_MESSAGE) { this.world.log('error', `Network: a message of ${Math.round(data.length / 1024)} KB is too big and was not sent`); return }
     this.count.out += data.length; this.count.messagesOut++
     if (!reliable && this.simulate.loss && Math.random() < this.simulate.loss) return
+    if (!this.isDirect(to)) { this.allowance(); this.purse.left -= data.length + 3 + RELAY_OVERHEAD }
     this.transport?.send(to, reliable, data)
   }
 
@@ -1057,7 +1186,7 @@ export class NetSession {
     const l = this.links.get(from)
     // Left while the message was waiting, or a stranger.
     if (!l || !this.transport) return
-    try { this.read(l, new NetReader(data)) } catch (e) {
+    try { this.read(l, new NetReader(data), data) } catch (e) {
       l.faults++
       if (l.faults === 1) this.world.log('warn', `Network: a message from player ${from} could not be understood (${e instanceof Error ? e.message : String(e)})`)
       if (l.faults > FAULTS && this.isHost) this.kick(from, 'Your messages cannot be understood')
@@ -1066,18 +1195,20 @@ export class NetSession {
   /** Whether a message about the whole game comes from somebody who may say so. */
   private fromHost(l: Link): boolean { return l.id === this.hostId }
 
-  private read(l: Link, r: NetReader): void {
+  private read(l: Link, r: NetReader, data: Uint8Array): void {
     const kind = r.u8() as M, server = this.topology === 'server' && this.isHost
     // Nobody is heard before they have introduced themselves.
     if (kind !== M.Hello && kind !== M.Welcome && kind !== M.Ping && kind !== M.Pong && kind !== M.Ready && kind !== M.Scene && !this.met(l.id)) return
+    // Whoever is quicker may already talk about a scene that is still being loaded here. Only what is said once has to be kept.
+    if (this.wanted && !this.arrival && (kind === M.Call || (kind === M.Event && data[5] === 1))) { if (this.held.length < MOST_HELD) this.held.push({ from: l.id, data }); return }
     switch (kind) {
       case M.Hello: this.hello(l, r); return
       case M.Welcome: if (this.fromHost(l)) this.welcome(l, r); return
       case M.Player: {
         if (!this.fromHost(l)) return
         const id = r.u16()
-        if (r.u8()) { const p = this.addPlayer(id, record(r.value())); if (!this.arrival) this.emit('playerJoined', p) }
-        else { const p = this.players.get(id); this.players.delete(id); if (p) this.emit('playerLeft', p) }
+        if (r.u8()) { const p = this.addPlayer(id, record(r.value())); if (this.announced) this.emit('playerJoined', p) }
+        else { const p = this.players.get(id); this.players.delete(id); if (p && this.announced) this.emit('playerLeft', p) }
         return
       }
       case M.Ready: {
@@ -1090,16 +1221,22 @@ export class NetSession {
       }
       case M.Ask: {
         const id = r.u32()
+        if (!id) l.asked = this.now()
         if (this.isHost && !this.serve(l, 64)) return
         if (id) { l.known.delete(id); const o = this.objects.get(id); if (o) this.tellHolder(l, o); return }
         // Only a new host among equals is asked for everything.
         if (!this.isHost || server || !this.spend(l.answers, 1, 1, ANSWERS)) return
-        l.known.clear()
+        l.known.clear(); l.mute = 0
         this.tellShared(l)
         if (l.scene !== this.sceneNumber) this.sendTo(l.id, w => w.u8(M.Scene).varint(this.sceneNumber).string(this.wanted || this.world.scenePath))
         return
       }
-      case M.Scene: if (this.fromHost(l) && !this.isHost) this.follow(r.varint(), r.string()); return
+      case M.Scene: {
+        const number = r.varint(), path = r.string()
+        // It is said again to whoever seems to have missed it.
+        if (this.fromHost(l) && !this.isHost && (number !== this.sceneNumber || path !== (this.wanted || this.world.scenePath))) this.follow(number, path)
+        return
+      }
       case M.Spawn: this.spawned(l, r); return
       case M.Despawn: {
         const id = r.u32(), forGood = r.u8() === 1, o = this.objects.get(id)
@@ -1108,25 +1245,36 @@ export class NetSession {
           if (this.arrival) { (this.goneNext ??= new Set()).add(id); return }
           this.goneNext?.add(id)
         }
-        if (!o) { if (forGood && id >= 0x80000000 && this.fromHost(l)) this.gone.add(id); return }
-        if (o.holder !== l.id && !this.fromHost(l)) return
+        if (!o) { if (forGood && id >= 0x80000000 && this.fromHost(l)) this.gone.add(id); else if (forGood && this.role === 'peer' && id < 0x80000000) this.postpone(id, l.id, data); return }
+        if (o.holder !== l.id && !this.fromHost(l)) {
+          // They had not heard yet that it belongs to somebody else. For them it is gone, so it is for everyone.
+          const late = server && o.former?.player === l.id && this.now() < o.former.until
+          // It may have become theirs, and only the one who had it has not said so yet.
+          if (!late && forGood && this.role === 'peer') this.postpone(id, l.id, data)
+          // Whoever has removed something that is not theirs gets it back.
+          if (!late) { if (server) l.known.delete(id); return }
+        }
         if (server) this.remove(o, true); else { if (o.inScene && forGood) this.gone.add(id); this.drop(o, true) }
         return
       }
       case M.Owner: {
         const o = this.objects.get(r.u32()), owner = r.u16(), epoch = r.u8()
-        if (!o || server || (o.holder !== l.id && !this.fromHost(l))) return
+        if (!o || server) return
+        if (o.holder !== l.id && !this.fromHost(l)) { if (this.role === 'peer' && newer(epoch, o.epoch)) this.postpone(o.id, l.id, data); return }
         // Among equals an old message can come after a newer one of somebody else.
         if (this.role !== 'client' && !newer(epoch, o.epoch) && !(this.fromHost(l) && (untouched(o) || (epoch === o.epoch && !o.isMine)))) return
         const { claim } = o
         if (claim && claim.owner === owner && claim.epoch === epoch) this.take(o, claim); else this.setOwner(o, owner, epoch)
+        // Whoever gave it away had not heard yet that they are gone.
+        if (!o.removed && o.owner === owner && this.role === 'peer' && this.departed.has(owner)) this.abandon(o)
+        if (o.removed) return
         // Whoever has only just come does not know yet whose word counts, and would not have believed it.
         for (const k of this.links.values()) if (k !== l && this.now() - k.readyAt < 5) this.tellHolder(k, o)
         return
       }
       case M.Request: { const o = this.objects.get(r.u32()); if (o && (server || o.isAuthority)) this.judge(o, l.id); return }
-      case M.Denied: { const o = this.objects.get(r.u32()); if (o) for (const done of o.requests.splice(0)) done(false); return }
-      case M.Call: this.called(l, r, server); return
+      case M.Denied: { const o = this.objects.get(r.u32()); if (o) this.answer(o, false); return }
+      case M.Call: this.called(l, r, server, data); return
       case M.Event: {
         let from = r.u16(); const to = r.u16(), reliable = r.u8() === 1, name = r.string(), value = r.value()
         // Only a server may speak in the name of others.
@@ -1151,7 +1299,9 @@ export class NetSession {
 
   private ready(l: Link, scene: number): void {
     l.scene = scene; l.later = -1; l.known.clear()
-    if (!this.isHost || scene !== this.sceneNumber) return
+    if (!this.isHost) return
+    // The one who called for this scene, or for the next one, is not there any more.
+    if (scene !== this.sceneNumber) { if (this.topology === 'peer') this.sendTo(l.id, w => w.u8(M.Scene).varint(this.sceneNumber).string(this.wanted || this.world.scenePath)); return }
     l.readyAt = this.now()
     // What has happened to the things of the scene while somebody was still loading it. Their new owners are not believed without the host.
     for (const o of this.objects.values()) this.tellHolder(l, o)
@@ -1162,6 +1312,7 @@ export class NetSession {
 
   private hello(l: Link, r: NetReader): void {
     const protocol = r.u8(), version = r.string(), from = r.left, said = record(r.value()), info = from - r.left > MOST_INFO ? {} : said
+    l.dedicated = r.left > 0 && r.u8() === 1 && this.fromHost(l)
     const known = this.players.get(l.id)
     // The host has judged what it was told first.
     if (known) { if (!this.isHost) known.info = info; else if (this.spend(l.answers, 1, 1, ANSWERS)) this.greetBack(l); if (this.sceneHere >= 0) this.sendTo(l.id, w => w.u8(M.Ready).varint(this.sceneHere)); return }
@@ -1169,7 +1320,7 @@ export class NetSession {
       const refusal = protocol !== PROTOCOL || version !== this.world.version ? `This game needs version ${this.world.version}` : this.guard(() => this.onJoin?.(info, l.id) ?? '') ?? 'The host could not decide'
       if (refusal) { this.kick(l.id, refusal); return }
     }
-    const player = this.addPlayer(l.id, info)
+    const player = l.dedicated ? null : this.addPlayer(l.id, info)
     if (this.isHost) {
       this.greetBack(l)
       if (this.topology === 'server') for (const id of this.links.keys()) if (id !== l.id && this.players.has(id)) this.sendTo(id, w => w.u8(M.Player).u16(l.id).u8(1).value(info))
@@ -1177,7 +1328,7 @@ export class NetSession {
     if (this.sceneHere >= 0) this.sendTo(l.id, w => w.u8(M.Ready).varint(this.sceneHere))
     // Among equals everybody introduces themselves to everybody; whoever was there first answers.
     if (this.topology === 'peer' && l.id > this.id) this.greet(l)
-    if (!this.arrival) this.emit('playerJoined', player)
+    if (player && this.announced) this.emit('playerJoined', player)
   }
   /** Tells a newcomer how things are. What is shared goes ahead in messages of its own, since together it could be too big. */
   private greetBack(l: Link): void {
@@ -1220,7 +1371,7 @@ export class NetSession {
     // The one in the middle: an answer that only waited because one of the two pages was busy says nothing about the way.
     l.trips.push(rtt)
     if (l.trips.length > 7) l.trips.shift()
-    if (player) player.rtt = [...l.trips].sort((a, b) => a - b)[l.trips.length >> 1]!
+    if (player) player.rtt = this.delayOf(l.id)
     if (l.id !== this.hostId || this.isHost) return
     this.clockSamples.push({ rtt, offset: theirs + rtt / 2 - now })
     if (this.clockSamples.length > 12) this.clockSamples.shift()
@@ -1272,6 +1423,7 @@ export class NetSession {
       if (this.madeBy(l.id) >= MOST_PEER_OBJECTS) return
     }
     this.make(id, owner, epoch, schema, time, kind, data, rest.slice(), l.id)
+    this.catchUp(id)
     const made = this.objects.get(id)
     if (made && this.role !== 'client' && owner === 0 && !this.fromHost(l)) made.orphaned = this.now() + 5
   }
@@ -1280,6 +1432,7 @@ export class NetSession {
   /** Lets somebody have what they have announced as theirs. */
   private take(o: NetObject, c: NonNullable<NetObject['claim']>): void {
     this.setOwner(o, c.owner, c.epoch)
+    if (o.removed || o.owner !== c.owner) return
     if (o.raw) { o.raw = c.rest; o.sampled = c.time } else if (!o.isAuthority) this.apply(o, c.rest, c.time, c.schema, 0)
   }
   private make(id: number, owner: number, epoch: number, schema: number, time: number, kind: string, data: unknown, raw: Uint8Array, from: number): void {
@@ -1401,15 +1554,16 @@ export class NetSession {
   /** Puts a client's thing back to where the server saw it last. */
   private reset(o: NetObject, player: number, to: NetPose): void { this.sendTo(player, w => w.u8(M.Call).u16(this.id).u16(player).u32(o.id).string('\0place').value([to.x, to.y, to.z])) }
 
-  private called(l: Link, r: NetReader, server: boolean): void {
-    const from = r.u16(), to = r.u16(), o = this.objects.get(r.u32()), method = r.string(), args = r.value()
+  private called(l: Link, r: NetReader, server: boolean, data: Uint8Array): void {
+    const from = r.u16(), to = r.u16(), id = r.u32(), o = this.objects.get(id), method = r.string(), args = r.value()
     if (!Array.isArray(args)) throw new RangeError('A call without a list of arguments')
-    if (!o) return
-    const run = (o: NetObject) => this.carryOut(l, o, this.role === 'client' ? from : l.id, to, method, args, r.size, server)
+    // It was made in the same moment and is told about next.
+    if (!o) { if (this.replaying) this.postpone(id, l.id, data); return }
+    const run = (o: NetObject) => this.carryOut(l, o, this.role === 'client' ? from : l.id, to, method, args, r.size, server, data)
     // Its scripts are still loading, or have not begun yet.
     if (o.waiting) { if (o.waiting.length < MOST_WAITING) o.waiting.push(run) } else run(o)
   }
-  private carryOut(l: Link, o: NetObject, from: number, to: number, method: string, args: unknown[], size: number, server: boolean): void {
+  private carryOut(l: Link, o: NetObject, from: number, to: number, method: string, args: unknown[], size: number, server: boolean, data: Uint8Array): void {
     if (method === '\0place') {
       if (this.role !== 'client' || !o.isMine || !o.node) return
       const [x, y, z] = args.map(Number) as [number, number, number]
@@ -1421,7 +1575,12 @@ export class NetSession {
     const rule = this.ruleOf(o, method)
     if (this.role !== 'client') {
       const may = rule && (rule.from === 'anyone' || from === this.hostId || (rule.from === 'owner' && (from === o.owner || from === o.holder)))
-      if (!may) { this.world.log('warn', `Network: player ${from} may not call "${method}"`); return }
+      if (!may) {
+        const refuse = () => this.world.log('warn', `Network: player ${from} may not call "${method}"`)
+        // Perhaps it has just become theirs, and only the one who had it has not said so yet.
+        if (rule?.from === 'owner' && this.role === 'peer' && o.epoch !== o.refused) this.postpone(o.id, l.id, data, () => { o.refused = o.epoch; refuse() }); else refuse()
+        return
+      }
     }
     if (!rule) return
     // Whom it is for is not up to whoever sends it.

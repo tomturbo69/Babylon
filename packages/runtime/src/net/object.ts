@@ -107,6 +107,9 @@ export class NetObject<T extends object = any> {
   /** @internal Somebody says it is theirs now; whoever had it has not confirmed that yet. */
   claim: { owner: number; epoch: number; rest: Uint8Array; time: number; schema: number } | null = null
   /** @internal Session time until which such a claim is believed, because its owner has just gone. */ vacant = 0
+  /** @internal Who had it last, and until when they may not know that. */ former: { player: number; until: number } | null = null
+  /** @internal With this owner, somebody else's calls have been refused for good. */ refused = -1
+  /** @internal */ asking: ReturnType<typeof setTimeout> | undefined
   /** @internal Metres a player may still move it, on a server that watches the speed. */ leash = -1
   /** The moment that is being shown. */
   private playing = 0
@@ -160,9 +163,11 @@ export class NetObject<T extends object = any> {
   collect(now: number, next: () => number): void {
     let version = 0
     for (const f of this.fields) {
-      const v = f === this.place ? this.look() : (this.target as Record<string, unknown> | null)?.[f.name]
-      if (v === undefined || (f.value !== undefined && (f.codec.same ? f.codec.same(f.value, v) : f.value === v))) continue
-      f.value = f.codec.copy ? f.codec.copy(v) : v
+      const v: unknown = f === this.place ? this.look() : (this.target as Record<string, unknown> | null)?.[f.name]
+      try {
+        if (v === undefined || (f.value !== undefined && (f.codec.same ? f.codec.same(f.value, v) : f.value === v))) continue
+        f.value = f.codec.copy ? f.codec.copy(v) : v
+      } catch (e) { this.session.unsendable(this, f.name, v === null ? 'it is null, and this type needs a value' : e); continue }
       f.version = version ||= next()
       f.time = now
     }
@@ -198,7 +203,9 @@ export class NetObject<T extends object = any> {
     if (values && !judge!(values)) return
     const since = then - this.sampled
     this.every ||= gap
-    if (this.sampled && since > 0 && since < gap * 5) this.every += (since - this.every) * 0.1
+    // A long pause says nothing about a thing that stands still. One that moves was told about as often as there was room for it.
+    const p = this.place?.value as NetPose | undefined, moving = !!p && Math.abs(p.vx) + Math.abs(p.vy) + Math.abs(p.vz) > 0.05
+    if (this.sampled && since > 0 && since < (moving ? Math.max(gap * 5, 0.6) : gap * 5)) this.every += (since - this.every) * 0.1
     gap = Math.max(gap, this.every)
     for (const [f, v] of news) {
       if (values && !(f.name in values)) continue
@@ -244,15 +251,22 @@ export class NetObject<T extends object = any> {
       const v = f.track.at(time)
       if (v === undefined) continue
       if (f !== this.place) { const target = this.target as Record<string, unknown> | null; if (target) target[f.name] = v; continue }
-      const p = v as NetPose, { node, pose } = this
-      jumped = p.warp !== pose.warp
-      Object.assign(pose, p)
-      this.warps = p.warp
-      if (!node) continue
-      node.position.copyFromFloats(p.x, p.y, p.z)
-      if (this.options.transform === 'full') this.session.turn(node, p)
+      jumped = this.stand(v as NetPose)
     }
     return jumped
+  }
+  private stand(p: NetPose): boolean {
+    const { node, pose } = this, jumped = p.warp !== pose.warp
+    Object.assign(pose, p)
+    this.warps = p.warp
+    if (!node) return jumped
+    node.position.copyFromFloats(p.x, p.y, p.z)
+    if (this.options.transform === 'full') this.session.turn(node, p)
+    return jumped
+  }
+  /** @internal Shows at once what has arrived so far. */
+  finish(): void {
+    for (const f of this.fields) if (f.track && f.value !== undefined) { if (f === this.place) this.stand(f.value as NetPose); else this.put(f, f.value, false) }
   }
   /** @internal The latest known place, for whoever takes over. */
   forget(): void { for (const f of this.fields) { f.track?.clear(); f.time = 0 } this.lag = -1; this.sampled = this.playing = this.every = 0 }

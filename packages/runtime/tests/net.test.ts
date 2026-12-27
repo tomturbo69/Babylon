@@ -7,7 +7,7 @@ import { AssetSource } from '../src/assets'
 import { Behaviour, type Entity } from '../src/behaviour'
 import { createEntity, defaultNetwork, defaultPhysics, defaultSettings } from '../src/defaults'
 import { parseLaunch, serverUrl } from '../src/net/launch'
-import { NetError, registerNetTransport } from '../src/net/transport'
+import { NetError, openTransport, registerNetTransport } from '../src/net/transport'
 import type { NetObject } from '../src/net/object'
 import type { NetHostOptions } from '../src/net/session'
 import { NetReader, NetWriter, NET_TYPES, mixPose, poseCodec, restingPose } from '../src/net/wire'
@@ -32,6 +32,19 @@ const SCRIPTS: Record<string, string> = {
     cheer(who) { calls.push(this.net.id + ' hears ' + who) }
     score(n) { calls.push('server ' + this.net.id + ' counts ' + n + ' from ' + this.net.sender) }
   }`,
+  'Assets/Aims.ts': `export default class Aims extends Behaviour { static synced = { aim: 'vec3', shots: 'u8' }; aim = new Vector3(0, 0, 0); shots = 0 }`,
+  'Assets/Typo.ts': `export default class Typo extends Behaviour { static synced = { helth: 'u8' }; static rpcs = { fire: 'all' }; health = 1 }`,
+  'Assets/Made.ts': `export default class Made extends Behaviour { static rpcs = { here: 'others' }; here() { calls.push(this.net.id + ' made here') } }`,
+  'Assets/Match.ts': `export default class Match extends Behaviour {
+    static rpcs = { begin: 'all' }
+    onStart() {
+      this.onCleanup(this.net.receive('count', n => calls.push(this.net.id + ' hears ' + n)))
+      if (!this.net.isHost) return
+      this.rpc('begin'); this.net.send('count', 3)
+      void this.net.spawn('Assets/Made.prefab.json').then(e => e.net.call('here'))
+    }
+    begin() { calls.push(this.net.id + ' begins') }
+  }`,
   /** Moved by the server, predicted by its player. */
   'Assets/Ball.ts': `export default class Ball extends Behaviour {
     static input = { x: 'signed', z: 'signed' }
@@ -46,6 +59,10 @@ const at = (x: number, y: number, z: number) => ({ position: { x, y, z } })
 const prefab = (e: EntityDef) => ({ formatVersion: 1, name: e.name, entities: [e] })
 const FILES: Record<string, unknown> = {
   'Assets/Walker.prefab.json': prefab(createEntity({ id: 'w', name: 'Walker', components: { network: net(), scripts: [{ src: 'Assets/Walker.ts' }] } })),
+  'Assets/Aims.prefab.json': prefab(createEntity({ id: 'a', name: 'Aims', components: { network: net(), scripts: [{ src: 'Assets/Aims.ts' }] } })),
+  'Assets/Typo.prefab.json': prefab(createEntity({ id: 'y', name: 'Typo', components: { network: net(), scripts: [{ src: 'Assets/Typo.ts' }] } })),
+  'Assets/Made.prefab.json': prefab(createEntity({ id: 'm', name: 'Made', components: { network: net(), scripts: [{ src: 'Assets/Made.ts' }] } })),
+  'Assets/Match.scene.json': { formatVersion: 1, name: 'Match', entities: [createEntity({ id: 'match', name: 'Match', components: { network: net(), scripts: [{ src: 'Assets/Match.ts' }] } })] },
   'Assets/Fast.prefab.json': prefab(createEntity({ id: 'f', name: 'Fast', components: { network: net({ maxSpeed: 10 }), scripts: [{ src: 'Assets/Walker.ts' }] } })),
   'Assets/Near.prefab.json': prefab(createEntity({ id: 'n', name: 'Near', components: { network: net({ range: 50 }) } })),
   'Assets/Checked.prefab.json': prefab(createEntity({ id: 'c', name: 'Checked', components: { network: net({ maxSpeed: 10 }) } })),
@@ -67,12 +84,25 @@ FILES['Assets/Main.scene.json'] = scene()
 FILES['Assets/Third.scene.json'] = { ...scene(), name: 'Third' }
 
 let clock = 1000, worlds: World[] = [], logs: string[] = []
+/** Pages that stand still. */
+const frozen = new Set<World>()
+/** Milliseconds from one player to another on `lines:`, where every pair has a connection of its own and only that keeps the order. */
+let way = (_from: number, _to: number): number => 0
+const lines = new Map<string, { at: number; arrive: () => void }[]>()
+const deliver = () => { for (const l of lines.values()) while (l.length && l[0]!.at <= clock) l.shift()!.arrive() }
+registerNetTransport('lines', async o => {
+  const t = await openTransport({ ...o, url: `local:${o.url}` }), listen = t.listen.bind(t)
+  const later = (from: number, arrive: () => void) => { const key = `${o.url} ${from}>${t.id}`; (lines.get(key) ?? lines.set(key, []).get(key)!).push({ at: clock + way(from, t.id), arrive }) }
+  t.listen = e => listen({ ...e, peer: id => later(id, () => e.peer(id)), left: id => later(id, () => e.left(id)), host: id => later(id, () => e.host(id)), data: (from, d) => { const copy = d.slice(); later(from, () => e.data(from, copy)) } })
+  return t
+})
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
 /** Everybody plays for so many seconds. */
 async function run(seconds: number, each?: () => void) {
   for (let t = 0; t < seconds * 60; t++) {
     clock += 1000 / 60
-    for (const w of worlds) w.tick()
+    deliver()
+    for (const w of worlds) if (!frozen.has(w)) w.tick()
     each?.()
     await settle()
     // Prefabs are read and scripts are imported outside of the virtual time.
@@ -93,8 +123,8 @@ async function player(settings: Partial<NetworkSettings> = {}): Promise<World> {
 }
 let room = 0
 /** A host and others who have joined. */
-async function game(others: number, o: NetHostOptions = {}, settings: Partial<NetworkSettings> = {}): Promise<World[]> {
-  const url = `local:${++room}`, all: World[] = []
+async function game(others: number, o: NetHostOptions = {}, settings: Partial<NetworkSettings> = {}, scheme = 'local'): Promise<World[]> {
+  const url = `${scheme}:${++room}`, all: World[] = []
   for (let i = 0; i <= others; i++) all.push(await player(settings))
   await run(0.1)
   const code = await playing(all[0]!.net.host({ url, info: { name: 'P1' }, ...o }))
@@ -118,7 +148,7 @@ beforeAll(async () => {
   const wasm = readFileSync('node_modules/@babylonjs/havok/lib/esm/HavokPhysics.wasm')
   await loadHavok(wasm.buffer.slice(wasm.byteOffset, wasm.byteOffset + wasm.byteLength) as ArrayBuffer)
 })
-beforeEach(() => { calls.length = 0; logs = []; worlds = []; vi.spyOn(performance, 'now').mockImplementation(() => clock) })
+beforeEach(() => { frozen.clear(); lines.clear(); way = () => 0; calls.length = 0; logs = []; worlds = []; vi.spyOn(performance, 'now').mockImplementation(() => clock) })
 afterEach(() => { for (const w of worlds) w.dispose(); vi.restoreAllMocks() })
 
 describe('starting', () => {
@@ -977,3 +1007,170 @@ describe('what a third review has found', () => {
     expect(a.net.players.get(2)!.rtt).toBeLessThan(usual + 0.03)
   })
 })
+
+const named = (w: World, name: string) => [...w.net.objects.values()].find(o => o.entity?.name === name)
+const state = (w: World, name: string) => { const o = named(w, name); return o ? [o.owner, o.epoch, Math.round(o.node!.position.x)] : null }
+describe('what comes late or out of turn', () => {
+  it.each(['server', 'peer'] as const)('the last words of a player who leaves are heard (%s)', async topology => {
+    const [a, b] = await game(1, { topology }) as [World, World], heard: unknown[] = []
+    a.net.receive('m', d => heard.push(d))
+    b.net.send('m', 1); await run(0.2)
+    b.net.send('m', 2); await settle(); b.net.leave(); await settle(); await run(0.3)
+    expect(heard).toEqual([1, 2])
+    expect([...a.net.players.keys()]).toEqual([1])
+  })
+  it('something given away with the last breath arrives, even at a page that stood still', async () => {
+    const [a, b, c] = await game(2, { topology: 'peer' }) as [World, World, World]
+    // For a while the host repeats to newcomers what belongs to whom.
+    await run(6)
+    await playing(named(b, 'Box')!.requestOwnership()); await run(0.5)
+    frozen.add(c); await run(0.05)
+    named(b, 'Box')!.giveTo(3); await run(0.1); b.net.leave(); await run(0.3)
+    frozen.clear(); await run(6)
+    expect([a, c].map(w => state(w, 'Box'))).toEqual([[3, 2, -3], [3, 2, -3]])
+    expect(named(c, 'Box')!.isMine).toBe(true)
+  })
+  it('among equals the word of a new owner counts, even if it is quicker than that of the one before', async () => {
+    way = (from, to) => (from === 1 && to === 2 ? 400 : 50)
+    const all = await game(2, { topology: 'peer' }, {}, 'lines')
+    await run(3)
+    expect(await playing(named(all[2]!, 'Box')!.requestOwnership())).toBe(true)
+    script(named(all[2]!, 'Box')); named(all[2]!, 'Box')!.destroy(); await run(3)
+    expect(all.map(w => state(w, 'Box'))).toEqual([null, null, null])
+  })
+  it('two quick changes of owner end in the same way everywhere', async () => {
+    way = (from, to) => (from === 1 && to === 4 ? 400 : 50)
+    const all = await game(3, { topology: 'peer' }, {}, 'lines')
+    await run(6)
+    await playing(named(all[1]!, 'Box')!.requestOwnership()); named(all[1]!, 'Box')!.giveTo(3); await run(2)
+    named(all[2]!, 'Box')!.node!.position.x = 33; await run(3)
+    expect(all.map(w => state(w, 'Box'))).toEqual(Array(4).fill([3, 2, 33]))
+  })
+  it('a call right after taking something over is carried out by everybody', async () => {
+    way = (from, to) => (from === 1 && to === 2 ? 400 : 50)
+    const all = await game(2, { topology: 'peer' }, {}, 'lines')
+    const e = await spawn(all[0]!, 'Assets/Walker.prefab.json'); await run(3)
+    ;(e.net as any).options.transfer = 'free'
+    expect(await playing(twin(all[2]!, e)!.requestOwnership())).toBe(true)
+    twin(all[2]!, e)!.call('cheer', 'x'); await run(2)
+    expect([...calls].sort()).toEqual(['1 hears x', '2 hears x', '3 hears x'])
+    expect(logs).toEqual([])
+  })
+  it('what a client removes while the server gives it to somebody else is gone for everyone', async () => {
+    way = () => 150
+    const all = await game(2, { topology: 'server' }, {}, 'lines')
+    await run(2)
+    const e = await spawn(all[1]!, 'Assets/Stays.prefab.json'); await run(1)
+    void twin(all[2]!, e)!.requestOwnership(); await run(0.25)
+    const { id } = e.net!
+    expect(e.isMine).toBe(true)
+    e.destroy(); await run(3)
+    expect(all.map(w => w.net.objects.has(id))).toEqual([false, false, false])
+  })
+  it('what somebody gets who has just been cut off does not stay behind', async () => {
+    way = (from, to) => (from === 2 || to === 2 ? 170 : 40)
+    const all = await game(3, { topology: 'peer' }, {}, 'lines')
+    await run(3)
+    const e = await spawn(all[1]!, 'Assets/Walker.prefab.json'); await run(1)
+    void twin(all[3]!, e)!.requestOwnership(); await run(0.19)
+    const { id } = e.net!
+    all[3]!.net.leave(); await run(8)
+    expect(all.slice(0, 3).map(w => w.net.objects.has(id))).toEqual([false, false, false])
+  })
+  it.each(['server', 'peer'] as const)('giving something away does not undo where it was put just before (%s)', async topology => {
+    const all = await game(2, { topology }) as World[]
+    await run(3)
+    const o = named(all[0]!, 'Crate')!
+    o.node!.position.x = 14; o.warp()
+    ;(all[0]!.net as any).stage.teleport(o.entity!.id, { ...o.pose, x: 14, y: o.node!.position.y }, false)
+    await run(0.06); o.giveTo(2); await run(2)
+    expect(all.map(w => state(w, 'Crate')![2])).toEqual([14, 14, 14])
+  })
+  it('the count of owners begins anew in the next game', async () => {
+    const [a, b] = await game(1, { topology: 'peer' }) as [World, World]
+    for (let i = 0; i < 4; i++) { await playing(named(i % 2 ? a : b, 'Box')!.requestOwnership()); await run(0.3) }
+    b.net.leave(); a.net.leave(); await run(0.3)
+    const [x, y] = await game(1, { topology: 'peer' }) as [World, World]
+    await playing(named(y, 'Box')!.requestOwnership()); await run(0.5)
+    await playing(b.net.join({ url: `local:${room}`, room: x.net.room })); await run(1)
+    named(y, 'Box')!.node!.position.x = 30; await run(2)
+    expect([x, y, b].map(w => state(w, 'Box'))).toEqual(Array(3).fill([2, 1, 30]))
+  })
+  it('everybody ends in the same scene when the host leaves while changing it', async () => {
+    const [a, b, c] = await game(2, { topology: 'peer' }) as [World, World, World], json = (c as any).assets.json
+    let go!: () => void
+    const gate = new Promise<void>(r => { go = r })
+    ;(c as any).assets.json = async (p: string) => { if (p.includes('Second')) await gate; return json(p) }
+    // The next host leaves right behind the old one as well: whoever is left has another scene than the one who decides.
+    const follow = (b.net as any).follow
+    ;(b.net as any).follow = () => {}
+    ;(a as any).session.loadScene('Assets/Second.scene.json'); await run(0.3)
+    a.net.leave(); await run(0.3)
+    ;(b.net as any).follow = follow
+    go(); await run(3)
+    expect(c.scenePath).toBe(b.scenePath)
+    expect([...c.net.objects.keys()].sort()).toEqual([...b.net.objects.keys()].sort())
+  })
+  it('a refused request does not answer the next one', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const [a, b] = await game(1) as [World, World], tick = () => { vi.advanceTimersByTime(1000 / 60) }
+      a.net.simulate.latency = b.net.simulate.latency = 0.3; await run(1, tick)
+      const e = await spawn(a, 'Assets/Walker.prefab.json'); await run(1.5, tick)
+      let yes = false
+      const out: boolean[] = []
+      ;(e.net as any).options.transfer = 'request'; (e.net as any).definition.allow = () => yes
+      void twin(b, e)!.requestOwnership().then(r => out.push(r)); await run(2.7, tick)
+      yes = true
+      void twin(b, e)!.requestOwnership().then(r => out.push(r)); await run(1.5, tick)
+      expect(out).toEqual([false, true])
+    } finally { vi.useRealTimers() }
+  })
+})
+describe('mistakes and bad moments in scripts', () => {
+  it.each(['server', 'peer'] as const)('a field that cannot be sent holds nothing else up (%s)', async topology => {
+    const [a, b] = await game(1, { topology }) as [World, World]
+    const bad = await spawn(a, 'Assets/Aims.prefab.json'), good = await spawn(a, 'Assets/Walker.prefab.json'); await run(0.4)
+    script(bad.net!).aim = null; script(bad.net!).shots = 3
+    script(good.net!).health = 7; good.node.position.x = 9; await run(0.5)
+    expect([script(twin(b, good)).health, twin(b, good)!.node!.position.x, script(twin(b, bad)).shots]).toEqual([7, 9, 3])
+    expect(logs.filter(l => l.includes('"aim" of "Aims" cannot be sent'))).toHaveLength(1)
+  })
+  it('names in `synced` and `rpcs` that do not exist are told once', async () => {
+    const [a] = await game(1) as [World, World]
+    await spawn(a, 'Assets/Typo.prefab.json'); await spawn(a, 'Assets/Typo.prefab.json'); await run(0.3)
+    expect(logs.filter(l => l.includes('"helth"')).length).toBe(2) // once at each player
+    expect(logs.filter(l => l.includes('"fire"')).length).toBe(2)
+  })
+  it('something made for a player who leaves meanwhile does not stay', async () => {
+    const [a, , c] = await game(2) as [World, World, World], json = (a as any).assets.json
+    let go!: () => void
+    const gate = new Promise<void>(r => { go = r })
+    ;(a as any).assets.json = async (p: string) => { await gate; return json(p) }
+    const made = a.net.spawn('Assets/Walker.prefab.json', { owner: 3 }), kept = a.net.spawn('Assets/Stays.prefab.json', { owner: 3 })
+    made.catch(() => {})
+    await run(0.1); c.net.leave(); await run(0.2); go()
+    await expect(playing(made)).rejects.toThrow('Player 3 is not in the game')
+    expect((await playing(kept)).net!.owner).toBe(0)
+    expect([...a.net.objects.values()].filter(o => o.kind.includes('Walker'))).toEqual([])
+  })
+  it.each([['server', false], ['peer', false], ['peer', true], ['server', true]] as const)('everybody is announced once, after `connected` (%s, dedicated: %s)', async (topology, dedicated) => {
+    const all = [await player(), await player(), await player(), await player()], events: string[][] = all.map(() => []), url = `local:${++room}`
+    all.forEach((w, i) => { w.net.on('connected', () => events[i]!.push('connected')); w.net.on('playerJoined', p => events[i]!.push(String(p.id))) })
+    await run(0.1)
+    await playing(all[0]!.net.host({ url, room: 'Z', topology, dedicated }))
+    await playing(Promise.all(all.slice(1).map(w => w.net.join({ url, room: 'Z' })))); await run(0.5)
+    for (const [i, e] of events.entries()) {
+      expect(e[0]).toBe('connected')
+      expect(e.slice(1).sort()).toEqual(['1', '2', '3', '4'].filter(id => id !== String(i + 1) && !(dedicated && id === '1')))
+      expect(all[i]!.net.players.size).toBe(dedicated ? 3 : 4)
+    }
+    expect(all[1]!.net.stats.rtt).toBeGreaterThan(0)
+  })
+  it.each(['server', 'peer'] as const)('what the host says at the start of a scene reaches those who are still loading it (%s)', async topology => {
+    const all = await game(2, { topology }); await run(0.5)
+    ;(all[0] as any).session.loadScene('Assets/Match.scene.json'); await run(2)
+    expect([...calls].sort()).toEqual(['1 begins', '2 begins', '2 hears 3', '2 made here', '3 begins', '3 hears 3', '3 made here'])
+  })
+})
+
