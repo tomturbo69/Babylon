@@ -87,7 +87,7 @@ export interface NetStage {
 }
 
 const PROTOCOL = 1
-const enum M { Hello = 1, Welcome, Player, Ready, Spawn, Despawn, Owner, Request, Denied, Call, Event, State, Scene, Snapshot, Ping, Pong, Input, /** For somebody who has missed something: a thing by its number, 0 = everything that is shared. */ Ask }
+const enum M { Hello = 1, Welcome, Player, Ready, Spawn, Despawn, Owner, Request, Denied, Call, Event, State, Scene, Snapshot, Ping, Pong, Input, /** For somebody who has missed something: a thing by its number, 0 = everything that is shared. */ Ask, /** Among equals: what belongs to whom, as the host knows it. */ Owners }
 /** Addresses beside the ids of players. */
 const TO = { all: 0xffff, others: 0xfffe, owner: 0xfffd, server: 0xfffc } as const
 /** Messages that may overtake others. */
@@ -115,13 +115,17 @@ const PATIENCE = 5, MOST_EARLY = 256
 /** Messages kept while this side is loading a scene. */
 const MOST_HELD = 1024
 /** Seconds in which a player may still remove what was given to somebody else, because they had not heard of it yet. */
-const LATE = 2
+const LATE = 5
+/** Stands for the names of all shared values. */
+const ALL_KEYS = '\0all'
 /** Steps for which the input of a player is repeated when nothing arrives. */
 const REPEAT = 12
 
 interface Account { left: number; at: number }
 interface Known { /** Everything up to here has arrived. */ acked: number; sent: number; at: number; input: number }
 interface Link {
+  /** Up to which change they know what belongs to whom, how often they will still be told, and when next. */ deeds: number; tables: number; /** How many removed things of the scene they were told about. */ goneTold: number; tableAt: number
+  /** What was in their latest list but does not exist here, or the other way round; the same for the one that is coming in, and all that is in it. */ lacking: Set<number>; missing: Set<number>; listed: Set<number>
   id: number; seq: number; packets: Map<number, { list: [NetObject, number][]; at: number }>; known: Map<number, Known>
   top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; /** When they were last ready for the scene. */ readyAt: number; /** The latest delays, there and back. */ trips: number[]; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; /** When they last asked for everything. */ asked: number; /** Until when they are not told about the host's things, because they will ask for them. */ mute: number; /** The other side of the connection is a server that nobody plays on. */ dedicated: boolean; /** Bytes sent beyond the budget, below zero. */ debt: number; pinged: number; sentAt: number
   lost: number; arrived: number
@@ -222,6 +226,15 @@ export class NetSession {
   get isDedicated(): boolean { return this.role === 'server' }
   /** Seconds on a clock that is the same for everyone in the game. */
   get time(): number { return this.now() + this.offset }
+  private stamped = 0
+  /**
+   * The time to be written on news. The shared clock is set back now and then, above all shortly after joining, and clocks can be coarse:
+   * what comes later would look older than what was said before, and nobody would believe it.
+   */
+  private stamp(): number {
+    const { time, stamped } = this
+    return this.stamped = time > stamped || stamped - time > 5 ? time : stamped + 1e-6
+  }
   get player(): NetPlayer | null { return this.players.get(this.id) ?? null }
   get settings(): NetworkSettings { return this.world.settings }
   get stats(): NetStats {
@@ -356,7 +369,7 @@ export class NetSession {
     const t = this.transport!
     this.links.clear(); this.shared.clear(); this.told.clear(); this.players.clear()
     this.goneNext = null
-    this.inbox = []; this.queued = 0; this.clockSamples = []
+    this.stamped = 0; this.inbox = []; this.queued = 0; this.clockSamples = []
     this.held = []; this.early.clear(); this.departed.clear(); this.announced = false
     Object.assign(this.purse, { left: RELAY_LIMITS.burst, at: this.now() })
     this.counter = 0
@@ -409,7 +422,7 @@ export class NetSession {
     this.offset = 0
     this.players.clear()
     // The next game counts its owners from the beginning, too.
-    for (const o of this.objects.values()) { o.forget(); Object.assign(o, { claim: null, former: null, epoch: 0, vacant: 0, orphaned: 0, handed: false }); this.settle(o) }
+    for (const o of this.objects.values()) { o.forget(); o.former.clear(); Object.assign(o, { claim: null, epoch: 0, vacant: 0, orphaned: 0, handed: false }); this.settle(o) }
     // Only now is it true for everyone who asks that nobody else decides any more.
     for (const [o, before] of mine) if (!o.removed) this.owned(o, before)
     if (arrival) arrival.reject(new NetError(code, message)); else if (joined) this.emit('disconnected', code, message)
@@ -417,7 +430,7 @@ export class NetSession {
 
   private link(id: number): Link {
     let l = this.links.get(id)
-    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, trips: [], credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, asked: -Infinity, mute: 0, dedicated: false, debt: 0, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
+    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, trips: [], credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, asked: -Infinity, mute: 0, deeds: -1, tables: 0, goneTold: 0, tableAt: 0, lacking: new Set(), missing: new Set(), listed: new Set(), dedicated: false, debt: 0, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
     return l
   }
   private addPlayer(id: number, info: Record<string, unknown>): NetPlayer {
@@ -431,6 +444,7 @@ export class NetSession {
     if (this.role === 'client') return
     this.links.delete(id)
     this.departed.add(id)
+    this.deeds++
     const player = this.players.get(id)
     this.players.delete(id)
     if (this.topology === 'server') this.toAll(w => w.u8(M.Player).u16(id).u8(0))
@@ -456,6 +470,7 @@ export class NetSession {
     if (before === id) return
     const held = new Set([...this.objects.values()].filter(o => o.isAuthority))
     this.hostId = id
+    this.deeds++
     const { arrival } = this
     if (this.isHost) {
       // The host has left before it could greet somebody.
@@ -696,6 +711,7 @@ export class NetSession {
     this.stage = stage
     this.sceneEntities = new Set(ids)
     this.gone = this.goneNext ?? new Set()
+    for (const l of this.links.values()) l.goneTold = 0
     this.goneNext = null
     this.leaving = false
   }
@@ -729,18 +745,30 @@ export class NetSession {
     this.sceneNumber++
     this.wanted = path
     this.leaving = true
-    this.held = []
+    this.keepHeld()
+    this.forgetEarly()
     this.toAll(w => w.u8(M.Scene).varint(this.sceneNumber).string(path))
     return true
   }
   private follow(number: number, path: string): void {
     this.sceneNumber = number
     this.sceneHere = -1
-    this.held = []
+    this.keepHeld()
     this.wanted = path
     this.leaving = true
     this.goneNext = new Set()
+    this.forgetEarly()
     this.world.openScene(path)
+  }
+  /** The things of a scene have the same numbers in the next one. What somebody says who is not there yet, or not any more, is about others. */
+  private elsewhere(l: Link): boolean { return !this.fromHost(l) && l.scene !== this.sceneNumber }
+  /** Calls were for the things of a scene that does not come here any more. Messages are for the player. */
+  private keepHeld(): void { this.held = this.held.filter(m => m.data[0] === M.Event) }
+  private forgetEarly(): void {
+    for (const [id, list] of this.early) {
+      const rest = list.filter(m => this.links.get(m.from)?.scene === this.sceneNumber)
+      if (rest.length) this.early.set(id, rest); else this.early.delete(id)
+    }
   }
   private tellReady(): void { for (const l of this.links.values()) this.sendTo(l.id, w => w.u8(M.Ready).varint(this.sceneHere)) }
 
@@ -750,7 +778,7 @@ export class NetSession {
     if (!force && this.online && !o.isAuthority && !(this.isHost && this.topology === 'server')) { this.world.log('warn', `Only its owner can remove "${o.entity?.name ?? o.kind}"`); return }
     const last = this.leaving && o.inScene
     if (o.inScene && !last) this.gone.add(o.id)
-    for (const l of this.links.values()) if (!last && (l.known.delete(o.id) || o.inScene)) this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(1))
+    for (const l of this.links.values()) if (!last && (l.known.delete(o.id) || o.inScene || this.role === 'client')) this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(1))
     this.drop(o, true)
   }
   /** Removes it here. */
@@ -811,13 +839,17 @@ export class NetSession {
   private setOwner(o: NetObject, owner: number, epoch: number): void {
     const before = o.owner, held = o.isAuthority, { holder } = o
     if (epoch !== o.epoch) this.restart(o)
+    this.deeds++
     o.owner = owner; o.epoch = epoch; o.orphaned = o.vacant = 0; o.claim = null; o.leash = -1
     if (owner === this.id) o.handed = false
     // Only another one who moves it counts on a clock of their own.
     if (o.holder !== holder) {
-      o.former = { player: holder, until: this.now() + LATE }
+      o.former.set(holder, this.now() + LATE)
+      // Whoever has just moved it a last time does not know that it did not count.
+      if (this.topology === 'server' && this.isHost) { const version = ++this.version; for (const f of o.fields) if (f.value !== undefined) f.version = version }
       // What has arrived but was still to be shown would not be told again.
-      if (o.remote && !o.raw && !o.isAuthority && o.sampled) { o.finish(); if (o.entity) this.stage?.teleport(o.entity.id, o.pose, true) }
+      // The new owner goes on from what they see if it moves. Something at rest would stay where it is not any more.
+      if (o.remote && !o.raw && o.sampled && (!o.isAuthority || o.rests)) { o.finish(); if (o.entity) this.stage?.teleport(o.entity.id, o.pose, true) }
       o.forget()
     }
     this.settle(o)
@@ -850,7 +882,10 @@ export class NetSession {
   private adopt(o: NetObject): void {
     o.orphaned = 0
     if (this.topology === 'server' && !this.isHost) return
-    if (this.topology === 'peer') for (const l of this.links.values()) if (l.scene === this.sceneNumber) this.introduce(l, o)
+    if (this.topology !== 'peer') return
+    // Told as it is here, and not first as it was with the one before.
+    if (!o.raw) o.collect(this.time, () => ++this.version)
+    for (const l of this.links.values()) if (l.scene === this.sceneNumber) this.introduce(l, o)
   }
 
   // --- Calls ------------------------------------------------------------------------------------------------------------------------------
@@ -863,6 +898,60 @@ export class NetSession {
     if (!this.online || target === this.id) return
     const write = (w: NetWriter) => w.u8(M.Call).u16(this.id).u16(target).u32(o.id).string(method).value(args)
     for (const id of this.route(target)) { this.acquaint(id, o); this.sendTo(id, write) }
+  }
+  /** Changes of owner and of players so far. */
+  private deeds = 0
+  /**
+   * Among equals, news of different players come in different order, or not at all if somebody leaves meanwhile. So the host tells what belongs
+   * to whom, twice after each change, and whoever knows better says so.
+   */
+  private compare(l: Link, now: number): void {
+    if (l.scene !== this.sceneNumber || this.sceneHere !== this.sceneNumber || !this.met(l.id)) return
+    if (l.deeds !== this.deeds || l.goneTold !== this.gone.size) { l.deeds = this.deeds; if (!l.tables) l.tableAt = Math.max(l.tableAt, now + 1); l.tables = 2 }
+    if (!l.tables || now < l.tableAt || this.allowance() < RELAY_LIMITS.burst / 2) return
+    l.tables--; l.tableAt = now + 3
+    this.tellOwners(l, [...this.objects.values()].filter(o => o.owner || o.epoch))
+    if (l.goneTold !== this.gone.size) { l.goneTold = this.gone.size; this.tellGone(l) }
+  }
+  private tellOwners(l: Link, list: NetObject[]): void {
+    for (let i = 0; i < list.length || !i; i += 500) this.sendTo(l.id, w => { w.u8(M.Owners).varint(this.sceneNumber).u8(i + 500 < list.length ? 0 : 1); for (const o of list.slice(i, i + 500)) w.u32(o.id).u16(o.owner).u8(o.epoch).u8(o.options.range ? 1 : 0) })
+  }
+  private compared(l: Link, r: NetReader): void {
+    if (this.role !== 'peer' && !(this.isHost && this.topology === 'peer')) return
+    const number = r.varint(), last = r.u8() === 1, fromHost = this.fromHost(l), better: NetObject[] = []
+    if (number !== this.sceneNumber || this.sceneHere !== number || !(fromHost || this.isHost)) return
+    while (r.left) {
+      const id = r.u32(), owner = r.u16(), epoch = r.u8(), ranged = r.u8() === 1, o = this.objects.get(id)
+      if (fromHost) l.listed.add(id)
+      if (!o) {
+        if (!fromHost && this.gone.has(id)) this.sendTo(l.id, w => w.u8(M.Despawn).u32(id).u8(1))
+        if (!fromHost || id >= 0x80000000 || this.departed.has(owner)) continue
+        // It may still be on its way. If it is missing the next time as well, it is not.
+        if (!l.lacking.has(id)) l.missing.add(id)
+        else if (owner === this.id) for (const k of this.links.values()) this.sendTo(k.id, w => w.u8(M.Despawn).u32(id).u8(1))
+        else if (!ranged) this.sendTo(owner || l.id, w => w.u8(M.Ask).u32(id))
+        continue
+      }
+      if (owner === o.owner && epoch === o.epoch) { if (this.isMe(o.holder) || this.links.has(o.holder)) o.orphaned = 0; continue }
+      // Given away by somebody who has left: some have heard that, for the others it was without an owner.
+      const same = epoch === o.epoch, right = newer(epoch, o.epoch) || (same ? owner !== 0 && (fromHost || !o.owner) : fromHost && untouched(o))
+      if (!right) { if (fromHost) better.push(o); continue }
+      const { claim } = o
+      if (claim && claim.owner === owner && claim.epoch === epoch) this.take(o, claim); else this.setOwner(o, owner, epoch)
+      if (!o.removed && o.owner === owner && owner && !this.isMe(owner) && !this.links.has(owner)) this.abandon(o)
+    }
+    if (fromHost && last) {
+      // The host has nothing to say about these: it has missed something, or this side has.
+      for (const o of this.objects.values()) {
+        if (l.listed.has(o.id) || !(o.owner || o.epoch) || o.isAuthority || o.raw || (o.options.range && !o.inScene)) continue
+        if (o.inScene) better.push(o); else if (l.lacking.has(o.id)) this.sendTo(o.holder, w => w.u8(M.Ask).u32(o.id)); else l.missing.add(o.id)
+      }
+      for (const o of this.objects.values()) if (o.inScene && o.isAuthority && !l.listed.has(o.id) && (o.owner || o.epoch)) better.push(o)
+      l.lacking = l.missing; l.missing = new Set(); l.listed.clear()
+    }
+    if (better.length) this.tellOwners(l, better)
+    // Somebody who has left since may have removed something, and the host has not heard that.
+    if (fromHost && last && l.goneTold !== this.gone.size) { l.goneTold = this.gone.size; this.tellGone(l) }
   }
   /** Whoever is to carry out a call has to know the object first, even if it was only made just now. */
   private acquaint(id: number, o: NetObject): void {
@@ -949,10 +1038,11 @@ export class NetSession {
     // A member of the room who never says who they are would only take up a place.
     if (this.isHost) for (const l of this.links.values()) if (now - l.since > INTRODUCTION && !this.players.has(l.id)) { l.since = Infinity; this.kick(l.id, 'You have not introduced yourself') }
     for (const l of this.links.values()) if (l.later >= 0 && this.serve(l, 0)) this.ready(l, l.later)
+    if (this.isHost && this.topology === 'peer') for (const l of this.links.values()) this.compare(l, now)
     // A little early is better than a whole frame late.
     if (now - this.lastSend >= 1 / sendRate - 0.004) {
       this.lastSend = Math.max(this.lastSend + 1 / sendRate, now - 1 / sendRate)
-      const time = this.time
+      const time = this.stamp()
       for (const o of this.objects.values()) if (o.isAuthority) o.collect(time, () => ++this.version)
       this.sendInputs()
       const view = this.view()
@@ -983,12 +1073,12 @@ export class NetSession {
   }
   private introduce(l: Link, o: NetObject): void {
     if (o.raw) return
-    const version = o.newest()
+    const version = o.newest(), time = this.stamp()
     const before = this.count.out
     this.sendTo(l.id, w => {
-      w.u8(M.Spawn).u32(o.id).u16(o.owner).u8(o.epoch).u16(o.schema).f64(this.time).string(o.kind).value(o.data)
+      w.u8(M.Spawn).u32(o.id).u16(o.owner).u8(o.epoch).u16(o.schema).f64(time).string(o.kind).value(o.data)
       const at = w.length
-      if (!o.write(w, -1, this.time)) { w.rewind(at); w.varint(0).u8(0) }
+      if (!o.write(w, -1, time)) { w.rewind(at); w.varint(0).u8(0) }
     })
     l.known.set(o.id, { acked: version, sent: version, at: this.now(), input: 0 })
     if (this.isHost) this.serve(l, this.count.out - before)
@@ -1223,11 +1313,20 @@ export class NetSession {
         const id = r.u32()
         if (!id) l.asked = this.now()
         if (this.isHost && !this.serve(l, 64)) return
-        if (id) { l.known.delete(id); const o = this.objects.get(id); if (o) this.tellHolder(l, o); return }
+        if (id) {
+          l.known.delete(id)
+          const o = this.objects.get(id)
+          if (o) this.tellHolder(l, o)
+          // It has gone, and they have not heard that.
+          else if (this.topology === 'peer' && id < 0x80000000 && l.scene === this.sceneNumber && this.sceneHere === this.sceneNumber) this.sendTo(l.id, w => w.u8(M.Despawn).u32(id).u8(1))
+          return
+        }
         // Only a new host among equals is asked for everything.
         if (!this.isHost || server || !this.spend(l.answers, 1, 1, ANSWERS)) return
         l.known.clear(); l.mute = 0
         this.tellShared(l)
+        // What only the one before had told some of them is not there for the others.
+        this.sendTo(l.id, w => w.u8(M.State).string(ALL_KEYS).value([...this.shared.keys()]))
         if (l.scene !== this.sceneNumber) this.sendTo(l.id, w => w.u8(M.Scene).varint(this.sceneNumber).string(this.wanted || this.world.scenePath))
         return
       }
@@ -1240,6 +1339,8 @@ export class NetSession {
       case M.Spawn: this.spawned(l, r); return
       case M.Despawn: {
         const id = r.u32(), forGood = r.u8() === 1, o = this.objects.get(id)
+        if (this.elsewhere(l)) return
+        if (this.isHost && this.topology === 'peer' && id >= 0x80000000 && forGood && !this.gone.has(id) && o?.isAuthority) { this.remove(o); return }
         if (forGood && id >= 0x80000000 && this.fromHost(l)) {
           // The list for a newcomer comes ahead of the welcome, which says for which scene it is.
           if (this.arrival) { (this.goneNext ??= new Set()).add(id); return }
@@ -1248,7 +1349,7 @@ export class NetSession {
         if (!o) { if (forGood && id >= 0x80000000 && this.fromHost(l)) this.gone.add(id); else if (forGood && this.role === 'peer' && id < 0x80000000) this.postpone(id, l.id, data); return }
         if (o.holder !== l.id && !this.fromHost(l)) {
           // They had not heard yet that it belongs to somebody else. For them it is gone, so it is for everyone.
-          const late = server && o.former?.player === l.id && this.now() < o.former.until
+          const late = server && this.now() < (o.former.get(l.id) ?? 0)
           // It may have become theirs, and only the one who had it has not said so yet.
           if (!late && forGood && this.role === 'peer') this.postpone(id, l.id, data)
           // Whoever has removed something that is not theirs gets it back.
@@ -1259,7 +1360,7 @@ export class NetSession {
       }
       case M.Owner: {
         const o = this.objects.get(r.u32()), owner = r.u16(), epoch = r.u8()
-        if (!o || server) return
+        if (!o || server || this.elsewhere(l)) return
         if (o.holder !== l.id && !this.fromHost(l)) { if (this.role === 'peer' && newer(epoch, o.epoch)) this.postpone(o.id, l.id, data); return }
         // Among equals an old message can come after a newer one of somebody else.
         if (this.role !== 'client' && !newer(epoch, o.epoch) && !(this.fromHost(l) && (untouched(o) || (epoch === o.epoch && !o.isMine)))) return
@@ -1272,6 +1373,7 @@ export class NetSession {
         for (const k of this.links.values()) if (k !== l && this.now() - k.readyAt < 5) this.tellHolder(k, o)
         return
       }
+      case M.Owners: this.compared(l, r); return
       case M.Request: { const o = this.objects.get(r.u32()); if (o && (server || o.isAuthority)) this.judge(o, l.id); return }
       case M.Denied: { const o = this.objects.get(r.u32()); if (o) this.answer(o, false); return }
       case M.Call: this.called(l, r, server, data); return
@@ -1288,7 +1390,7 @@ export class NetSession {
         if (here) this.deliver(name, value, from)
         return
       }
-      case M.State: { if (!this.fromHost(l)) return; const key = r.string(), value = r.value(), text = JSON.stringify(value) ?? '', same = this.shared.has(key) && this.told.get(key) === text; this.shared.set(key, value); this.told.set(key, text); if (!same && !this.arrival) this.emit('state', key, value); return }
+      case M.State: { if (!this.fromHost(l)) return; const key = r.string(), value = r.value(); if (key === ALL_KEYS) { this.onlyThese(value); return } const text = JSON.stringify(value) ?? '', same = this.shared.has(key) && this.told.get(key) === text; this.shared.set(key, value); this.told.set(key, text); if (!same && !this.arrival) this.emit('state', key, value); return }
       case M.Snapshot: this.snapshotFrom(l, r, server); return
       case M.Ping: { const t = r.f64(); this.sendTo(l.id, w => w.u8(M.Pong).f64(t).f64(this.time), false); return }
       case M.Pong: this.pong(l, r.f64(), r.f64()); return
@@ -1341,6 +1443,9 @@ export class NetSession {
   private tellShared(l: Link): void {
     for (const [key, value] of this.shared) this.sendTo(l.id, w => w.u8(M.State).string(key).value(value))
     this.tellGone(l)
+  }
+  private onlyThese(keys: unknown): void {
+    if (Array.isArray(keys)) for (const key of [...this.shared.keys()]) if (!keys.includes(key)) { this.shared.delete(key); this.told.delete(key); this.emit('state', key, undefined) }
   }
   private tellGone(l: Link): void {
     // What was removed from a scene that is ending says nothing about the next one, even if that is the same scene again.

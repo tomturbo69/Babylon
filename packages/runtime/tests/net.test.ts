@@ -1127,6 +1127,52 @@ describe('what comes late or out of turn', () => {
     } finally { vi.useRealTimers() }
   })
 })
+describe('at the very moment', () => {
+  it('a client can remove what it was given just now', async () => {
+    const [a, b] = await game(1, { topology: 'server' }) as [World, World]
+    const e = await spawn(a, 'Assets/Stays.prefab.json'); await run(0.5)
+    const { id } = e.net!
+    ;(e.net as any).options.transfer = 'free'
+    expect(await playing(twin(b, e)!.requestOwnership())).toBe(true)
+    b.net.objects.get(id)!.destroy(); await run(1)
+    expect([a, b].map(w => w.net.objects.has(id))).toEqual([false, false])
+  })
+  it('what somebody moves while it is taken from them goes back to where it is for the others', async () => {
+    way = () => 100
+    const all = await game(2, { topology: 'server' }, {}, 'lines'); await run(1)
+    const e = await spawn(all[0]!, 'Assets/Stays.prefab.json', { position: { x: 2, y: 0, z: 0 } }); await run(1)
+    e.net!.giveTo(2); await run(1)
+    e.net!.giveTo(1); await run(0.05)
+    twin(all[1]!, e)!.node!.position.x = 50; await run(2)
+    expect(all.map(w => twin(w, e)!.node!.position.x)).toEqual([2, 2, 2])
+  })
+  it('a new owner goes on from the latest place, even if it has not been shown yet', async () => {
+    const [a, b] = await game(1, { topology: 'peer' }) as [World, World]; await run(3)
+    const e = await spawn(a, 'Assets/Stays.prefab.json'); await run(1)
+    e.node.position.x = 30; await run(0.06); e.net!.giveTo(2); await run(1)
+    expect([e.node.position.x, twin(b, e)!.node!.position.x]).toEqual([30, 30])
+  })
+  it('news counts even after the clock of its sender was set back', async () => {
+    const [a, b] = await game(1) as [World, World]; await run(3)
+    const e = await spawn(b, 'Assets/Walker.prefab.json'); await run(0.02)
+    ;(b.net as any).pong = () => {}
+    ;(b.net as any).offset -= 0.4
+    script(e.net!).health = 7; e.node.position.x = 5; await run(0.3)
+    expect([script(twin(a, e)).health, twin(a, e)!.node!.position.x]).toEqual([7, 5])
+  })
+  it('a message sent during a scene that is skipped still arrives', async () => {
+    const [a, b] = await game(1) as [World, World], json = (b as any).assets.json, heard: unknown[] = []
+    b.net.receive('m', d => heard.push(d))
+    let go!: () => void
+    const gate = new Promise<void>(r => { go = r })
+    ;(b as any).assets.json = async (p: string) => { if (p.includes('Second')) await gate; return json(p) }
+    ;(a as any).session.loadScene('Assets/Second.scene.json'); await run(0.3)
+    a.net.send('m', 1); await run(0.3)
+    ;(a as any).session.loadScene('Assets/Main.scene.json'); await run(0.3)
+    go(); await run(1)
+    expect([heard, b.scenePath]).toEqual([[1], 'Assets/Main.scene.json'])
+  })
+})
 describe('mistakes and bad moments in scripts', () => {
   it.each(['server', 'peer'] as const)('a field that cannot be sent holds nothing else up (%s)', async topology => {
     const [a, b] = await game(1, { topology }) as [World, World]

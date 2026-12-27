@@ -20,7 +20,8 @@ class Track<T> {
   /** `gap`: seconds between two messages. After a longer silence nothing has moved until just now, unless it was in motion: then messages were lost. */
   add(time: number, value: T, gap: number): void {
     const { times, values } = this, last = times.at(-1)
-    if (last !== undefined && time <= last) return
+    // Said later, even if its age, which is rounded, makes it look no newer.
+    if (last !== undefined && time <= last) { values[values.length - 1] = value; return }
     if (last !== undefined && time - last > gap * 2.5 && !this.moving(values.at(-1)!)) { times.push(time - gap); values.push(values.at(-1)!) }
     times.push(time); values.push(value)
     if (times.length > 40) { times.splice(0, 8); values.splice(0, 8) }
@@ -107,7 +108,7 @@ export class NetObject<T extends object = any> {
   /** @internal Somebody says it is theirs now; whoever had it has not confirmed that yet. */
   claim: { owner: number; epoch: number; rest: Uint8Array; time: number; schema: number } | null = null
   /** @internal Session time until which such a claim is believed, because its owner has just gone. */ vacant = 0
-  /** @internal Who had it last, and until when they may not know that. */ former: { player: number; until: number } | null = null
+  /** @internal Who had it lately, and until when they may not know that they have not any more. */ readonly former = new Map<number, number>()
   /** @internal With this owner, somebody else's calls have been refused for good. */ refused = -1
   /** @internal */ asking: ReturnType<typeof setTimeout> | undefined
   /** @internal Metres a player may still move it, on a server that watches the speed. */ leash = -1
@@ -210,10 +211,9 @@ export class NetObject<T extends object = any> {
     for (const [f, v] of news) {
       if (values && !(f.name in values)) continue
       // Messages overtake each other.
-      const at = f.track ? then : time
-      if (f.time > at && f.value !== undefined) continue
+      if (f.time > time && f.value !== undefined) continue
       const old = f.value, differs = old === undefined || !(f.codec.same ? f.codec.same(old, v) : old === v)
-      f.value = v; f.time = at; f.version = version
+      f.value = v; f.time = time; f.version = version
       if (f.track) f.track.add(then, v, gap)
       if (f !== this.place && (!f.track || old === undefined)) this.put(f, v, differs)
     }
@@ -255,6 +255,8 @@ export class NetObject<T extends object = any> {
     }
     return jumped
   }
+  /** @internal Whether it lies still where it was last heard of, or has been put there at once. */
+  get rests(): boolean { const p = this.place?.value as NetPose | undefined; return !p || p.warp !== this.pose.warp || Math.abs(p.vx) + Math.abs(p.vy) + Math.abs(p.vz) < 0.05 }
   private stand(p: NetPose): boolean {
     const { node, pose } = this, jumped = p.warp !== pose.warp
     Object.assign(pose, p)
