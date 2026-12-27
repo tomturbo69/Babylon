@@ -159,3 +159,15 @@ it('climbs a hill to a junction no steeper than the hill allows', () => {
   // The hill itself reaches 13 %.
   for (const s of d.segments) expect(measure(layout, s.id).grade, s.id).toBeLessThan(22)
 })
+
+it('uses the last painted area for overlapping street frontage', () => {
+  const def = defaultStreets()
+  addStreet(def, [p(0, 0), p(160, 0)], 'line', street)
+  def.areas = [
+    { center: p(80, 0), radius: 200, area: 'Forest', use: 'Neighborhood', floors: 1, depth: 8 },
+    { center: p(80, 0), radius: 40, area: 'City', use: 'Police Station', floors: 3, depth: 18 },
+  ]
+  const meshes = generateBuildings(def).map(e => e.components.mesh)
+  expect(meshes.some(m => m?.kind === 'building' && m.style === 'office' && m.floors === 3)).toBe(true)
+  expect(meshes.some(m => m?.kind === 'building' && m.style === 'house' && m.floors === 1)).toBe(true)
+})

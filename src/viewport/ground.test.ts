@@ -4,9 +4,8 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder'
 import { Scene } from '@babylonjs/core/scene'
 import { createEntity } from '@studio/runtime/defaults'
 import type { World } from '@studio/runtime/world'
-import { expect, it, vi } from 'vitest'
-vi.mock('./tools', () => ({ GROUND_TAG: 'ground', NOT_GROUND_TAG: 'not-ground' }))
-const { GroundFinder } = await import('./ground')
+import { expect, it } from 'vitest'
+import { GroundFinder } from './ground'
 
 it('finds the ground below things, on slopes and in layers', () => {
   const scene = new Scene(new NullEngine()), entities = new Map<string, unknown>()
@@ -22,6 +21,11 @@ it('finds the ground below things, on slopes and in layers', () => {
   expect(ground.at(50, 0)).toBeCloseTo(20.5)
   expect(ground.at(50, 0, 6)).toBeCloseTo(5)
   expect(ground.at(500, 0)).toBeNull()
+  const { version } = ground
+  // Something else has changed.
+  tower.position.x = 3; ground.forget()
+  expect(ground.version).toBe(version)
   land.position.y = 2; ground.forget()
+  expect(ground.version).not.toBe(version)
   expect(ground.at(33.3, -71.2)).toBeCloseTo(5.33)
 })

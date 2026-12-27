@@ -99,6 +99,34 @@ try {
     }
     out.outline = outline
 
+    // Same wall and lighting in both frames. Only the baked plinth patch changes.
+    const building = RT.createEntity({ id: 'house', static: true, components: { mesh:
+      { kind: 'building', style: 'house', width: 5, depth: 4, floors: 1, seed: 3 } } })
+    const clean = await open([building])
+    building.components.mesh.weathering = { cleanness: 0, decals: [
+      { side: 2, left: 1, bottom: 0, width: 3, height: 0.35, offset: 0.06, tile: 0, opacity: 1, mirror: false }
+    ] }
+    const stained = await open([building])
+    out.stainedPixels = 0
+    for (let i = 0; i < clean.length; i += 4) if (clean[i] - stained[i] > 4) out.stainedPixels++
+    const patch = RT.createEntity({id:'patch', transform:{position:{x:0,y:-0.2,z:0}}, components:{
+      grass:{width:2,depth:2,density:32,bladesPerTuft:3,bladeHeight:0.45,bladeWidth:0.045,
+        seed:19,color:'#8dad50',windStrength:0.9,windDistance:12,lodDistance:15,drawDistance:35,single:false}
+    }})
+    const windy = await open([patch])
+    const tile = world.getNode('patch').getChildMeshes()[0], nearIndices = tile.subMeshes[0].indexCount
+    await new Promise(r => setTimeout(r,200))
+    const next = await frame()
+    let motion = 0
+    for(let i=0;i<next.length;i+=4) if(Math.abs(next[i+1]-windy[i+1])>8) motion++
+    world.getNode('patch').position.z = 18
+    // The shadow of the resting grass has a shader of its own, which is compiled meanwhile.
+    const still = await frames(80), staticMaterial = tile.material.name
+    const farIndices = tile.subMeshes[0].indexCount
+    const stable = await wrong(still)
+    world.getNode('patch').position.z = 60
+    await frames(2)
+    out.grass = {motion, nearIndices, farIndices, staticMaterial, stable, hidden: !tile.isVisible}
     out.pictures = []
     for (const name of ['odd.tga', 'odd.bmp']) {
       const d = await open([mesh('a', 0, { color: '#ffffff', unlit: true, albedoTexture: name }, 'plane')])
@@ -112,6 +140,10 @@ try {
   check('applyFog = false removes the fog', r.fog[0][1] < 60 && r.fog[1][1] > 150, r.fog.join(' -> '))
   check('sideOrientation turns the plane away', r.side[0][0] > 150 && r.side[1][0] < 60, r.side.join(' -> '))
   check('outline in a batch equals an outline alone', r.outline[0] > 50 && Math.abs(r.outline[0] - r.outline[1]) <= 4, r.outline.join(' / ') + ' px')
+  check('baked weathering darkens part of the wall', r.stainedPixels > 50 && r.stainedPixels < 15000, r.stainedPixels + ' px')
+  check('grass sways nearby, thins and rests at distance, then disappears',
+    r.grass.motion > 40 && r.grass.farIndices * 4 === r.grass.nearIndices &&
+    r.grass.staticMaterial === 'Grass' && r.grass.stable === 0 && r.grass.hidden, JSON.stringify(r.grass))
   check('a 300x200 TGA looks like the same BMP', r.pictures[0].join() === r.pictures[1].join() && new Set(r.pictures[0]).size === 4, r.pictures.map(p => p.join(' ')).join(' / '))
 } finally {
   await browser?.close(); server.close()

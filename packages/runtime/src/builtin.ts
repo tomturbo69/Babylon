@@ -70,10 +70,10 @@ const SURFACES: Record<string, (u: number, v: number) => Sample> = {
 const cache = new Map<string, Uint8Array>()
 /** RGBA pixels for `builtin:<surface>.<channel>`, or null if there is none. */
 export function builtinPixels(path: string): { data: Uint8Array; size: number; gamma: boolean } | null {
-  const [, name = '', channel = ''] = /^builtin:(\w+)\.(albedo|normal|orm)$/.exec(path) ?? [], surface = SURFACES[name]
-  if (!surface) return null
+  const [, name = '', channel = ''] = /^builtin:(\w+)\.(albedo|normal|orm|glow)$/.exec(path) ?? [], surface = SURFACES[name]
+  if (!surface || (channel === 'glow' && name !== 'windows')) return null
   if (!cache.has(path)) compute(name, surface)
-  return { data: cache.get(path)!, size: SIZE, gamma: channel === 'albedo' }
+  return { data: cache.get(path)!, size: SIZE, gamma: channel === 'albedo' || channel === 'glow' }
 }
 function compute(name: string, surface: (u: number, v: number) => Sample): void {
   const n = SIZE, albedo = new Uint8Array(n * n * 4), normal = new Uint8Array(n * n * 4), orm = new Uint8Array(n * n * 4), height = new Float32Array(n * n)
@@ -90,6 +90,18 @@ function compute(name: string, surface: (u: number, v: number) => Sample): void 
   }
   const all: [Channel, Uint8Array][] = [['albedo', albedo], ['normal', normal], ['orm', orm]]
   for (const [channel, data] of all) cache.set(`builtin:${name}.${channel}`, data)
+  if (name === 'windows') cache.set('builtin:windows.glow', litRooms(albedo))
+}
+/** The panes behind which a light burns at night: a bit under half of them, warm or white. */
+function litRooms(albedo: Uint8Array): Uint8Array {
+  const n = SIZE, out = new Uint8Array(n * n * 4)
+  for (let y = 0, o = 0; y < n; y++) for (let x = 0; x < n; x++, o += 4) {
+    const i = Math.floor((x * 4) / n), j = Math.floor((y * 4) / n), on = hash(i, j, 90) < 0.42, white = hash(i, j, 91) < 0.3, bright = on ? 0.55 + hash(i, j, 92) * 0.45 : 0
+    // What hangs in the window keeps its shape against the light.
+    const k = Math.min(1, 0.45 + albedo[o]! / 255) * bright * 255
+    out[o] = k; out[o + 1] = k * (white ? 0.97 : 0.72); out[o + 2] = k * (white ? 0.92 : 0.38); out[o + 3] = 255
+  }
+  return out
 }
 
 const textured = (name: string, more: Partial<MaterialDef> = {}): Partial<MaterialDef> => ({ color: '#ffffff', metallic: 1, roughness: 1, albedoTexture: `builtin:${name}.albedo`, normalTexture: `builtin:${name}.normal`, ormTexture: `builtin:${name}.orm`, ...more })
@@ -97,8 +109,13 @@ const lamp = (color: string): Partial<MaterialDef> => ({ color, emissive: color,
 /** Everything that can be named as `builtin:<name>` where a material is expected. */
 export const BUILTIN_MATERIALS: Record<string, Partial<MaterialDef>> = {
   asphalt: textured('asphalt'), sidewalk: textured('sidewalk'), concrete: textured('concrete'), marking: textured('paint'), stucco: textured('stucco'),
+  weathering: { albedoTexture: 'builtin:weathering.atlas', metallic: 0, roughness: 1 },
   metal: textured('steel'),
-  windows: { color: '#ffffff', metallic: 1, roughness: 1, albedoTexture: 'builtin:windows.albedo', ormTexture: 'builtin:windows.orm', clearCoat: 1, clearCoatRoughness: 0.03 },
+  // Lit boxes: they glow a little by day.
+  thaisigns: { albedoTexture: 'builtin:thai.signs', emissiveTexture: 'builtin:thai.signs', emissive: '#ffffff', emissiveIntensity: 0.3, metallic: 0, roughness: 0.4 },
+  windows: { color: '#ffffff', metallic: 1, roughness: 1, albedoTexture: 'builtin:windows.albedo', ormTexture: 'builtin:windows.orm', clearCoat: 1, clearCoatRoughness: 0.03, emissive: '#000000', emissiveTexture: 'builtin:windows.glow' },
+  // The glass of a street lamp. A script turns its `emissive` up at night.
+  streetlamp: { color: '#e8e2cf', metallic: 0, roughness: 0.3, emissive: '#000000' },
   carpaint: { color: '#ffffff', metallic: 0.15, roughness: 0.42, clearCoat: 1, clearCoatRoughness: 0.04 },
   carglass: { color: '#0b0f12', metallic: 0, roughness: 0.05, clearCoat: 1, clearCoatRoughness: 0.02 },
   plain: { color: '#ffffff', metallic: 0, roughness: 0.5 },

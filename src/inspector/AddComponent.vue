@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import type { EntityComponents, EntityDef } from '@studio/runtime/types'
-import { defaultCamera, defaultLight, defaultMaterial, defaultNetwork, defaultPhysics, defaultStreets } from '@studio/runtime/defaults'
+import { defaultCamera, defaultGrass, defaultLight, defaultMaterial, defaultNetwork, defaultPhysics, defaultStreets } from '@studio/runtime/defaults'
 import { sceneState } from '@/stores/scene'
 import { setComponent } from './edits'
 
@@ -15,6 +15,7 @@ const all: { key: keyof EntityComponents; label: string; icon: string; make: () 
   { key: 'camera', label: 'Camera', icon: 'fa-video text-emerald-400', make: () => ({ ...defaultCamera(), main: !sceneState.doc?.entities.some(e => e.components.camera?.main) }) },
   { key: 'physics', label: 'Physics', icon: 'fa-atom text-orange-400', make: defaultPhysics },
   { key: 'network', label: 'Network', icon: 'fa-tower-broadcast text-indigo-400', make: defaultNetwork },
+  { key: 'grass', label: 'Grass Patch', icon: 'fa-seedling text-green-400', make: defaultGrass },
   { key: 'streets', label: 'Streets', icon: 'fa-road text-slate-300', make: defaultStreets },
   { key: 'audio', label: 'Audio', icon: 'fa-volume-high text-teal-400', make: () => ({ src: '', volume: 1, loop: false, autoplay: true, spatial: false }) },
 ]

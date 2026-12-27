@@ -9,6 +9,7 @@ import FieldRow from '@/components/inputs/FieldRow.vue'
 import SelectField from '@/components/inputs/SelectField.vue'
 import SliderField from '@/components/inputs/SliderField.vue'
 import { setOptional } from './edits'
+import LayerFields from './LayerFields.vue'
 import { useCompiledShader } from './useCompiledShader'
 
 const props = defineProps<{ def: MaterialDef }>()
@@ -48,6 +49,8 @@ const reject = (m: string) => toast(m, 'warn')
   <CheckField label="Double Sided" :model-value="def.doubleSided ?? false" @update:model-value="set('doubleSided', $event)" />
   <CheckField label="Unlit" :model-value="def.unlit ?? false" @update:model-value="set('unlit', $event)" />
 
+  <LayerFields v-if="def.layers?.length" :def="def" @change="(key, fn) => emit('change', key, fn)" />
+  <template v-else>
   <div class="border-t border-line pt-2 text-[10px] font-semibold uppercase tracking-wider text-neutral-500">Textures</div>
   <AssetField v-for="t in textures" :key="t.key" :label="t.label" :tooltip="t.tip" :types="t.key === 'albedoTexture' ? ['texture', 'proctexture'] : ['texture']" :model-value="def[t.key] ?? ''" @update:model-value="setPath(t.key, $event)" @reject="reject" />
   <SelectField label="Pattern" tooltip="Built-in procedural texture, used when there is no albedo texture" :options="patterns" :model-value="def.texturePattern ?? ''" @update:model-value="setPath('texturePattern', $event)" />
@@ -73,5 +76,6 @@ const reject = (m: string) => toast(m, 'warn')
       </div>
     </template>
     <AssetField v-for="t in shader.textures" :key="t.name" :label="t.label || t.name" :types="['texture']" :model-value="String(param(t.name, ''))" @update:model-value="setParam(t.name, $event)" @reject="reject" />
+  </template>
   </template>
 </template>

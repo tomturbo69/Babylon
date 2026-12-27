@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AudioComponent, CameraComponent, EntityDef, LightComponent, LightKind, MeshComponent, NetworkComponent, PhysicsComponent, PostFx, PrimitiveShape } from '@studio/runtime/types'
+import { bakeWeathering } from '@/streets/weathering'
 import { sceneState } from '@/stores/scene'
 import { toast } from '@/stores/ui'
 import AssetField from '@/components/inputs/AssetField.vue'
@@ -12,6 +13,7 @@ import NumberField from '@/components/inputs/NumberField.vue'
 import FieldRow from '@/components/inputs/FieldRow.vue'
 import Section from '@/components/inputs/Section.vue'
 import { runCommand } from '@/stores/commands'
+import GrassSection from './GrassSection.vue'
 import GeneratedMesh from './GeneratedMesh.vue'
 import MaterialSection from './MaterialSection.vue'
 import { editComponent, editEntities, setComponent } from './edits'
@@ -33,7 +35,8 @@ const reject = (m: string) => toast(m, 'warn')
 const mesh = (key: string, fn: (m: MeshComponent) => void) => editComponent(props.entity.id, 'mesh', key, fn)
 function setMeshKind(kind: string) {
   const { castShadows, receiveShadows, drawDistance } = props.entity.components.mesh!
-  const made: MeshComponent = kind === 'model' ? { kind, src: '' } : kind === 'building' ? { kind, style: 'deco', width: 16, depth: 14, floors: 4, seed: 1 } : kind === 'car' ? { kind, body: 'sedan', seed: 1 } : { kind: 'primitive', shape: 'box' }
+  const made: MeshComponent = kind === 'model' ? { kind, src: '' } : kind === 'building' ? { kind, style: 'deco', width: 16, depth: 14, floors: 4, seed: 1 } : kind === 'car' ? { kind, body: 'sedan', seed: 1 } : kind === 'prop' ? { kind, prop: 'lamp', seed: 1 } : { kind: 'primitive', shape: 'box' }
+  if (made.kind === 'building') bakeWeathering(made, 52)
   setComponent(props.entity.id, 'mesh', { ...made, castShadows, receiveShadows, ...(drawDistance ? { drawDistance } : {}) }, 'Change mesh source')
 }
 const light = <K extends keyof LightComponent>(key: K, value: LightComponent[K]) => editComponent(props.entity.id, 'light', key, l => { l[key] = value })
@@ -53,7 +56,7 @@ const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'net
 
 <template>
   <Section v-if="entity.components.mesh" title="Mesh" icon="fa-solid fa-cube text-sky-400" removable @remove="remove('mesh')">
-    <SelectField label="Source" :options="[{ value: 'primitive', label: 'Primitive' }, { value: 'model', label: 'Model file' }, { value: 'building', label: 'Building' }, { value: 'car', label: 'Car' }]" :model-value="entity.components.mesh.kind" @update:model-value="setMeshKind" />
+    <SelectField label="Source" :options="[{ value: 'primitive', label: 'Primitive' }, { value: 'model', label: 'Model file' }, { value: 'building', label: 'Building' }, { value: 'car', label: 'Car' }, { value: 'prop', label: 'Street furniture' }]" :model-value="entity.components.mesh.kind" @update:model-value="setMeshKind" />
     <SelectField v-if="entity.components.mesh.kind === 'primitive'" label="Shape" :options="shapes" :model-value="entity.components.mesh.shape" @update:model-value="v => mesh('shape', m => { if (m.kind === 'primitive') m.shape = v })" />
     <template v-else-if="entity.components.mesh.kind === 'model'">
       <AssetField label="Model" :types="['model']" :model-value="entity.components.mesh.src" @update:model-value="v => mesh('src', m => { if (m.kind === 'model') m.src = v })" @reject="reject" />
@@ -66,6 +69,7 @@ const remove = (name: 'mesh' | 'streets' | 'light' | 'camera' | 'physics' | 'net
     <FieldRow label="Draw Distance"><NumberField class="w-24" title="Metres beyond which it is not drawn while playing; 0 = always drawn" :min="0" :step="10" :model-value="entity.components.mesh.drawDistance ?? 0" @update:model-value="v => mesh('drawDistance', m => { if (v) m.drawDistance = v; else delete m.drawDistance })" /></FieldRow>
   </Section>
 
+  <GrassSection v-if="entity.components.grass" :id="entity.id" :grass="entity.components.grass" />
   <Section v-if="entity.components.streets" title="Streets" icon="fa-solid fa-road text-slate-300" removable @remove="remove('streets')">
     <p class="text-[11px] text-neutral-400">{{ entity.components.streets.segments.length }} streets, {{ entity.components.streets.nodes.length }} points</p>
     <div class="flex gap-1.5">

@@ -1,8 +1,8 @@
 /** Adds common objects to the scene at the point the editor camera looks at. */
-import { createEntity, defaultCamera, defaultLight, defaultMaterial } from '@studio/runtime/defaults'
+import { createEntity, defaultCamera, defaultGrass, defaultLight, defaultMaterial } from '@studio/runtime/defaults'
 import type { EntityComponents, LightKind, PrimitiveShape, Vec3 } from '@studio/runtime/types'
 import { addEntity, edit, entity, sceneState } from '@/stores/scene'
-import { viewPivot } from './view'
+import { groundPivot, viewPivot } from './view'
 
 export const PRIMITIVES: { shape: PrimitiveShape; label: string; icon: string }[] = [
   { shape: 'box', label: 'Cube', icon: 'fa-solid fa-cube text-sky-400' },
@@ -39,6 +39,9 @@ export function createPrimitive(shape: PrimitiveShape, parent: string | null = n
     { mesh: { kind: 'primitive', shape, castShadows: !flat, receiveShadows: true }, material: defaultMaterial() },
     parent, flat && !parent ? { ...viewPivot(), y: 0 } : undefined)
 }
+export const createGrass = (parent: string | null = null) => create('Grass Patch', { grass: defaultGrass() }, parent,
+  parent ? undefined : groundPivot())
+
 export function createLight(kind: LightKind, parent: string | null = null): string {
   const p = viewPivot()
   return create(LIGHTS.find(l => l.kind === kind)?.label ?? 'Light', { light: defaultLight(kind) }, parent,

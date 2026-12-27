@@ -5,11 +5,22 @@ export type PrimitiveShape = 'box' | 'sphere' | 'cylinder' | 'cone' | 'capsule' 
 export type MeshComponent =
   | { kind: 'primitive'; shape: PrimitiveShape; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
   | { kind: 'model'; src: string; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number; animation?: string; animationLoop?: boolean }
-  | BuildingMesh | CarMesh
+  | BuildingMesh | CarMesh | PropMesh
+/** Baked patch on one facade, in metres along the wall and above the ground floor. */
+export interface FacadeDecal {
+  side: number; left: number; bottom: number; width: number; height: number
+  offset: number; tile: number; opacity: number; mirror: boolean
+}
+export type Culture = 'Western' | 'Thai'
 export type BuildingStyle = 'office' | 'apartment' | 'deco' | 'house' | 'warehouse'
 /** A generated building. Its origin is the middle of the ground floor and its front faces +Z. Metres; `seed` varies details; `base` is how far the walls reach into the ground. */
-export interface BuildingMesh { kind: 'building'; style: BuildingStyle; width: number; depth: number; floors: number; seed?: number; color?: string; base?: number; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
+export interface BuildingMesh { kind: 'building'; /** Whose architecture; Western if left out. */ culture?: Culture; sign?: 'police'; weathering?: { cleanness: number; decals: FacadeDecal[] }; style: BuildingStyle; width: number; depth: number; floors: number; seed?: number; color?: string; base?: number; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
 /** The engine's own car, facing +Z with its wheels on the ground. Without a colour, `seed` chooses one. */
+export type PropKind = 'lamp' | 'bin' | 'bags' | 'bench' | 'planter'
+/** A thing that stands on a pavement, made by the engine. Its front (+Z) looks at the road. */
+export interface PropMesh { kind: 'prop'; prop: PropKind; seed?: number; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
+/** What the street furniture generator puts along the streets: lamps every so many metres, the others so many per 100 m of pavement. */
+export interface FurnitureDef { lamps: boolean; spacing: number; bins: number; bags: number; benches: number; planters: number; seed: number }
 export interface CarMesh { kind: 'car'; body?: 'sedan' | 'coupe' | 'wagon' | 'van'; color?: string; seed?: number; castShadows?: boolean; receiveShadows?: boolean; drawDistance?: number }
 export type ShaderParamValue = number | boolean | string | number[]
 /** Contents of a *.mat.json file, or an inline material. Colours are '#rrggbb' (sRGB). Texture values are project paths. */
@@ -22,6 +33,33 @@ export interface MaterialDef {
   tiling?: { u: number; v: number }; doubleSided?: boolean; unlit?: boolean
   /** Path of a *.pbr.glsl surface shader. */
   shader?: string; shaderParams?: Record<string, ShaderParamValue>
+  /** Makes it a tiling stackable material: the ground and up to three layers over it. Takes the place of the textures and the shader above. */
+  layers?: MaterialLayer[]
+  /** Broad lighter and darker parts across a stack, 0 to 1. */
+  macroVariation?: number
+}
+/** One PBR texture set of a stack. The first is the ground; the others lie over it in patches. */
+export interface MaterialLayer {
+  /** Image paths; '' counts as white, flat, rough, not metallic and level. */
+  albedo: string; normal: string; roughness: string; metallic: string; height: string
+  /** Metres that one repeat of the pictures covers. */
+  size: number
+  /** Metres it is shifted by, and degrees it is turned. */
+  offsetX: number; offsetZ: number; rotation: number
+  /** 0 to 1. The ground is always solid. */
+  opacity: number
+  /** Share of the area the layer lies on, and about how many metres its patches are across. */
+  coverage: number; patchSize: number
+  /** 0 = patches lie flat over what is below; 1 = the height maps decide where they break through. */
+  heightBlend: number
+  /** Metres between the lowest and highest point of the height map, seen as depth. */
+  relief: number
+  tint: string
+  /** Shuffles pieces of the picture so it does not repeat. Leave off for anything with a regular pattern, such as paving. */
+  untile: boolean
+  normalStrength: number; roughnessScale: number
+  /** How much of the light it mirrors: 1 = like smooth stone, near 0 = earth and plants, which stay dull even against the sun. */
+  specular: number
 }
 export type LightKind = 'directional' | 'point' | 'spot' | 'hemispheric'
 export interface LightComponent { kind: LightKind; color: string; intensity: number; range?: number; angleDeg?: number; castShadows?: boolean; groundColor?: string }
@@ -76,17 +114,27 @@ export interface StreetBridge {
 export type StreetSurface = 'asphalt' | 'sidewalk' | 'concrete' | 'marking' | 'metal'
 export interface StreetTrafficDef {
   /** Cars on the streets while playing. */ count: number
-  /** Models (.glb) or prefabs to drive, chosen at random; empty = built-in cars. They face +Z. A plain white material called "Paint" gets another colour in each car. */ cars: string[]
+  /** Models (.glb) or prefabs to drive, chosen at random; empty = built-in cars. They face +Z. A plain white material called "Paint" gets another colour in each car, or the one written after the path of a model: `Taxi.glb#e0157c`. */ cars: string[]
   /** Metres around the camera within which the cars stay; 0 = anywhere. */ radius: number
 }
 /** Settings the building generator was last run with. */
 export interface StreetBuildingsDef {
-  style: BuildingStyle | 'mixed'; seed: number; density: number
+  /** For streets outside painted areas; Western if left out. */ culture?: Culture
+  style: BuildingStyle | 'mixed'; /** Fill the ground up to the buildings with grass; on if left out. */ grass?: boolean; lawn?: ScatterDef; pebbles?: ScatterDef; furniture?: Partial<FurnitureDef>; seed: number; density: number
   minFloors: number; maxFloors: number; minWidth: number; maxWidth: number; depth: number
   /** Metres between the pavement and the front, and between neighbours. */ setback: number; gap: number
 }
 /** A network of streets, in the space of its entity. Streets that share a node are connected. */
+export type AreaStyle = 'City' | 'Suburban' | 'Forest' | 'Mountain' | 'Beach'
+export type BuildingUse = 'Neighborhood' | 'Police Station' | 'Airport'
+export type AreaActivity = 'Auto' | 'Alley' | 'Tourist' | 'Center'
+export interface BuildingArea {
+  /** Omit cleanness for the activity and area defaults. 0 is dirty, 100 is pristine. */
+  activity?: AreaActivity; cleanness?: number; culture?: Culture
+  center: Vec3; radius: number; area: AreaStyle; use: BuildingUse; floors: number; depth: number
+}
 export interface StreetsComponent {
+  areas?: BuildingArea[]
   nodes: StreetNode[]; segments: StreetSegment[]
   laneWidth: number; bridge: StreetBridge
   /** Material files that replace the built-in ones. Textures repeat once per 4 metres. */
@@ -114,7 +162,19 @@ export interface NetworkComponent {
   /** With authority 'server': the player who controls it does not wait for the server, see `onNetInput` and `onNetStep`. */
   predict: boolean
 }
-export interface EntityComponents { network?: NetworkComponent; streets?: StreetsComponent; mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
+/** Sizes in metres, and how many per m² under 10 m from the camera, from 10 m and from 50 m. */
+export interface ScatterDef { minSize: number; maxSize: number; density: number; density10: number; density50: number; hideAt: number }
+/** A rectangle of grass in the space of its entity; `yaw` in degrees turns its width away from +X. `y` says about how high it is: every blade stands on the ground that is there. */
+export interface GrassArea { x: number; y: number; z: number; yaw: number; width: number; depth: number }
+/** Local XZ patch dimensions in metres. Density counts individual blades at near LOD. */
+export interface GrassPatchDef {
+  single: boolean; width: number; depth: number; density: number; bladesPerTuft: number
+  bladeHeight: number; bladeWidth: number; color: string; seed: number
+  windStrength: number; windDistance: number; lodDistance: number; drawDistance: number
+  /** Many rectangles instead of the one patch, each with grass and pebbles in levels by distance. */
+  areas?: GrassArea[]; lawn?: ScatterDef; pebbles?: ScatterDef
+}
+export interface EntityComponents { network?: NetworkComponent; grass?: GrassPatchDef; streets?: StreetsComponent; mesh?: MeshComponent; material?: string | MaterialDef; light?: LightComponent; camera?: CameraComponent; physics?: PhysicsComponent; audio?: AudioComponent; scripts?: ScriptRef[] }
 /** Rotation is Euler degrees (Babylon YXZ yaw/pitch/roll order), local to the parent. +Z is forward. */
 export interface Transform { position: Vec3; rotation: Vec3; scale: Vec3 }
 /** `static`: never moves while playing, nor does anything above it, so the engine draws and simulates it far more cheaply. */

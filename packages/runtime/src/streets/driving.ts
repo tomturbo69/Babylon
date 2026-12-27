@@ -54,13 +54,14 @@ export class StreetRunner {
     const models = def.cars.filter(c => typeof c === 'string' && c)
     await Promise.all(Array.from({ length: count }, (_, i) => this.add(models.length ? models[i % models.length]! : null, i)))
   }
-  private async add(source: string | null, index: number): Promise<void> {
-    const { world } = this.host, id = newId()
+  private async add(entry: string | null, index: number): Promise<void> {
+    const { world } = this.host, id = newId(), painted = /(.*\.(?:glb|gltf))(#[0-9a-f]{6})$/i.exec(entry ?? '')
+    const source = painted?.[1] ?? entry, color = painted?.[2] ?? CAR_COLORS[(index * 7 + 3) % CAR_COLORS.length]!
     let entityId = id
     try {
       if (source && !/\.(glb|gltf)$/i.test(source)) entityId = (await this.host.instantiate(source)).id
       else {
-        const body = (['sedan', 'coupe', 'wagon', 'sedan', 'van'] as const)[index % 5]!, mesh: EntityDef['components']['mesh'] = source ? { kind: 'model', src: source, drawDistance: 400 } : { kind: 'car', body, color: CAR_COLORS[(index * 7 + 3) % CAR_COLORS.length]!, drawDistance: 400 } satisfies CarMesh
+        const body = (['sedan', 'coupe', 'wagon', 'sedan', 'van'] as const)[index % 5]!, mesh: EntityDef['components']['mesh'] = source ? { kind: 'model', src: source, drawDistance: 400 } : { kind: 'car', body, color, drawDistance: 400 } satisfies CarMesh
         await world.applyEntity({
           id, name: 'Traffic Car', parent: null, enabled: true, tags: [TRAFFIC_TAG], transform: { position: { x: 0, y: -500, z: 0 }, rotation: { x: 0, y: 0, z: 0 }, scale: { x: 1, y: 1, z: 1 } },
           components: { mesh, physics: { body: 'kinematic', shape: 'box', mass: 1200, friction: 0.5, restitution: 0.1 } },
@@ -69,7 +70,7 @@ export class StreetRunner {
     } catch (e) { this.host.warn(`Traffic: ${source} cannot be used: ${e instanceof Error ? e.message : String(e)}`, this.entity.def.id); return }
     const rt = world.entities.get(entityId)
     if (!rt) return
-    if (source && entityId === id) await rt.paint(CAR_COLORS[(index * 7 + 3) % CAR_COLORS.length]!)
+    if (source && entityId === id) await rt.paint(color)
     if (this.disposed) { world.removeEntity(entityId); return }
     const { min, max } = rt.node.getHierarchyBoundingVectors(true), length = Math.min(14, Math.max(2, max.z - min.z)), width = Math.min(3, Math.max(1, max.x - min.x))
     const car = this.traffic.spawn({ length, width, ...this.around(true) })

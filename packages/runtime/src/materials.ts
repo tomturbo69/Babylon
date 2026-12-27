@@ -6,10 +6,13 @@ import { ShadowDepthWrapper } from '@babylonjs/core/Materials/shadowDepthWrapper
 import { Color3 } from '@babylonjs/core/Maths/math.color'
 import type { Scene } from '@babylonjs/core/scene'
 import type { AssetSource } from './assets'
+import thaiSigns from './thai-signs.jpg?inline'
+import weatheringAtlas from './weathering.png?inline'
 import { builtinMaterial, builtinPixels } from './builtin'
 import { completeMaterial } from './defaults'
 import type { LogFn } from './log'
 import { parseShaderLog, SurfaceShaderPlugin, validateSurfaceShader, writesAlpha } from './shaderPlugin'
+import { packStack, stackKey, TileStackPlugin } from './tilestack'
 import { createImageTexture, createPixelTexture, createProceduralTexture, createSolidTexture, type ProceduralTextureDef } from './textures'
 import type { CompiledShader, MaterialDef } from './types'
 
@@ -93,6 +96,8 @@ export class StudioMaterial {
   private def: MaterialDef | null = null
   private plugin: SurfaceShaderPlugin | null = null
   private shaderKey = ''
+  private stack: TileStackPlugin | null = null
+  private stackKey = ''
   private readonly owned = new Map<string, OwnedTexture>()
   private readonly meshes = new Set<AbstractMesh>()
   private sequence = 0
@@ -141,12 +146,13 @@ export class StudioMaterial {
   reload(): Promise<void> {
     if (!this.def) return Promise.resolve()
     this.shaderKey = ''
+    this.stackKey = ''
     for (const [slot, owned] of this.owned) this.owned.set(slot, { ...owned, key: '' })
     return this.apply(this.def)
   }
   uses(path: string): boolean {
     const d = this.def
-    return !!d && (d.shader === path || SLOTS.some(([, key]) => d[key] === path) || Object.values(d.shaderParams ?? {}).includes(path))
+    return !!d && (d.shader === path || SLOTS.some(([, key]) => d[key] === path) || !!d.layers?.some(l => Object.values(l).includes(path)) || Object.values(d.shaderParams ?? {}).includes(path))
   }
 
   private applyValues(d: MaterialDef): void {
@@ -158,6 +164,7 @@ export class StudioMaterial {
     m.clearCoat.isEnabled = (d.clearCoat ?? 0) > 0
     m.clearCoat.intensity = d.clearCoat ?? 0
     m.clearCoat.roughness = d.clearCoatRoughness ?? 0
+    m.useAlphaFromAlbedoTexture = d.albedoTexture === 'builtin:weathering.atlas'
     m.alpha = d.alpha
     m.unlit = d.unlit ?? false
     m.backFaceCulling = !d.doubleSided
@@ -165,9 +172,10 @@ export class StudioMaterial {
     this.updateTransparency(d)
     for (const [slot] of SLOTS) this.applyTiling(this.owned.get(slot)?.texture, d)
     this.plugin?.setParams(d.shaderParams ?? {})
+    if (d.layers?.length) this.stack?.set(d.layers, d.macroVariation ?? 0.25)
   }
   private updateTransparency(d: MaterialDef): void {
-    const blend = d.alpha < 1 || (!!this.plugin?.isEnabled && writesAlpha(this.plugin.shader))
+    const blend = this.pbr.useAlphaFromAlbedoTexture || d.alpha < 1 || (!!this.plugin?.isEnabled && writesAlpha(this.plugin.shader))
     this.pbr.transparencyMode = blend ? PBRMaterial.PBRMATERIAL_ALPHABLEND : PBRMaterial.PBRMATERIAL_OPAQUE
   }
   private applyTiling(texture: Texture | undefined, d: MaterialDef): void {
@@ -176,7 +184,9 @@ export class StudioMaterial {
 
   private async applyAssets(d: MaterialDef, stale: () => boolean): Promise<void> {
     const { log } = this.library
-    if ((d.shader ?? '') !== this.shaderKey) {
+    // A stack takes the place of the shader and the textures.
+    if (d.layers?.length) d = { ...d, shader: '', albedoTexture: '', normalTexture: '', ormTexture: '', texturePattern: '' }
+    if ((d.shader ?? '') !== this.shaderKey || !!d.layers?.length !== !!this.stack) {
       let shader: CompiledShader | null = null
       if (d.shader) {
         try { shader = await this.library.assets.json<CompiledShader>(d.shader) }
@@ -193,6 +203,8 @@ export class StudioMaterial {
       this.setSlot(slot, path, texture)
       this.applyTiling(texture ?? undefined, d)
     }))
+    if (stale()) return
+    if (d.layers?.length) await this.applyStack(d, stale)
     if (stale() || !this.plugin) return
     const plugin = this.plugin
     await Promise.all(plugin.shader.textures.map(async ({ name }) => {
@@ -206,6 +218,15 @@ export class StudioMaterial {
     }))
   }
 
+  private async applyStack(d: MaterialDef, stale: () => boolean): Promise<void> {
+    const layers = d.layers!, key = stackKey(layers)
+    if (!this.stack || key === this.stackKey) return
+    const textures = await packStack(layers, this.library.assets, this.library.scene, (path, message) => this.library.log('error', `Texture ${path}: ${message}`, { path }))
+    if (stale()) { textures?.color.dispose(); textures?.data.dispose(); return }
+    this.stackKey = key
+    this.stack.setTextures(textures)
+  }
+
   private setSlot(slot: Slot, key: string, texture: Texture | null): void {
     this.pbr[slot] = texture
     this.release(slot)
@@ -215,6 +236,12 @@ export class StudioMaterial {
 
   private async createTexture(path: string, stale: () => boolean, onFailed: () => void): Promise<Texture | null> {
     const { scene, assets, log } = this.library
+    if (path === 'builtin:weathering.atlas') {
+      const texture = createImageTexture(weatheringAtlas, scene, onFailed)
+      texture.hasAlpha = true
+      return texture
+    }
+    if (path === 'builtin:thai.signs') return createImageTexture(thaiSigns, scene, onFailed)
     if (path.startsWith('builtin:')) {
       const pixels = builtinPixels(path)
       if (!pixels) log('error', `There is no built-in texture ${path}`)
@@ -232,10 +259,13 @@ export class StudioMaterial {
   /** Plugins cannot be removed from a Babylon material, so a different shader needs a new one. */
   private replaceShader(d: MaterialDef, shader: CompiledShader | null): void {
     this.shaderKey = d.shader ?? ''
-    if (!shader && !this.plugin) return
+    if (!shader && !this.plugin && !this.stack && !d.layers?.length) return
     const old = this.pbr
     this.pbr = this.create()
     this.plugin = null
+    // Its textures go with the old material. A plugin has to be there before the material is first used.
+    this.stack = d.layers?.length ? new TileStackPlugin(this.pbr) : null
+    this.stackKey = ''
     if (shader) this.attachShader(shader, d)
     for (const [slot] of SLOTS) { this.pbr[slot] = this.owned.get(slot)?.texture ?? null; old[slot] = null }
     for (const slot of [...this.owned.keys()]) if (slot.startsWith('shader:')) this.release(slot)

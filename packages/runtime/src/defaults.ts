@@ -1,4 +1,4 @@
-import type { CameraComponent, EntityComponents, EntityDef, EnvironmentDef, LightComponent, LightKind, MaterialDef, NetworkComponent, NetworkSettings, PhysicsComponent, PostFx, ProjectSettings, SceneDoc, StreetsComponent, Transform } from './types'
+import type { CameraComponent, EntityComponents, EntityDef, EnvironmentDef, FurnitureDef, GrassPatchDef, LightComponent, LightKind, MaterialDef, MaterialLayer, NetworkComponent, NetworkSettings, PhysicsComponent, PostFx, ProjectSettings, ScatterDef, SceneDoc, StreetsComponent, Transform } from './types'
 
 export const newId = (): string => crypto.randomUUID().replaceAll('-', '').slice(0, 16)
 
@@ -39,6 +39,15 @@ export const defaultCamera = (): CameraComponent => ({ fovDeg: 60, near: 0.1, fa
 export const defaultPhysics = (): PhysicsComponent => ({ body: 'dynamic', shape: 'auto', mass: 1, friction: 0.5, restitution: 0.1, linearDamping: 0, angularDamping: 0.05 })
 export const defaultNetwork = (): NetworkComponent => ({ authority: 'owner', transform: 'full', rate: 0, range: 0, transfer: 'request', ownerLeft: 'destroy', maxSpeed: 0, predict: false })
 export const defaultNetworkSettings = (): NetworkSettings => ({ topology: 'server', server: '', port: 7777, maxPlayers: 8, sendRate: 20, interpolation: 0.1, maxBytes: 128 * 1024, clientObjects: true, direct: true, iceServers: [] })
+export const defaultGrass = (): GrassPatchDef => ({
+  single: false, width: 4, depth: 4, density: 240, bladesPerTuft: 2, bladeHeight: 0.14, bladeWidth: 0.016,
+  color: '#699342', seed: 1, windStrength: 0.35, windDistance: 16, lodDistance: 15, drawDistance: 55,
+})
+
+/** What Generate sows: blades by their height, pebbles by their width. */
+export const defaultLawn = (): ScatterDef => ({ minSize: 0.08, maxSize: 0.18, density: 240, density10: 80, density50: 15, hideAt: 90 })
+export const defaultFurniture = (): FurnitureDef => ({ lamps: true, spacing: 25, bins: 2, bags: 2, benches: 1, planters: 2, seed: 1 })
+export const defaultPebbles = (): ScatterDef => ({ minSize: 0.025, maxSize: 0.1, density: 8, density10: 3, density50: 0.3, hideAt: 70 })
 export const defaultStreets = (): StreetsComponent => ({
   nodes: [], segments: [], laneWidth: 3.5, bridge: { clearance: 2.5, spacing: 24, thickness: 1 },
   traffic: { count: 12, cars: [], radius: 250 },
@@ -82,6 +91,12 @@ export function completeNetworkSettings(n: Partial<NetworkSettings> | null | und
   const s = merge(defaultNetworkSettings(), n)
   return { ...s, sendRate: Math.min(60, Math.max(1, s.sendRate)), maxPlayers: Math.min(64, Math.max(1, Math.round(s.maxPlayers))), maxBytes: Math.max(8192, s.maxBytes) }
 }
+export const MAX_LAYERS = 4
+export const defaultLayer = (): MaterialLayer => ({
+  albedo: '', normal: '', roughness: '', metallic: '', height: '', size: 3, offsetX: 0, offsetZ: 0, rotation: 0, opacity: 1,
+  coverage: 0.4, patchSize: 4, heightBlend: 0.6, relief: 0.02, tint: '#ffffff', untile: true, normalStrength: 1, roughnessScale: 1, specular: 1,
+})
+export const completeLayer = (l: Partial<MaterialLayer> | null | undefined): MaterialLayer => merge(defaultLayer(), l)
 export const completeMaterial = (m: Partial<MaterialDef> | null | undefined): MaterialDef => merge({ ...defaultMaterial(), clearCoat: 0, clearCoatRoughness: 0 }, m)
 /** Also drops segments whose ends do not exist and joins that lead back to where they start. */
 export function completeStreets(value: Partial<StreetsComponent>): StreetsComponent {
@@ -98,6 +113,7 @@ export function completeEntity(e: Partial<EntityDef> & { id: string }): EntityDe
   if (c.camera) c.camera = { ...merge(defaultCamera(), c.camera), postFx: merge(defaultPostFx(), c.camera.postFx) }
   if (c.physics) c.physics = merge(defaultPhysics(), c.physics)
   if (c.network) c.network = merge(defaultNetwork(), c.network)
+  if (c.grass) c.grass = merge(defaultGrass(), c.grass)
   if (c.streets) c.streets = completeStreets(c.streets)
   return {
     ...e, id: e.id, name: e.name ?? 'Entity', parent: e.parent ?? null, enabled: e.enabled ?? true, components: c,

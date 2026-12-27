@@ -32,7 +32,7 @@ onMounted(() => {
   }
   const v = viewport
   v.onPlayFailure = stop
-  setViewControl({ pivot: () => v.pivotPoint(), preset: p => v.preset(p), focusSelection: () => v.focusSelection() })
+  setViewControl({ pivot: () => v.pivotPoint(), groundAt: p => v.toolView?.groundAt(p.x, p.z, p.y) ?? null, preset: p => v.preset(p), focusSelection: () => v.focusSelection() })
   const resize = new ResizeObserver(() => v.resize())
   resize.observe(host.value!)
   const visibility = new IntersectionObserver(entries => v.setVisible(entries.at(-1)!.isIntersecting))
