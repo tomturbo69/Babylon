@@ -1,4 +1,5 @@
 import type { NetLaunch } from './session'
+import { hasTransport } from './transport'
 
 /** What a program that runs the game can do and a web page cannot: let others in the local network connect to this computer. */
 export interface NetProgram {
@@ -21,7 +22,7 @@ export function parseLaunch(query: string | URLSearchParams): NetLaunch | null {
 /** Makes a full address of what people type: `192.168.0.5`, `play.example.com:7000`, `wss://…`. */
 export function serverUrl(address: string, port: number): string {
   const a = address.trim()
-  if (!a || /^(local|wss?):/i.test(a)) return a
+  if (!a || /^(local|wss?):/i.test(a) || hasTransport(a)) return a
   const bare = a.replace(/^https?:\/\//i, '').replace(/\/+$/, ''), secure = /^https:/i.test(a)
   return `${secure ? 'wss' : 'ws'}://${bare}${secure || /:\d+$/.test(bare) || bare.includes('/') ? '' : `:${port}`}`
 }

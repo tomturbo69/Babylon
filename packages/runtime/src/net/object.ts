@@ -99,6 +99,9 @@ export class NetObject<T extends object = any> {
   lag = -1
   /** @internal */ jitter = 0
   /** @internal */ sampled = 0
+  /** @internal Calls that came before it was ready for them. */ waiting: ((o: NetObject<any>) => void)[] | null = null
+  /** Seconds between two messages as they really come: the sender may have a rate of its own, and tells distant players less often. */
+  private every = 0
   /** @internal Who told this computer about it, 0 = nobody. */ from = 0
   /** @internal Meant for a player who may not know it yet. */ handed = false
   /** @internal Somebody says it is theirs now; whoever had it has not confirmed that yet. */
@@ -180,7 +183,8 @@ export class NetObject<T extends object = any> {
     this.fields.forEach((f, i) => { if (f.version > since && f.value !== undefined) mask |= 1 << i })
     if (!mask) return false
     // What this side decides is true right now, even if it changed long ago. What it only passes on was true when it came in.
-    w.varint(mask >>> 0).u8(this.isAuthority ? 0 : Math.max(0, Math.min(255, Math.round((now - this.sampled) * 250))))
+    // Predicted things are told as they were after the latest whole step.
+    w.varint(mask >>> 0).u8(this.isAuthority ? this.driver ? Math.min(254, Math.round(this.session.rest() * 250)) : 0 : Math.max(0, Math.min(255, Math.round((now - this.sampled) * 250))))
     this.fields.forEach((f, i) => { if (mask & (1 << i)) f.codec.write(w, f.value) })
     return true
   }
@@ -192,15 +196,19 @@ export class NetObject<T extends object = any> {
     if (mask >= 2 ** this.fields.length) throw new RangeError('The message contains fields that do not exist')
     const values = judge && Object.fromEntries(news.map(([f, v]) => [f.name, v]))
     if (values && !judge!(values)) return
+    const since = then - this.sampled
+    this.every ||= gap
+    if (this.sampled && since > 0 && since < gap * 5) this.every += (since - this.every) * 0.1
+    gap = Math.max(gap, this.every)
     for (const [f, v] of news) {
       if (values && !(f.name in values)) continue
       // Messages overtake each other.
       const at = f.track ? then : time
       if (f.time > at && f.value !== undefined) continue
-      const old = f.value
+      const old = f.value, differs = old === undefined || !(f.codec.same ? f.codec.same(old, v) : old === v)
       f.value = v; f.time = at; f.version = version
       if (f.track) f.track.add(then, v, gap)
-      if (f !== this.place && (!f.track || old === undefined)) this.put(f, v)
+      if (f !== this.place && (!f.track || old === undefined)) this.put(f, v, differs)
     }
     if (then > this.sampled) {
       const lag = Math.max(0, now - then)
@@ -210,18 +218,19 @@ export class NetObject<T extends object = any> {
       if (this.lag < 0) { this.lag = lag; this.jitter = gap / 2 } else { this.jitter += (Math.abs(lag - this.lag) - this.jitter) * 0.08; this.lag += (lag - this.lag) * 0.08 }
     }
   }
-  private put(f: Field, value: unknown): void {
+  /** `tell`: it is news. The same value comes again until its arrival is confirmed. */
+  private put(f: Field, value: unknown, tell = true): void {
     const target = this.target as Record<string, unknown> | null
     if (!target) return
     const v = f.codec.copy ? f.codec.copy(value) : value, now = target[f.name]
     // Vectors stay the objects they are, since scripts may hold on to them.
     if (typeof now === 'object' && now !== null && typeof (now as Vector3).copyFromFloats === 'function' && typeof v === 'object' && v !== null) { const { x, y, z } = v as Vector3; (now as Vector3).copyFromFloats(x, y, z) } else target[f.name] = v
-    this.session.guard(() => this.definition.changed?.(this, f.name))
+    if (tell) this.session.guard(() => this.definition.changed?.(this, f.name))
   }
   /** @internal Hands everything that has arrived so far to the target. */
   fill(): void { for (const f of this.fields) if (f !== this.place && f.value !== undefined) this.put(f, f.value) }
   /** @internal How far in the past it is shown. */
-  delay(gap: number, least: number): number { return Math.min(0.6, Math.max(least, Math.max(0, this.lag) + this.jitter * 2.5 + gap * 1.15)) }
+  delay(gap: number, least: number): number { return Math.min(0.6, Math.max(least, Math.max(0, this.lag) + this.jitter * 2.5 + Math.max(gap, this.every) * 1.15)) }
   /** @internal The moment to show next, `dt` after the last one. Runs a little faster or slower instead of jumping when the connection changes. */
   playAt(target: number, dt: number): number {
     const next = this.playing + dt, off = target - next
@@ -246,7 +255,7 @@ export class NetObject<T extends object = any> {
     return jumped
   }
   /** @internal The latest known place, for whoever takes over. */
-  forget(): void { for (const f of this.fields) { f.track?.clear(); f.time = 0 } this.lag = -1; this.sampled = this.playing = 0 }
+  forget(): void { for (const f of this.fields) { f.track?.clear(); f.time = 0 } this.lag = -1; this.sampled = this.playing = this.every = 0 }
 }
 const shown = restingPose(), far = restingPose()
 function coast(p: NetPose, seconds: number): NetPose {

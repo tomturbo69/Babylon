@@ -223,12 +223,15 @@ export class PlaySession implements ScriptHost, NetStage {
     if (this.disposed || !this.world.entities.has(id)) return
     for (const e of [id, ...this.descendants(id)]) this.doomed.add(e)
   }
-  loadScene(path: string): void { if (this.world.net.sceneWanted(path)) this.nextScene = path }
+  loadScene(path: string): void { if (this.world.net.sceneAllowed(path)) { this.nextScene = path; this.own = true } }
   /** @internal Without asking: the host has already decided. */
-  switchTo(path: string): void { this.nextScene = path }
+  switchTo(path: string): void { this.nextScene = path; this.own = false }
+  /** Whether a script here has asked for the next scene. */
+  private own = false
   private switches = 0
   drive(id: string, remote: boolean, pose: NetPose | null): void { this.physics?.drive(id, remote, pose) }
   motion(id: string, out: NetPose): boolean { return this.physics?.motion(id, out) ?? false }
+  rest(): number { return this.physics?.rest ?? 0 }
   teleport(id: string, pose: NetPose, smooth: boolean): void {
     if (this.physics?.teleport(id, pose, smooth)) return
     this.world.entities.get(id)?.node.position.copyFromFloats(pose.x, pose.y, pose.z)
@@ -454,11 +457,13 @@ export class PlaySession implements ScriptHost, NetStage {
 
   private switchScene(path: string): void {
     this.nextScene = null
-    const { world } = this, turn = ++this.switches
+    const { world, own } = this, turn = ++this.switches
     void (async () => {
       const doc = await world.assets.json<SceneDoc>(path)
       // Whoever asked last gets their scene, no matter which file arrives first.
       if (this.disposed || turn !== this.switches || this.nextScene) return
+      // The others only follow once it is certain that there is such a scene.
+      if (own && !world.net.sceneWanted(path)) return
       this.dispose()
       await world.load(doc, path)
       await world.start()

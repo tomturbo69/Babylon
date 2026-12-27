@@ -66,9 +66,12 @@ export class NetError extends Error {
 const factories = new Map<string, NetTransportFactory>()
 /** Adds another way to connect, for addresses that begin with `scheme:`, for example a service of a game shop. */
 export function registerNetTransport(scheme: string, factory: NetTransportFactory): void { factories.set(scheme.replace(/:$/, '').toLowerCase(), factory) }
+const factoryOf = (url: string): NetTransportFactory | undefined => factories.get(/^([a-z][a-z0-9+.-]*):/i.exec(url)?.[1]?.toLowerCase() ?? '')
+/** @internal */
+export const hasTransport = (url: string): boolean => !!factoryOf(url)
 /** @internal */
 export function openTransport(options: NetConnectOptions): Promise<NetTransport> {
-  const scheme = /^([a-z][a-z0-9+.-]*):/i.exec(options.url)?.[1]?.toLowerCase(), factory = scheme ? factories.get(scheme) : undefined
+  const factory = factoryOf(options.url)
   if (!factory) return Promise.reject(new NetError('address', `"${options.url}" is not an address of a game server. It should look like ws://192.168.1.20:7777`))
   return factory(options)
 }

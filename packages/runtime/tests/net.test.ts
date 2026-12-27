@@ -7,6 +7,7 @@ import { AssetSource } from '../src/assets'
 import { Behaviour, type Entity } from '../src/behaviour'
 import { createEntity, defaultNetwork, defaultPhysics, defaultSettings } from '../src/defaults'
 import { parseLaunch, serverUrl } from '../src/net/launch'
+import { NetError, registerNetTransport } from '../src/net/transport'
 import type { NetObject } from '../src/net/object'
 import type { NetHostOptions } from '../src/net/session'
 import { NetReader, NetWriter, NET_TYPES, mixPose, poseCodec, restingPose } from '../src/net/wire'
@@ -63,6 +64,7 @@ const scene = (): SceneDoc => ({
 })
 
 FILES['Assets/Main.scene.json'] = scene()
+FILES['Assets/Third.scene.json'] = { ...scene(), name: 'Third' }
 
 let clock = 1000, worlds: World[] = [], logs: string[] = []
 const settle = async () => { for (let i = 0; i < 12; i++) await Promise.resolve() }
@@ -842,5 +844,126 @@ describe('what a second review has found', () => {
     await run(4, () => { if (d.done > last + 1) skipped += d.done - last - 1; last = d.done })
     expect(last - first).toBeGreaterThan(200)
     expect(skipped).toBe(0)
+  })
+})
+
+describe('what a third review has found', () => {
+  const box = (w: World) => (w.net as any).byEntity.get('box') as NetObject | undefined
+  const load = (w: World, name: string) => (w as any).session.loadScene(`Assets/${name}.scene.json`)
+  /** Its files (or its next scene) only arrive once the returned function has been called. */
+  const slowFiles = (w: World) => { let go = () => {}; const wait = new Promise<void>(done => { go = done }), { json } = w.assets; (w.assets as any).json = async (p: string) => { await wait; return json.call(w.assets, p) }; return go }
+  const slowStart = (w: World) => { let go = () => {}; const wait = new Promise<void>(done => { go = done }), begin = w.start.bind(w); w.start = async () => { await wait; return begin() }; return go }
+  const slowScene = (w: World) => { let go = () => {}; const wait = new Promise<void>(done => { go = done }), begin = w.load.bind(w); (w as any).load = async (...x: Parameters<World['load']>) => { await wait; return begin(...x) }; return go }
+
+  it('who becomes the host while the scene changes goes on to the new one with everybody', async () => {
+    const [a, b, c] = await game(2, { topology: 'peer' }) as [World, World, World], go = [slowFiles(b), slowFiles(c)]
+    load(a, 'Second'); await run(0.2)
+    a.net.leave(); await run(0.3)
+    for (const f of go) f()
+    await run(2)
+    expect([b, c].map(w => w.scenePath)).toEqual(['Assets/Second.scene.json', 'Assets/Second.scene.json'])
+  })
+  it.each(['server', 'peer'] as const)('who misses a whole scene while loading still hears what was removed from the next (%s)', async topology => {
+    const [a, b] = await game(1, { topology }) as [World, World], go = slowStart(b)
+    load(a, 'Second'); await run(1)
+    load(a, 'Third'); await run(1)
+    box(a)!.destroy(); await run(0.3)
+    go(); await run(3)
+    expect([a, b].map(w => [w.scenePath, !!box(w)])).toEqual(Array(2).fill(['Assets/Third.scene.json', false]))
+  })
+  it.each([0, 2, 5, 8])('among equals, a thing may change hands just as somebody gets ready (%i frames later)', async delay => {
+    const [a, b, c] = await game(2, { topology: 'peer' }) as [World, World, World], d = await player()
+    await playing(d.net.join({ url: `local:${room}` })); await run(0.5)
+    for (const w of [a, b, c, d]) w.net.simulate.latency = 0.1
+    const go = slowScene(d), tell = (d.net as any).tellReady
+    let ready = false
+    load(a, 'Third'); await run(1.5)
+    await playing(box(b)!.requestOwnership()); await run(1)
+    ;(d.net as any).tellReady = function () { ready = true; return tell.call(this) }
+    go()
+    for (let i = 0; i < 200 && !ready; i++) await run(1 / 60)
+    await run(delay / 60)
+    box(b)!.giveTo(3); await run(1)
+    box(c)!.node!.position.x = 40; await run(1.5)
+    expect([a, b, c, d].map(w => [box(w)!.owner, Math.round(box(w)!.node!.position.x)])).toEqual(Array(4).fill([3, 40]))
+  })
+  it('a scene that does not exist changes nothing', async () => {
+    const [a, b] = await game(1) as [World, World]
+    load(a, 'Nope'); await run(1)
+    box(a)!.node!.position.x = 30; await run(1)
+    expect(box(b)!.node!.position.x).toBeCloseTo(30, 1)
+    box(a)!.destroy(); await run(0.5)
+    expect(box(b)).toBeUndefined()
+    expect(logs.splice(0).join()).toContain('Cannot load scene Assets/Nope.scene.json')
+  })
+  it.each(['server', 'peer'] as const)('a call reaches everybody even if its object is brand-new (%s)', async topology => {
+    const all = await game(2, { topology }) as [World, World, World], heard: string[] = []
+    for (const [i, w] of all.entries()) w.net.register('horn', { create: () => ({ target: { toot: (n: number) => { heard.push(`${i + 1}:${n}`) } } }), rpcs: { toot: 'all' } })
+    for (const w of [all[0], all[1]]) {
+      calls.length = heard.length = 0
+      // In the very moment in which it is there, and in order.
+      await playing(w.net.spawn('Assets/Walker.prefab.json').then(e => { script(e.net!).rpc('cheer', 'one'); script(e.net!).rpc('cheer', 'two') }))
+      await run(0.5)
+      expect([...calls].sort()).toEqual([1, 2, 3].flatMap(i => [`${i} hears one`, `${i} hears two`]))
+      for (const i of [1, 2, 3]) expect(calls.indexOf(`${i} hears one`)).toBeLessThan(calls.indexOf(`${i} hears two`))
+      const o = w.net.create('horn', { toot: (n: number) => { heard.push(`me:${n}`) } })
+      o.call('toot', 7)
+      await run(0.3)
+      expect(heard.length).toBe(3)
+    }
+  })
+  it('scripts have begun before the first call reaches them', async () => {
+    const [a, b] = await game(1) as [World, World]
+    const e = await playing(a.net.spawn('Assets/Walker.prefab.json', { owner: 2 }).then(e => { script(e.net!).rpc('hit', 5); return e }))
+    await run(0.5)
+    expect(script(twin(b, e))).toMatchObject({ health: 95, hits: [[5, 1]], startedWith: [100, '', true] })
+  })
+  it('one change is told once, however long its confirmation takes', async () => {
+    const [a, b] = await game(1) as [World, World], e = await spawn(b, 'Assets/Walker.prefab.json')
+    for (const w of [a, b]) w.net.simulate.latency = 0.05
+    script(e.net!).go.x = 3; await run(1)
+    const there = script(twin(a, e))
+    there.synced.length = 0
+    script(e.net!).health = 90; await run(1)
+    expect(there.synced).toEqual(['health'])
+    // What was changed here by mistake is still put right.
+    there.health = 1; script(e.net!).health = 80; await run(0.5)
+    expect([there.health, there.synced]).toEqual([80, ['health', 'health']])
+  })
+  it('a way to connect that a game has added can be used', async () => {
+    const seen: string[] = [], w = await player()
+    registerNetTransport('shop', async o => { seen.push(o.url); throw new NetError('no-room', 'Nothing here') })
+    await expect(playing(w.net.join({ url: 'shop:ABC' }))).rejects.toMatchObject({ code: 'no-room' })
+    expect(seen).toEqual(['shop:ABC'])
+    expect(serverUrl('play.example.com', 7777)).toBe('ws://play.example.com:7777')
+  })
+  it('what is sent less often than usual still moves evenly', async () => {
+    const [a, b] = await game(1) as [World, World], e = await spawn(b, 'Assets/Walker.prefab.json')
+    // Only its owner knows.
+    e.net!.options.rate = 10
+    for (const w of [a, b]) Object.assign(w.net.simulate, { latency: 0.025, jitter: 0.005 })
+    const s = script(e.net!)
+    s.go.x = 5
+    // A turn that never ends, sent as a smooth field.
+    await run(4, () => { s.lean += 1 / 60 })
+    const there = twin(a, e)!
+    let last = there.node!.position.x, lean = script(there).lean, still = 0, most = 0
+    await run(3, () => {
+      s.lean += 1 / 60
+      const x = there.node!.position.x, l = script(there).lean
+      if (l - lean < 1e-4) still++
+      most = Math.max(most, Math.abs(x - last - 5 / 60)); last = x; lean = l
+    })
+    expect(still).toBe(0)
+    expect(most).toBeLessThan(0.03)
+  })
+  it.each([0.3, 1, 2])('after standing still for %f seconds, others are not shown late for long', async stall => {
+    const [a, b] = await game(1) as [World, World], e = await spawn(b, 'Assets/Walker.prefab.json')
+    for (const w of [a, b]) Object.assign(w.net.simulate, { latency: 0.03, jitter: 0.005 })
+    script(e.net!).go.x = 5; await run(3)
+    const there = twin(a, e)!, late = () => (e.node.position.x - there.node!.position.x) / 5, usual = late(), tick = a.tick.bind(a)
+    a.tick = () => {}; await run(stall)
+    a.tick = tick; await run(0.5)
+    expect(late()).toBeLessThan(usual + 0.06)
   })
 })

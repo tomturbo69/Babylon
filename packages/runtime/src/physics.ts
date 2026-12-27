@@ -69,6 +69,8 @@ export class PhysicsWorld {
   /** World matrices of the bodies' parents, to notice when a parent carries a body along. */
   private readonly parents = new Map<TransformNode, { world: Matrix; moved: boolean }>()
   private accumulator = 0
+  /** Seconds that have passed since the latest step. */
+  get rest(): number { return this.accumulator }
 
   private constructor(private readonly scene: Scene, private readonly plugin: HavokPlugin, private readonly step: number) {
     this.engine = scene.getPhysicsEngine() as PhysicsEngine

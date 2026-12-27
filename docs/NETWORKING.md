@@ -184,7 +184,7 @@ export default class Turret extends Behaviour {
 | `'all'` | Everywhere, here included | The owner and the host |
 | `'others'` | Everywhere but here | The owner and the host |
 
-Write `{ to: 'all', from: 'anyone' }` to change who may call; `from` is `'anyone'`, `'owner'` (and the host) or `'server'`. Calls always arrive, in order. During the call, `this.net.sender` is the player it came from. Alone, a call simply runs, except for `'others'`.
+Write `{ to: 'all', from: 'anyone' }` to change who may call; `from` is `'anyone'`, `'owner'` (and the host) or `'server'`. Calls arrive in order at everybody who has the object; whoever is out of its range does not get them. During the call, `this.net.sender` is the player it came from. Alone, a call simply runs, except for `'others'`.
 
 A door that anyone may open, decided by the host:
 
@@ -671,5 +671,3 @@ What it has to keep to:
 - `direct(id)` and `alive()` are optional: whether messages to a member take the short way, and a call with every frame for a sign of life.
 
 Import the file from a script of the start scene, so that it is registered before anything connects. `net.rooms()` only knows relays.
-
-**In this version** `net.host` and `net.join` take an address of a scheme of one's own for the name of a computer and put `ws://` in front of it, so the factory is never called.

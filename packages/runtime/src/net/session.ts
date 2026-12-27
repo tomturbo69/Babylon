@@ -80,6 +80,8 @@ export interface NetStage {
   drive(id: string, remote: boolean, pose: NetPose | null): void
   /** Exact place and speed of a simulated body, not smoothed for display. */
   motion(id: string, out: NetPose): boolean
+  /** Seconds that have passed since the latest step of the physics. */
+  rest(): number
   /** Puts a body somewhere else at once. */
   teleport(id: string, pose: NetPose, keepSmooth: boolean): void
 }
@@ -104,6 +106,10 @@ const ANSWERS = 5
 /** Seconds until everyone has to have introduced themselves. */
 const INTRODUCTION = 10
 const FAULTS = 25
+/** A frame that took so many seconds has let messages wait. */
+const STALL = 0.15
+/** Calls kept for something that is still loading. */
+const MOST_WAITING = 256
 /** Steps for which the input of a player is repeated when nothing arrives. */
 const REPEAT = 12
 
@@ -111,7 +117,7 @@ interface Account { left: number; at: number }
 interface Known { /** Everything up to here has arrived. */ acked: number; sent: number; at: number; input: number }
 interface Link {
   id: number; seq: number; packets: Map<number, { list: [NetObject, number][]; at: number }>; known: Map<number, Known>
-  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; pinged: number; sentAt: number
+  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; /** When they were last ready for the scene. */ readyAt: number; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; pinged: number; sentAt: number
   lost: number; arrived: number
 }
 
@@ -382,7 +388,7 @@ export class NetSession {
 
   private link(id: number): Link {
     let l = this.links.get(id)
-    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
+    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
     return l
   }
   private addPlayer(id: number, info: Record<string, unknown>): NetPlayer {
@@ -648,15 +654,21 @@ export class NetSession {
   exit(stage: NetStage): void {
     if (this.stage !== stage) return
     for (const o of [...this.objects.values()]) this.drop(o, false)
-    this.objects.clear(); this.byEntity.clear(); this.byTarget.clear()
+    this.objects.clear(); this.byEntity.clear(); this.byTarget.clear(); this.newcomers.clear()
     for (const l of this.links.values()) { l.known.clear(); l.packets.clear() }
     this.stage = null
     this.sceneHere = -1
   }
-  /** @internal A script wants another scene. Returns whether the game may load it now. */
+  /** @internal Whether a script of this player may change the scene. */
+  sceneAllowed(path: string): boolean {
+    if (!this.online || this.isHost) return true
+    this.world.log('warn', `The host decides about the scene; ${path} is not loaded.`)
+    return false
+  }
+  /** @internal The file of another scene is there: everybody goes on to it. Returns whether the game may load it now. */
   sceneWanted(path: string): boolean {
+    if (!this.sceneAllowed(path)) return false
     if (!this.online) return true
-    if (!this.isHost) { this.world.log('warn', `The host decides about the scene; ${path} is not loaded.`); return false }
     this.sceneNumber++
     this.wanted = path
     this.leaving = true
@@ -760,7 +772,15 @@ export class NetSession {
     if (target === this.id || target === TO.all || (target === TO.server && this.isHost)) this.invoke(o, method, args, this.id)
     if (!this.online || target === this.id) return
     const write = (w: NetWriter) => w.u8(M.Call).u16(this.id).u16(target).u32(o.id).string(method).value(args)
-    for (const id of this.route(target)) this.sendTo(id, write)
+    for (const id of this.route(target)) { this.acquaint(id, o); this.sendTo(id, write) }
+  }
+  /** Whoever is to carry out a call has to know the object first, even if it was only made just now. */
+  private acquaint(id: number, o: NetObject): void {
+    const l = this.links.get(id)
+    if (!l || o.raw || o.inScene || l.known.has(o.id) || !this.met(id) || l.scene !== this.sceneNumber || this.sceneHere !== this.sceneNumber || !(this.speaksFor(o, l) ? this.relevant(o, l, false) : this.presents(o, l))) return
+    if (o.isAuthority) o.collect(this.time, () => ++this.version)
+    this.introduce(l, o)
+    o.handed = false
   }
   private targetOf(o: NetObject, to: NetTarget): number { return to === 'owner' ? (o.owner || TO.server) : typeof to === 'number' ? to : TO[to] }
   private ruleOf(o: NetObject, method: string): { to: NetTarget; from: 'anyone' | 'owner' | 'server' } | null {
@@ -791,7 +811,8 @@ export class NetSession {
       if (ready.length) { this.inbox = this.inbox.filter(m => m.at > now); for (const m of ready.sort((a, b) => a.at - b.at)) this.handle(m.from, m.data) }
     }
     if (!this.online) return
-    const time = this.time, gap = 1 / this.settings.sendRate, least = this.settings.interpolation, dt = Math.min(0.25, now - this.lastUpdate)
+    const time = this.time, gap = 1 / this.settings.sendRate, least = this.settings.interpolation, dt = now - this.lastUpdate
+    if (dt > STALL) this.behind = now + 0.1
     this.lastUpdate = now
     for (const o of this.objects.values()) {
       if (o.orphaned && now > o.orphaned && !o.inScene) { this.drop(o, true); continue }
@@ -808,6 +829,13 @@ export class NetSession {
   flush(): void {
     if (!this.online) return
     this.transport?.alive?.()
+    for (const o of this.newcomers) {
+      if (o.raw && !o.removed) continue
+      this.newcomers.delete(o)
+      const { waiting } = o
+      o.waiting = null
+      if (waiting && !o.removed) for (const run of waiting) this.guard(() => run(o))
+    }
     const now = this.now(), { sendRate } = this.settings
     if (now - this.count.since >= 1) {
       const s = this.count.since ? now - this.count.since : 1, { in: i, out, messagesIn, messagesOut } = this.count
@@ -838,6 +866,8 @@ export class NetSession {
     if (this.topology === 'server') return this.isHost ? o.holder !== l.id : o.isAuthority
     return o.isAuthority
   }
+  /** It belongs to them, but was made here or handed over while it was out of their sight. */
+  private presents(o: NetObject, l: Link): boolean { return o.holder === l.id && (this.topology === 'server' ? this.isHost : o.handed) }
   private relevant(o: NetObject, l: Link, known: boolean): boolean {
     const { range } = o.options
     // A server has to know everything.
@@ -865,8 +895,7 @@ export class NetSession {
     if (l.scene === this.sceneNumber && this.sceneHere === this.sceneNumber) for (const o of this.objects.values()) {
       if (o.raw) continue
       if (!this.speaksFor(o, l)) {
-        // It belongs to them, but was made here or handed over while it was out of their sight.
-        if (o.holder === l.id && !l.known.has(o.id) && (this.topology === 'server' ? this.isHost : o.handed)) { this.introduce(l, o); o.handed = false }
+        if (!l.known.has(o.id) && this.presents(o, l)) { this.introduce(l, o); o.handed = false }
         continue
       }
       let k = l.known.get(o.id)
@@ -977,6 +1006,8 @@ export class NetSession {
     this.stage?.teleport(o.entity.id, pose, share < 1)
     for (const h of d.history) if (h.pose) { h.pose.x += dx * share; h.pose.y += dy * share; h.pose.z += dz * share; h.pose.vx += dvx * share; h.pose.vy += dvy * share; h.pose.vz += dvz * share }
   }
+  /** @internal Seconds since the latest whole step of the physics. */
+  rest(): number { return this.stage?.rest() ?? 0 }
   /** @internal */
   motion(o: NetObject, p: Vector3, q: Quaternion | null, out: NetPose): void {
     if (o.entity && this.stage?.motion(o.entity.id, out)) { if (o.driver) return } else {
@@ -992,6 +1023,8 @@ export class NetSession {
     }
     if (o.options.transform === 'position') { out.qx = out.qy = out.qz = 0; out.qw = 1 }
   }
+  /** Made by others, and not yet through their first frame here. */
+  private readonly newcomers = new Set<NetObject>()
   private readonly lastLook = new WeakMap<NetObject, number>()
   /** @internal */
   turn(node: TransformNode, p: NetPose): void {
@@ -1063,7 +1096,7 @@ export class NetSession {
         if (!this.isHost || server || !this.spend(l.answers, 1, 1, ANSWERS)) return
         l.known.clear()
         this.tellShared(l)
-        if (l.scene !== this.sceneNumber) this.sendTo(l.id, w => w.u8(M.Scene).varint(this.sceneNumber).string(this.world.scenePath))
+        if (l.scene !== this.sceneNumber) this.sendTo(l.id, w => w.u8(M.Scene).varint(this.sceneNumber).string(this.wanted || this.world.scenePath))
         return
       }
       case M.Scene: if (this.fromHost(l) && !this.isHost) this.follow(r.varint(), r.string()); return
@@ -1087,6 +1120,8 @@ export class NetSession {
         if (this.role !== 'client' && !newer(epoch, o.epoch) && !(this.fromHost(l) && (untouched(o) || (epoch === o.epoch && !o.isMine)))) return
         const { claim } = o
         if (claim && claim.owner === owner && claim.epoch === epoch) this.take(o, claim); else this.setOwner(o, owner, epoch)
+        // Whoever has only just come does not know yet whose word counts, and would not have believed it.
+        for (const k of this.links.values()) if (k !== l && this.now() - k.readyAt < 5) this.tellHolder(k, o)
         return
       }
       case M.Request: { const o = this.objects.get(r.u32()); if (o && (server || o.isAuthority)) this.judge(o, l.id); return }
@@ -1116,7 +1151,8 @@ export class NetSession {
 
   private ready(l: Link, scene: number): void {
     l.scene = scene; l.later = -1; l.known.clear()
-    if (!this.isHost || this.topology !== 'peer' || scene !== this.sceneNumber) return
+    if (!this.isHost || scene !== this.sceneNumber) return
+    l.readyAt = this.now()
     // What has happened to the things of the scene while somebody was still loading it. Their new owners are not believed without the host.
     for (const o of this.objects.values()) this.tellHolder(l, o)
     this.tellGone(l)
@@ -1261,8 +1297,9 @@ export class NetSession {
     }
     if (definition) {
       const o = new NetObject<any>(this, id, kind, definition, definition.options ?? {})
-      Object.assign(o, { owner, epoch, data, raw, from })
+      Object.assign(o, { owner, epoch, data, raw, from, waiting: [] })
       this.objects.set(id, o)
+      this.newcomers.add(o)
       const use = (b: { target: object; entity?: Entity; node?: TransformNode } | null | undefined) => {
         if (!b || o.removed) { if (!b && !o.removed) this.bind(o, {}, null, null); if (o.removed) return } else this.bind(o, b.target, b.entity ?? null, b.node ?? b.entity?.node ?? null)
         arrive(o)
@@ -1273,14 +1310,15 @@ export class NetSession {
     }
     const place = new NetObject<any>(this, id, kind, {}, {})
     // Its options are in the prefab; until that is there, a placeholder keeps the number and the latest message.
-    Object.assign(place, { owner, epoch, data, raw, from })
+    Object.assign(place, { owner, epoch, data, raw, from, waiting: [] })
     this.objects.set(id, place)
     const at = firstPlace(raw)
     stage.instantiate(kind, at, e => {
       if (place.removed || !e.def.components.network) return
       const o = new NetObject<any>(this, id, kind, {}, e.def.components.network)
-      Object.assign(o, { owner: place.owner, epoch: place.epoch, data, raw: place.raw, sampled: place.sampled, from, orphaned: place.orphaned, claim: place.claim, vacant: place.vacant })
+      Object.assign(o, { owner: place.owner, epoch: place.epoch, data, raw: place.raw, sampled: place.sampled, from, orphaned: place.orphaned, claim: place.claim, vacant: place.vacant, waiting: place.waiting })
       this.objects.set(id, o)
+      this.newcomers.add(o)
       place.removed = true
       this.attach(o, e)
       arrive(o)
@@ -1291,6 +1329,9 @@ export class NetSession {
       if (this.objects.get(id) === place) this.drop(place, false)
     }).catch(e => { this.world.log('error', `Network: ${kind} could not be created: ${e instanceof Error ? e.message : String(e)}`); if (this.objects.get(id)?.raw) this.objects.delete(id) })
   }
+  /** Until when messages come out of a queue that built up while this page stood still. They say nothing about the connection. */
+  private behind = 0
+  private get fresh(): boolean { const now = this.now(); return now - this.lastUpdate < STALL && now > this.behind }
   private gap(o: NetObject): number { return Math.max(1 / this.settings.sendRate, o.options.rate ? 1 / o.options.rate : 0) }
   /** `player`: whose word a server has to judge. Returns whether it was believed. */
   private apply(o: NetObject, data: Uint8Array, time: number, schema: number, player: number): boolean {
@@ -1324,12 +1365,12 @@ export class NetSession {
       o.orphaned = 0
       const input = body.u8() ? body.u32() : -1
       if (input >= 0 && o.driver && o.isMine) {
-        o.read(body, time, this.time, this.gap(o), ++this.version, true)
+        o.read(body, time, this.time, this.gap(o), ++this.version, this.fresh)
         const p = o.place?.value as NetPose | undefined
         if (p) this.correct(o, input, p)
         continue
       }
-      o.read(body, time, this.time, this.gap(o), ++this.version, true, server ? v => this.believe(o, v, l.id) : undefined)
+      o.read(body, time, this.time, this.gap(o), ++this.version, this.fresh, server ? v => this.believe(o, v, l.id) : undefined)
     }
     if (!complete) return
     l.owe = true
@@ -1358,11 +1399,14 @@ export class NetSession {
   private reset(o: NetObject, player: number, to: NetPose): void { this.sendTo(player, w => w.u8(M.Call).u16(this.id).u16(player).u32(o.id).string('\0place').value([to.x, to.y, to.z])) }
 
   private called(l: Link, r: NetReader, server: boolean): void {
-    let from = r.u16(), to = r.u16(); const id = r.u32(), method = r.string(), args = r.value()
+    const from = r.u16(), to = r.u16(), o = this.objects.get(r.u32()), method = r.string(), args = r.value()
     if (!Array.isArray(args)) throw new RangeError('A call without a list of arguments')
-    const o = this.objects.get(id)
-    if (this.role !== 'client') from = l.id
-    if (!o || o.raw) return
+    if (!o) return
+    const run = (o: NetObject) => this.carryOut(l, o, this.role === 'client' ? from : l.id, to, method, args, r.size, server)
+    // Its scripts are still loading, or have not begun yet.
+    if (o.waiting) { if (o.waiting.length < MOST_WAITING) o.waiting.push(run) } else run(o)
+  }
+  private carryOut(l: Link, o: NetObject, from: number, to: number, method: string, args: unknown[], size: number, server: boolean): void {
     if (method === '\0place') {
       if (this.role !== 'client' || !o.isMine || !o.node) return
       const [x, y, z] = args.map(Number) as [number, number, number]
@@ -1380,10 +1424,10 @@ export class NetSession {
     // Whom it is for is not up to whoever sends it.
     if (this.role !== 'client') to = this.targetOf(o, rule.to)
     if (server && to !== TO.server && to !== this.id) {
-      if (!this.charge(l, (r.size + 16) * this.route(to).length)) throw new RangeError('Too much for others')
-      const write = (w: NetWriter) => w.u8(M.Call).u16(from).u16(to).u32(id).string(method).value(args)
+      if (!this.charge(l, (size + 16) * this.route(to).length)) throw new RangeError('Too much for others')
+      const write = (w: NetWriter) => w.u8(M.Call).u16(from).u16(to).u32(o.id).string(method).value(args)
       // It may have become theirs while the call was under way.
-      for (const other of this.route(to)) if (other !== from || to === from) this.sendTo(other, write)
+      for (const other of this.route(to)) if (other !== from || to === from) { this.acquaint(other, o); this.sendTo(other, write) }
     }
     if (to === this.id || to === TO.all || to === TO.others || (to === TO.server && this.isHost)) this.invoke(o, method, args, from)
   }
