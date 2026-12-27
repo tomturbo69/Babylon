@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cloudNoise } from '../src/air'
+import { AirSettings, cloudNoise } from '../src/air'
 import { blendLuts, parseCube } from '../src/lut'
 
 const cube = (f: (r: number, g: number, b: number) => number[], n = 3) => {
@@ -32,11 +32,29 @@ describe('colour tables', () => {
 
 describe('cloud noise', () => {
   it('uses the whole range and repeats without a seam', () => {
-    const n = 16, d = cloudNoise(n), red = Array.from({ length: n ** 3 }, (_, i) => d[i * 2]!)
+    const n = 16, d = cloudNoise(n), red = Array.from({ length: n ** 3 }, (_, i) => d[i * 4]!)
     expect(Math.min(...red)).toBe(0)
     expect(Math.max(...red)).toBeGreaterThan(253)
     let inside = 0, seam = 0
     for (let z = 0; z < n; z++) for (let y = 0; y < n; y++) { const row = (z * n + y) * n; seam += Math.abs(red[row]! - red[row + n - 1]!); inside += Math.abs(red[row + 7]! - red[row + 8]!) }
     expect(seam).toBeLessThan(inside * 1.5)
+  })
+  it('spreads the plain noise evenly, so that a share of cover is that share of the sky', () => {
+    const d = cloudNoise(16), even = Array.from({ length: 16 ** 3 }, (_, i) => d[i * 4 + 3]!)
+    for (const share of [0.25, 0.5, 0.75]) expect(even.filter(v => v < share * 255).length / even.length).toBeCloseTo(share, 1)
+  })
+})
+
+describe('wind', () => {
+  it('carries on from where the air is when it changes', () => {
+    const air = new AirSettings()
+    air.wind = [10, 0]; air.advance(5); air.advance(7)
+    expect(air.travel).toEqual([20, 0])
+    air.wind = [0, 2]; air.advance(8)
+    expect(air.travel).toEqual([20, 2])
+    // A world that starts again does not blow anything back.
+    air.advance(0)
+    expect(air.travel).toEqual([20, 2])
+    expect(air.age).toBe(3)
   })
 })

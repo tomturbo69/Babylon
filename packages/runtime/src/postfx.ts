@@ -35,6 +35,7 @@ export class PostFxController {
 
   /** Cheap when nothing changed; called every frame. `key` must change whenever `fx` does. */
   update(camera: Camera | null, fx: PostFx, key: string): void {
+    this.air.advance(this.clock())
     if (!this.supported) return
     if (camera === this.camera && key === this.applied) { this.grade(fx); return }
     // Every setting below would make Babylon search all meshes once for each material. Once at the end is enough.
@@ -101,7 +102,7 @@ export class PostFxController {
     if (!wanted || !this.camera) { this.depthFx?.dispose(); this.depthFx = null; return }
     if (!this.depthFx) {
       if (!DepthFx.supported(this.scene)) return
-      this.depthFx = new DepthFx(this.scene, this.camera, this.air, this.clock, message => this.log('warn', `Ambient occlusion, sun shafts, volumetric fog and clouds are unavailable: ${message}`))
+      this.depthFx = new DepthFx(this.scene, this.camera, this.air, message => this.log('warn', `Ambient occlusion, sun shafts, volumetric fog and clouds are unavailable: ${message}`))
     }
     this.depthFx.settings = { occlusion: fx.ssao, sunShafts: fx.sunShafts, fog: fx.volumetricFog, clouds: fx.clouds }
   }

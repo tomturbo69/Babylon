@@ -216,6 +216,9 @@ fn lane_count(description: &str) -> Value {
 }
 fn building_settings() -> Value {
     json!({
+        "grass": { "type": "boolean", "description": "Fill the ground between pavement and buildings with grass. Default: true." },
+        "lawn": scatter_settings("Grass, by the height of its blades."), "pebbles": scatter_settings("Pebbles and rocks, by their width."),
+        "culture": { "type": "string", "enum": ["Western", "Thai"], "description": "Whose architecture, outside painted areas. Default: Western." },
         "style": { "type": "string", "enum": ["office", "apartment", "deco", "house", "warehouse", "mixed"], "description": "For streets without a zone of their own." },
         "seed": { "type": "integer", "minimum": 1, "description": "Another number gives another variation." },
         "density": { "type": "number", "minimum": 0, "maximum": 1, "description": "Share of the lots that are built on." },
@@ -223,6 +226,15 @@ fn building_settings() -> Value {
         "minWidth": { "type": "number" }, "maxWidth": { "type": "number" }, "depth": { "type": "number" },
         "setback": { "type": "number", "description": "Metres from the pavement to the front." }, "gap": { "type": "number", "description": "Metres between neighbours." },
     })
+}
+fn scatter_settings(what: &str) -> Value {
+    json!({ "type": "object", "description": what, "properties": {
+        "minSize": { "type": "number" }, "maxSize": { "type": "number" },
+        "density": { "type": "number", "description": "Per m² under 10 m from the camera." },
+        "density10": { "type": "number", "description": "Per m² from 10 m." },
+        "density50": { "type": "number", "description": "Per m² from 50 m." },
+        "hideAt": { "type": "number", "description": "Metres beyond which none are drawn." },
+    } })
 }
 /// What a call can do to the user's work; shown by clients when they ask for permission.
 #[derive(Clone, Copy, PartialEq)]

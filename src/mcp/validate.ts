@@ -1,6 +1,6 @@
 /** Argument checks for MCP tools. Messages are read by a model, so each says what was wrong and what is accepted. */
-import { defaultCamera, defaultLight, defaultMaterial, defaultPhysics, defaultPostFx } from '@studio/runtime/defaults'
-import type { AudioComponent, CameraComponent, EntityComponents, EnvironmentDef, LightComponent, MaterialDef, MeshComponent, PhysicsComponent, PostFx, ScriptRef, ShaderParamValue, Transform, Vec3 } from '@studio/runtime/types'
+import { completeLayer, MAX_LAYERS, defaultCamera, defaultLight, defaultMaterial, defaultPhysics, defaultPostFx } from '@studio/runtime/defaults'
+import type { AudioComponent, CameraComponent, EntityComponents, EnvironmentDef, LightComponent, MaterialDef, MaterialLayer, MeshComponent, PhysicsComponent, PostFx, ScriptRef, ShaderParamValue, Transform, Vec3 } from '@studio/runtime/types'
 import type { AssetType } from '@/lib/backend'
 
 /** A failure the caller can act on. Anything else thrown is reported as an internal error. */
@@ -78,7 +78,7 @@ const above = (min: number) => (v: unknown, what: string) => (number(v, what) > 
 
 function mesh(v: unknown, file: FileCheck): MeshComponent {
   const m = object(v, 'components.mesh')
-  const kind = oneOf(m.kind, 'components.mesh.kind', ['primitive', 'model', 'building', 'car'] as const)
+  const kind = oneOf(m.kind, 'components.mesh.kind', ['primitive', 'model', 'building', 'car', 'prop'] as const)
   const shadows = { castShadows: m.castShadows === undefined ? true : boolean(m.castShadows, 'components.mesh.castShadows'), receiveShadows: m.receiveShadows === undefined ? true : boolean(m.receiveShadows, 'components.mesh.receiveShadows'), ...(m.drawDistance === undefined ? {} : { drawDistance: number(m.drawDistance, 'components.mesh.drawDistance', 0) }) }
   if (kind === 'primitive') {
     only(m, 'components.mesh', ['kind', 'shape', 'castShadows', 'receiveShadows', 'drawDistance'])
@@ -92,6 +92,10 @@ function mesh(v: unknown, file: FileCheck): MeshComponent {
       kind, style: m.style === undefined ? 'deco' : oneOf(m.style, 'components.mesh.style', ['office', 'apartment', 'deco', 'house', 'warehouse'] as const),
       width: 16, depth: 14, floors: m.floors === undefined ? 4 : integer(m.floors, 'components.mesh.floors', 1, 100), ...sized('width', 4, 200), ...sized('depth', 4, 200), ...sized('seed', 0, 1e6), ...sized('base', 0, 50), ...paint, ...shadows,
     }
+  }
+  if (kind === 'prop') {
+    only(m, 'components.mesh', ['kind', 'prop', 'seed', 'castShadows', 'receiveShadows', 'drawDistance'])
+    return { kind, prop: oneOf(m.prop, 'components.mesh.prop', ['lamp', 'bin', 'bags', 'bench', 'planter'] as const), ...sized('seed', 0, 1e6), ...shadows }
   }
   if (kind === 'car') {
     only(m, 'components.mesh', ['kind', 'body', 'seed', 'color', 'castShadows', 'receiveShadows', 'drawDistance'])
@@ -128,6 +132,17 @@ function material(v: unknown, file: FileCheck): string | MaterialDef {
     doubleSided: boolean, unlit: boolean,
     shader: (x, w) => (x === '' ? '' : file(string(x, w), w, ['shader'])),
     shaderParams,
+    macroVariation: unit,
+    layers: (x, w) => {
+      if (!Array.isArray(x) || x.length > MAX_LAYERS) return fail(`${w} must be an array of at most ${MAX_LAYERS} layers.`)
+      return x.map((item, i) => {
+        const at = `${w}[${i}]`
+        return completeLayer(fields<MaterialLayer>(object(item, at), at, {
+          albedo: texture, normal: texture, roughness: texture, metallic: texture, height: texture, size: above(0), offsetX: number, offsetZ: number, rotation: number,
+          opacity: unit, coverage: unit, patchSize: above(0), heightBlend: unit, relief: positive, tint: colour, untile: boolean, normalStrength: positive, roughnessScale: positive, specular: unit,
+        }))
+      })
+    },
   })
   return { ...defaultMaterial(), ...given }
 }

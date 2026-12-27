@@ -400,7 +400,8 @@ describe('streets', () => {
     await call('create_street', { points: [{ x: -100, z: 0 }, { x: 100, z: 0 }] })
     const before = names().length, { made } = await call<{ made: number }>('generate_buildings', { style: 'deco', maxFloors: 4 })
     expect(made).toBeGreaterThan(8)
-    expect(names().length).toBe(before + made + 1)
+    // Their group, and the grass that fills up to them.
+    expect(names().length).toBe(before + made + 2)
     const again = await call<{ made: number; total: number }>('generate_buildings', { seed: 7 })
     expect(again.total).toBe(again.made)
     expect(await call('generate_buildings', { remove: true })).toEqual({ removed: again.made })

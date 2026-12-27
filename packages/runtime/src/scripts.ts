@@ -60,7 +60,7 @@ async function explainImportFailure(url: string, path: string, cause: unknown): 
   return describeError(cause, path)
 }
 
-const RESERVED = new Set(['constructor', 'entity', '_host', 'world', 'scene', 'input', 'time', 'node', 'body', 'light', 'camera', 'net'])
+const RESERVED = new Set(['constructor', 'entity', '_host', 'world', 'scene', 'input', 'time', 'node', 'body', 'light', 'camera'])
 
 /** Copies Inspector values onto a new instance. Vectors keep their class so script code can rely on it. */
 export function applyProps(target: object, props: Record<string, unknown> | undefined): string[] {

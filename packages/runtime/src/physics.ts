@@ -16,7 +16,6 @@ import {
   PhysicsShapeBox, PhysicsShapeCapsule, PhysicsShapeContainer, PhysicsShapeConvexHull, PhysicsShapeCylinder, PhysicsShapeMesh, PhysicsShapeSphere,
 } from '@babylonjs/core/Physics/v2/physicsShape'
 import havokWasmUrl from '@babylonjs/havok/lib/esm/HavokPhysics.wasm?url'
-import type { NetPose } from './net/wire'
 import type { EntityDef, PhysicsComponent, ProjectSettings } from './types'
 
 /** Contact data for `onCollisionEnter`. `normal` points away from the entity that receives the event. */
@@ -45,8 +44,6 @@ interface BodyRecord {
   seenPos: Vector3; seenRot: Quaternion; moved: boolean
   /** Kept here because Havok takes long to answer. */
   motion: PhysicsMotionType
-  /** Simulated on another computer; here it follows its node like a kinematic body. */
-  remote: boolean
 }
 
 /** Contact between two bodies. Havok reports every contact point; scripts hear about the pair. */
@@ -115,7 +112,7 @@ export class PhysicsWorld {
     body.setCollisionEndedCallbackEnabled(true)
     const rot = node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation)
     const record: BodyRecord = {
-      id, body, shapes: built.all, node, dynamic: cfg.body === 'dynamic', def: entity.def, moved: false, motion, remote: false,
+      id, body, shapes: built.all, node, dynamic: cfg.body === 'dynamic', def: entity.def, moved: false, motion,
       prevPos: node.position.clone(), prevRot: rot.clone(), curPos: node.position.clone(), curRot: rot.clone(), seenPos: node.position.clone(), seenRot: rot.clone(),
     }
     const setMotionType = body.setMotionType.bind(body)
@@ -149,61 +146,6 @@ export class PhysicsWorld {
     if (cfg.trigger && !r.dynamic) this.freshTriggers.add(r)
     // Havok does not report the end of the old shape's contacts, but it does report the new one's in the next step.
     for (const c of this.contacts.values()) if (c.a === r.id || c.b === r.id) { c.points = 0; this.changed.add(c) }
-  }
-
-  /** Somebody else simulates the body from now on (`remote`), or this computer does again. Bodies that are not dynamic stay as they are. */
-  drive(id: string, remote: boolean, pose: NetPose | null): void {
-    const r = this.records.get(id)
-    if (!r || r.remote === remote || (remote && !r.dynamic)) return
-    r.remote = remote
-    r.dynamic = !remote
-    const { body } = r
-    body.setMotionType(remote ? PhysicsMotionType.ANIMATED : PhysicsMotionType.DYNAMIC)
-    body.setPrestepType(remote ? PhysicsPrestepType.ACTION : PhysicsPrestepType.DISABLED)
-    body.disableSync = remote
-    this.jump(r)
-    if (!pose) return
-    body.setLinearVelocity(new Vector3(pose.vx, pose.vy, pose.vz))
-    body.setAngularVelocity(Vector3.Zero())
-  }
-  /** Place and speed after the latest step. False if the body is not simulated here. */
-  motion(id: string, out: NetPose): boolean {
-    const r = this.records.get(id)
-    if (!r?.dynamic) return false
-    const p = r.moved ? r.node.position : r.curPos, q = r.moved ? r.node.rotationQuaternion! : r.curRot, v = r.body.getLinearVelocity()
-    out.x = p.x; out.y = p.y; out.z = p.z; out.qx = q.x; out.qy = q.y; out.qz = q.z; out.qw = q.w; out.vx = v.x; out.vy = v.y; out.vz = v.z
-    return true
-  }
-  /** Puts the body somewhere else. `smooth`: only a small correction, which the picture should not show as a jerk. Returns whether there is one. */
-  teleport(id: string, pose: NetPose, smooth: boolean): boolean {
-    const r = this.records.get(id)
-    if (!r) return false
-    const { node } = r, dx = pose.x - r.curPos.x, dy = pose.y - r.curPos.y, dz = pose.z - r.curPos.z
-    if (r.dynamic && smooth) {
-      node.position.copyFromFloats(pose.x, pose.y, pose.z); node.rotationQuaternion!.copyFromFloats(pose.qx, pose.qy, pose.qz, pose.qw)
-      const before = r.prevPos.clone(), turned = r.prevRot.clone()
-      this.jump(r)
-      r.prevPos.copyFrom(before.addInPlaceFromFloats(dx, dy, dz)); r.prevRot.copyFrom(turned)
-      const t = this.accumulator / this.step
-      Vector3.LerpToRef(r.prevPos, r.curPos, t, r.seenPos); Quaternion.SlerpToRef(r.prevRot, r.curRot, t, r.seenRot)
-      this.place(r, r.seenPos, r.seenRot)
-    } else {
-      node.position.copyFromFloats(pose.x, pose.y, pose.z); (node.rotationQuaternion ??= new Quaternion()).copyFromFloats(pose.qx, pose.qy, pose.qz, pose.qw)
-      this.jump(r)
-    }
-    if (r.dynamic) r.body.setLinearVelocity(new Vector3(pose.vx, pose.vy, pose.vz))
-    return true
-  }
-  /** The body goes to where its node is, at once and without touching anything on the way. */
-  private jump(r: BodyRecord): void {
-    const { body, node } = r, before = body.getPrestepType(), q = node.rotationQuaternion ??= Quaternion.FromEulerVector(node.rotation)
-    node.computeWorldMatrix(true)
-    body.setPrestepType(PhysicsPrestepType.TELEPORT)
-    this.plugin.setPhysicsBodyTransformation(body, node)
-    body.setPrestepType(before)
-    for (const p of [r.prevPos, r.curPos, r.seenPos]) p.copyFrom(node.position)
-    for (const o of [r.prevRot, r.curRot, r.seenRot]) o.copyFrom(q)
-    r.moved = false
   }
 
   /** Whatever the body was touching gets its exit event. */

@@ -9,6 +9,7 @@ import { Geometry } from '@babylonjs/core/Meshes/geometry'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { Scene } from '@babylonjs/core/scene'
 import { setMaterial } from './materials'
+import { LAMPS } from './lamplight'
 import { SurfaceShaderPlugin } from './shaderPlugin'
 import type { ShadowController } from './shadows'
 
@@ -66,7 +67,7 @@ function lookOf(material: Material | null): string | null {
     coat.isEnabled ? `${coat.intensity}/${coat.roughness}/${coat.indexOfRefraction}` : '', m.metallic, m.roughness, r, g, b, m.emissiveIntensity, m.directIntensity, m.environmentIntensity, m.specularIntensity, m.indexOfRefraction, m.metallicF0Factor, +m.backFaceCulling, +m.twoSidedLighting,
     +m.unlit, +!!m._disableLighting, m.maxSimultaneousLights, +m.fogEnabled, +m.enableSpecularAntiAliasing, m.sideOrientation, m.zOffset, detailKey(m)].join()
 }
-const BUILT_IN = new Set([DETAIL_PLUGIN, 'PBRBRDF', 'PBRClearCoat', 'PBRIridescence', 'PBRAnisotropic', 'Sheen', 'PBRSubSurface', 'DetailMap', 'PrePass', 'MRT'])
+const BUILT_IN = new Set([DETAIL_PLUGIN, LAMPS, 'PBRBRDF', 'PBRClearCoat', 'PBRIridescence', 'PBRAnisotropic', 'Sheen', 'PBRSubSurface', 'DetailMap', 'PrePass', 'MRT'])
 
 /** Copies of many small static things, as one mesh. */
 class Bundle {

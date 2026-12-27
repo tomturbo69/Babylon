@@ -1,5 +1,5 @@
 /** MCP tools for streets, tool windows and mouse input. Places are in world space, as everywhere in MCP. */
-import type { StreetCurve, StreetsComponent, StreetSegment, Vec3 } from '@studio/runtime/types'
+import type { FurnitureDef, StreetCurve, ScatterDef, StreetsComponent, StreetSegment, Vec3 } from '@studio/runtime/types'
 import type { Args } from '@/mcp/validate'
 import * as check from '@/mcp/validate'
 import { entity, sceneState, subtree } from '@/stores/scene'
@@ -12,6 +12,7 @@ import { addStreet, drape, followGround, LIFT, moveNode, nodeOf, removeNode, rem
 import { applySettings, type Settings } from './panel'
 import { buildingsGroup, clearBuildings, editStreets, facts, layoutOf, placeBuildings, probeFor, streetsOf, streetTool, toLocal, toWorld } from './state'
 import { streetsTool } from './tool'
+import { CULTURES } from '@studio/runtime/streets/culture'
 
 const { fail } = check
 const CURVES = ['line', 'curve', 'bezier'] as const, CONTROLS = ['auto', 'lights', 'stop', 'yield', 'none'] as const, ZONES = [...BUILDING_STYLES, 'mixed', 'none'] as const
@@ -63,8 +64,11 @@ function settings(v: unknown): Settings {
     ...(s.buildings === undefined ? {} : { buildings: buildingSettings(check.object(s.buildings, 'settings.buildings'), 'settings.buildings') }),
   }
 }
+/** Sizes, densities and how far grass or pebbles are seen; what is left out keeps its default. */
+const scatter = (v: unknown, what: string) => check.fields<ScatterDef>(check.object(v, what), what, { minSize: between(0.005, 2), maxSize: between(0.005, 2), density: between(0, 1000), density10: between(0, 1000), density50: between(0, 1000), hideAt: between(0, 500) }) as ScatterDef
 const buildingSettings = (v: Args, what: string): Partial<StreetsComponent['buildings']> => check.fields<StreetsComponent['buildings']>(v, what, {
-  style: (x, w) => check.oneOf(x, w, [...BUILDING_STYLES, 'mixed'] as const), seed: whole(1, 1e6), density: between(0, 1), minFloors: whole(1, 60), maxFloors: whole(1, 60), minWidth: between(4, 200), maxWidth: between(4, 200), depth: between(5, 200), setback: between(0, 100), gap: between(0, 100),
+  furniture: (x, w) => check.fields<FurnitureDef>(check.object(x, w), w, { lamps: (v, k) => check.boolean(v, k), spacing: between(5, 200), bins: between(0, 50), bags: between(0, 50), benches: between(0, 50), planters: between(0, 50), seed: whole(1, 1e6) }) as FurnitureDef,
+  grass: (x, w) => check.boolean(x, w), lawn: scatter, pebbles: scatter, culture: (x, w) => check.oneOf(x, w, CULTURES), style: (x, w) => check.oneOf(x, w, [...BUILDING_STYLES, 'mixed'] as const), seed: whole(1, 1e6), density: between(0, 1), minFloors: whole(1, 60), maxFloors: whole(1, 60), minWidth: between(4, 200), maxWidth: between(4, 200), depth: between(5, 200), setback: between(0, 100), gap: between(0, 100),
 })
 
 const getStreets = (args: Args) => { check.only(args, 'arguments', ['entity']); return plain(describe(network(args.entity))) }
@@ -147,7 +151,7 @@ const deleteStreets = (args: Args) => {
 }
 
 const generateBuildingsTool = (args: Args) => {
-  check.only(args, 'arguments', ['streets', 'remove', 'style', 'seed', 'density', 'minFloors', 'maxFloors', 'minWidth', 'maxWidth', 'depth', 'setback', 'gap'])
+  check.only(args, 'arguments', ['streets', 'remove', 'lawn', 'pebbles', 'grass', 'culture', 'style', 'seed', 'density', 'minFloors', 'maxFloors', 'minWidth', 'maxWidth', 'depth', 'setback', 'gap'])
   editable()
   const { streets, remove, ...own } = args
   if (remove !== undefined && check.boolean(remove, 'remove')) return { removed: clearBuildings() }

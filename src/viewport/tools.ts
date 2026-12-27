@@ -74,5 +74,4 @@ export function registerViewportTool(tool: ViewportTool): () => void {
   }
 }
 export const activeTool = (): ViewportTool | null => viewportTools.get(sceneState.tool) ?? null
-/** Marks entities as ground, or as anything but, for measuring. */
-export const GROUND_TAG = 'ground', NOT_GROUND_TAG = 'not-ground'
+export { GROUND_TAG, NOT_GROUND_TAG } from '@studio/runtime/ground'

@@ -12,8 +12,11 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh'
 import { Mesh } from '@babylonjs/core/Meshes/mesh'
 import type { Observer } from '@babylonjs/core/Misc/observable'
 import type { Scene } from '@babylonjs/core/scene'
+import { GrassPatch } from './grass'
+import { ScatterField } from './scatter'
 import { defaultMaterial } from './defaults'
 import { protectGeometry, type GeometryLibrary } from './geometry'
+import type { GroundFinder } from './ground'
 import type { LogFn } from './log'
 import type { Batcher } from './instancing'
 import { getMaterial, InlineMaterial, linearColor, safeSpecular, type MaterialLibrary, type StudioMaterial } from './materials'
@@ -23,7 +26,7 @@ import { generatedKey, generateParts, type GeneratedPart } from './streets/parts
 import type { CameraComponent, EntityComponents, EntityDef, LightComponent, MaterialDef, MeshComponent, Transform } from './types'
 
 export interface EntityServices {
-  scene: Scene; mode: 'edit' | 'play'; geometry: GeometryLibrary; materials: MaterialLibrary; models: ModelLibrary; shadows: ShadowController; batcher: Batcher; log: LogFn
+  scene: Scene; mode: 'edit' | 'play'; geometry: GeometryLibrary; materials: MaterialLibrary; models: ModelLibrary; shadows: ShadowController; batcher: Batcher; log: LogFn; ground: GroundFinder
 }
 const RAD = Math.PI / 180
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b)
@@ -46,6 +49,7 @@ export class EntityRuntime {
   ready: Promise<void> = Promise.resolve()
   /** The meshes of a street network, a building or a built-in car. */
   parts: LivePart[] = []
+  private grass: GrassPatch | ScatterField | null = null
   private model: InstantiatedEntries | null = null
   private material: AnyMaterial | null = null
   private meshSequence = 0
@@ -68,6 +72,11 @@ export class EntityRuntime {
     this.node.name = next.name
     if (!prev || prev.enabled !== next.enabled) this.node.setEnabled(next.enabled)
     if (!prev || !same(prev.transform, next.transform)) this.applyTransform(next.transform)
+    if (!same(a?.grass, b.grass) && !(b.grass && this.grass?.reconfigure(b.grass))) {
+      this.grass?.dispose()
+      const { mode, ground, shadows } = this.services
+      this.grass = !b.grass ? null : b.grass.areas ? new ScatterField(this.node, b.grass, mode === 'edit', ground, shadows) : new GrassPatch(this.node, b.grass, mode === 'edit', shadows)
+    }
     if (!same(a?.light, b.light)) this.applyLight(a?.light, b.light)
     if (!same(a?.camera, b.camera)) this.applyCamera(b.camera)
     const rebuild = !prev || geometryKey(a) !== geometryKey(b)
@@ -136,6 +145,7 @@ export class EntityRuntime {
     this.parts = parts.map(part => {
       const mesh = new Mesh(part.name, scene)
       mesh.parent = this.node
+      if (part.vertexAlpha) mesh.hasVertexAlpha = true
       if (part.position) mesh.position.set(...part.position)
       if (part.key) { protectGeometry(mesh); geometry.share(part.key, () => part.shape.vertexData(), mesh) }
       else part.shape.vertexData().applyToMesh(mesh)
@@ -300,6 +310,7 @@ export class EntityRuntime {
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
+    this.grass?.dispose()
     this.endRetirement()
     this.clearMesh()
     if (this.material) this.release(this.material)

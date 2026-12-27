@@ -14,18 +14,18 @@ import { Scene } from '@babylonjs/core/scene'
 import type { AirSettings } from './air'
 import type { AssetSource } from './assets'
 import { DetailLibrary, type DetailMaps, type DetailRule } from './details'
-import { completeEntity, completeNetworkSettings, defaultEnvironment, defaultPostFx } from './defaults'
+import { completeEntity, defaultEnvironment, defaultPostFx } from './defaults'
 import { markMaterialsAtOnce, speedUpDrawing } from './drawcost'
 import { EntityRuntime, type EntityServices } from './entity'
 import { EnvironmentController } from './environment'
 import { GeometryLibrary } from './geometry'
+import { canBeGround, GroundFinder } from './ground'
 import { Batcher } from './instancing'
 import type { LogFn, LogLevel, LogSource } from './log'
 import type { Grade } from './lut'
+import { LampField } from './lamplight'
 import { MaterialLibrary } from './materials'
 import { ModelLibrary } from './models'
-import type { NetProgram } from './net/launch'
-import { NetSession, type NetLaunch } from './net/session'
 import type { PlaySession } from './play'
 import type { StreetRunner } from './streets/driving'
 import { PostFxController } from './postfx'
@@ -36,10 +36,6 @@ import type { EntityDef, EnvironmentDef, PostFx, ProjectSettings, SceneDoc } fro
 export interface WorldOptions {
   engine: AbstractEngine; canvas: HTMLCanvasElement; assets: AssetSource; mode: 'edit' | 'play'; settings: ProjectSettings
   onLog?(level: LogLevel, message: string, source?: LogSource): void
-  /** Connects as soon as the first scene runs, see NetSession. */
-  launch?: NetLaunch | null
-  /** Opens servers on this computer, where that is possible. */
-  program?: NetProgram | null
 }
 export interface WorldStats { fps: number; drawCalls: number; meshes: number; triangles: number }
 
@@ -52,7 +48,7 @@ const dependsOn = (model: string, path: string) =>
 
 /** Everything bound to one Babylon scene. */
 interface Stage {
-  scene: Scene; materials: MaterialLibrary; models: ModelLibrary; details: DetailLibrary; shadows: ShadowController; batcher: Batcher
+  scene: Scene; materials: MaterialLibrary; models: ModelLibrary; details: DetailLibrary; shadows: ShadowController; lamps: LampField; batcher: Batcher
   environment: EnvironmentController; postFx: PostFxController; instrumentation: SceneInstrumentation; services: EntityServices
 }
 
@@ -60,10 +56,8 @@ interface Stage {
 export class World {
   readonly assets: AssetSource
   readonly entities = new Map<string, EntityRuntime>()
-  /** The connection to other players. It outlives a change of scene. */
-  readonly net: NetSession
-  /** Project path of the running scene, as far as it is known. */
-  scenePath: string
+  /** Heights of the ground. Measured once the scene is loaded: what moves or appears during play does not count. */
+  readonly ground = new GroundFinder(this)
   private stage: Stage
   /** Ids of the entities below each entity, including ones whose parent has not arrived yet. */
   private readonly children = new Map<string, Set<string>>()
@@ -90,15 +84,6 @@ export class World {
     this.assets = options.assets
     this.log = (level, message, source) => (options.onLog ? options.onLog(level, message, source) : console[level](message))
     this.stage = this.createStage()
-    const { settings } = options, world = this
-    this.scenePath = settings.startScene
-    this.net = new NetSession({
-      app: settings.name, version: settings.version, settings: completeNetworkSettings(settings.network), get scenePath() { return world.scenePath },
-      openScene: path => { if (this.session) this.session.loadScene(path) }, log: (level, message, source) => this.log(level, message, source),
-    })
-    this.net.camera = () => this.scene.activeCamera?.globalPosition ?? null
-    this.net.launch = options.launch ?? null
-    this.net.program = options.program ?? null
   }
 
   /** The Babylon scene. Loading another scene while playing replaces it, so do not keep a reference across that. */
@@ -113,22 +98,24 @@ export class World {
     markMaterialsAtOnce(scene)
     // The null engine used by tests and headless checks has no render targets.
     const gpu = !!(engine as { _gl?: unknown })._gl
+    // Before the first material, which has to know of the lamps from its beginning.
+    const shadows = new ShadowController(gpu, log, mode === 'play'), lamps = new LampField(scene, shadows, gpu)
     const materials = new MaterialLibrary(scene, assets, log, () => this.clock)
     const details = new DetailLibrary(scene, assets, log), models = new ModelLibrary(scene, assets, details)
-    const shadows = new ShadowController(gpu, log, mode === 'play')
     const batcher = new Batcher(scene, mode, materials, shadows)
     return {
-      scene, materials, models, details, shadows, batcher,
+      scene, materials, models, details, shadows, lamps, batcher,
       environment: new EnvironmentController(scene, assets, gpu, log),
       postFx: new PostFxController(scene, assets, gpu, () => this.clock, log),
       instrumentation: new SceneInstrumentation(scene),
-      services: { scene, mode, geometry: new GeometryLibrary(scene), materials, models, shadows, batcher, log },
+      services: { scene, mode, geometry: new GeometryLibrary(scene), materials, models, shadows, batcher, log, ground: this.ground },
     }
   }
-  private disposeStage({ scene, materials, models, details, shadows, batcher, environment, postFx, instrumentation }: Stage): void {
+  private disposeStage({ scene, materials, models, details, shadows, lamps, batcher, environment, postFx, instrumentation }: Stage): void {
     postFx.dispose()
     environment.dispose()
     batcher.dispose()
+    lamps.dispose()
     shadows.dispose()
     materials.dispose()
     models.dispose()
@@ -138,8 +125,7 @@ export class World {
   }
 
   /** Replaces the whole scene. Resolves when models and materials are in place; asset failures are logged, not thrown. */
-  async load(input: SceneDoc, path?: string): Promise<void> {
-    if (path) this.scenePath = path
+  async load(input: SceneDoc): Promise<void> {
     const doc = copy(input)
     const sequence = ++this.loadSequence
     const played = this.session !== null
@@ -184,6 +170,7 @@ export class World {
     if (created) for (const id of this.children.get(def.id) ?? []) { const child = this.entities.get(id); if (child) child.node.parent = entity.node }
     this.cameraFx = null
     await done
+    if (!this.session && canBeGround(def)) this.ground.forget()
     if (created && this.session && this.entities.get(def.id) === entity) this.session.entityAdded(def.id)
   }
 
@@ -197,6 +184,7 @@ export class World {
     this.entities.delete(id)
     const wasActive = entity.camera !== null && this.scene.activeCamera === entity.camera
     entity.dispose()
+    if (!this.session) this.ground.forget()
     this.cameraFx = null
     if (wasActive) { this.scene.activeCamera = null; if (this.session) this.activateMainCamera() }
   }
@@ -281,14 +269,6 @@ export class World {
     this.session = session
     this.drawn = performance.now()
     session.setPaused(this.isPaused)
-    const { launch } = this.net
-    // A script that connects by itself has already taken over what the start asked for.
-    if (!launch || this.net.launched || this.net.busy) return
-    const { role, ...rest } = launch
-    // A game that cannot connect still runs; its scripts hear of it through `net.launch` and the log.
-    // Not awaited: answers only arrive while the game runs.
-    const done = role === 'client' ? this.net.join(rest) : this.net.host({ ...rest, dedicated: role === 'server' })
-    void done.catch(e => this.log('error', `Not connected: ${e instanceof Error ? e.message : String(e)}`))
   }
 
   private held = false
@@ -311,11 +291,8 @@ export class World {
     if (this.held && !filling) this.hold(false)
     // Whatever goes wrong in a script or observer, the next frame gets its chance.
     try {
-      this.net.update()
       if (this.isPaused) this.session?.input.endFrame() // what was pressed meanwhile must not reach the game later
       else this.session?.update(dt)
-      // Even a paused game has to answer.
-      this.net.flush()
     } catch (e) { this.report(e) }
     // A script may have loaded another scene or disposed the world.
     if (this.disposed) return
@@ -332,6 +309,7 @@ export class World {
       this.cameraFx ??= this.findPostFx()
       const { fx, key } = this.cameraFx, plain = this.share < 0.75
       postFx.update(scene.activeCamera, plain ? { ...fx, ssao: false, sunShafts: 0, volumetricFog: 0, clouds: 0 } : fx, plain ? `${key}|plain` : key)
+      this.stage.lamps.update()
       scene.render()
     } catch (e) { this.report(e) }
     if (filling) this.drawn = performance.now()
@@ -356,6 +334,8 @@ export class World {
   }
   /** The active camera's post-processing chain, for scripts. */
   get pipeline(): DefaultRenderingPipeline | null { return this.stage.postFx.renderingPipeline }
+  /** Street lamps and other lights that never move, hundreds if need be. The nearest cast shadows. */
+  get lamps(): LampField { return this.stage.lamps }
   /** Details of the volumetric fog and the clouds that the camera's `volumetricFog` and `clouds` switch on. May change in every frame. */
   get air(): AirSettings { return this.stage.postFx.air }
   /**
@@ -384,7 +364,6 @@ export class World {
   dispose(): void {
     if (this.disposed) return
     this.loadSequence++
-    this.net.leave()
     this.session?.dispose()
     this.session = null
     this.clear()

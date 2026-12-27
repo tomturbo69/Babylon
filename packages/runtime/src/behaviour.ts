@@ -10,8 +10,6 @@ import type { PlaySoundOptions } from './audio'
 import type { Input } from './input'
 import type { CollisionInfo } from './physics'
 import type { EntityDef, Vec3 } from './types'
-import type { NetObject } from './net/object'
-import type { NetSession } from './net/session'
 import type { World } from './world'
 
 /** Game clock. All values are in seconds. */
@@ -89,10 +87,6 @@ export class Entity {
    */
   get static(): boolean { return !!this.def.static }
   set static(value: boolean) { this.runtime?.setStatic(value) }
-  /** What the entity is in a network game. Null without a network component. */
-  get net(): NetObject | null { return this.host.world.net.ofEntity(this.id) }
-  /** Whether this player controls it. Always true when playing alone, and for things that are not networked. */
-  get isMine(): boolean { return this.net?.isMine ?? true }
   /** First attached script of the given class. */
   get<T extends Behaviour>(type: abstract new () => T): T | null {
     return (this.host.behaviours(this.id).find(b => b instanceof type) as T | undefined) ?? null
@@ -125,8 +119,6 @@ export abstract class Behaviour {
 
   get world(): World { return this._host.world }
   get scene(): Scene { return this._host.world.scene }
-  /** The connection to other players. */
-  get net(): NetSession { return this._host.world.net }
   get input(): Input { return this._host.input }
   get time(): Time { return this._host.time }
   get node(): TransformNode { return this.entity.node }
@@ -149,27 +141,6 @@ export abstract class Behaviour {
   onTriggerEnter?(other: Entity): void
   onTriggerExit?(other: Entity): void
   onDestroy?(): void
-
-  // --- Network games. All of this needs a network component on the entity. ---
-  // static synced: NetFields = { health: 'u8' }     public fields that everyone sees
-  // static rpcs: Record<string, NetRpc> = { hit: 'owner' }     methods that can be called with `rpc`, and where they run
-  // static input: NetFields = { x: 'signed' }     what onNetInput returns
-  /** A field in `static synced` has been changed by another player. */
-  onSynced?(field: string): void
-  /** The entity belongs to somebody else now, see `entity.isMine`. */
-  onOwnerChanged?(): void
-  /** Another player wants to control the entity. Asked on the server or, among equals, at the owner. Default: yes. */
-  onOwnershipRequest?(player: number): boolean
-  /** With `predict`: what the player wants right now. Called before every physics step for whoever controls the entity. */
-  onNetInput?(): Record<string, unknown>
-  /** With `predict`: moves the entity by one step. Runs at the player at once and on the server, so it must depend on nothing but the input and the entity. */
-  onNetStep?(input: any, dt: number): void
-  /** Runs a method of this script where `static rpcs` says: on the server, at the owner, or everywhere. Arguments must be plain values. */
-  rpc(method: string, ...args: unknown[]): void {
-    const object = this.entity.net
-    if (object) object.call(method, ...args)
-    else (this as unknown as Record<string, ((...a: unknown[]) => void) | undefined>)[method]?.(...args)
-  }
 
   /** Writes to the editor Console (or the browser console in a build). */
   log(...values: unknown[]): void { this._host.log('info', values.map(show).join(' '), this) }

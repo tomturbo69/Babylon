@@ -6,7 +6,7 @@ import {
 } from '@/stores/scene'
 import { registerCommand } from '@/stores/commands'
 import { showContextMenu, type MenuEntry } from '@/stores/ui'
-import { createCamera, createEmpty, createLight, createPrimitive, LIGHTS, PRIMITIVES } from '@/viewport/create'
+import { createCamera, createEmpty, createGrass, createLight, createPrimitive, LIGHTS, PRIMITIVES } from '@/viewport/create'
 import { dropAsset } from '@/viewport/drop'
 import { focusSelection } from '@/viewport/view'
 
@@ -53,6 +53,7 @@ function iconOf({ components: c }: EntityDef): string {
   if (c.light) return c.light.kind === 'directional' ? 'fa-solid fa-sun text-yellow-300' : 'fa-solid fa-lightbulb text-amber-400'
   if (c.streets) return 'fa-solid fa-road text-slate-300'
   if (c.mesh?.kind === 'building') return 'fa-solid fa-building text-orange-200'
+  if (c.mesh?.kind === 'prop') return c.mesh.prop === 'lamp' ? 'fa-solid fa-lightbulb text-amber-200' : 'fa-solid fa-trash-can text-lime-300'
   if (c.mesh?.kind === 'car') return 'fa-solid fa-car text-sky-300'
   if (c.mesh) return c.mesh.kind === 'model' ? 'fa-solid fa-shapes text-sky-300' : 'fa-solid fa-cube text-sky-300'
   if (c.audio) return 'fa-solid fa-volume-high text-purple-300'
@@ -139,6 +140,7 @@ const createEntries = (parent: string | null): MenuEntry[] => [
   { separator: true },
   ...PRIMITIVES.map(p => ({ label: p.label, icon: p.icon, run: () => createPrimitive(p.shape, parent) })),
   { separator: true },
+  { label: 'Grass Patch', icon: 'fa-solid fa-seedling text-green-400', run: () => createGrass(parent) },
   ...LIGHTS.map(l => ({ label: l.label, icon: l.icon, run: () => createLight(l.kind, parent) })),
   { label: 'Camera', icon: 'fa-solid fa-video text-emerald-400', run: () => createCamera(parent) },
 ]

@@ -1,9 +1,12 @@
 /** The street network being edited, and what the tool, the panel and MCP share about it. */
+import { FURNITURE_TAG, generateFurniture } from './furniture'
+import type { FurnitureDef } from '@studio/runtime/types'
 import { computed, reactive, toRaw } from 'vue'
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector'
-import { createEntity, defaultPhysics, defaultStreets, newId } from '@studio/runtime/defaults'
+import { createEntity, defaultGrass, defaultLawn, defaultPebbles, defaultPhysics, defaultStreets, newId } from '@studio/runtime/defaults'
+import { fillGrass } from './grassfill'
 import { layStreets, measure, type StreetLayout } from '@studio/runtime/streets/layout'
-import type { EntityDef, StreetCurve, StreetsComponent, Vec3 } from '@studio/runtime/types'
+import type { EntityDef, ScatterDef, StreetCurve, StreetsComponent, Vec3 } from '@studio/runtime/types'
 import { edit, entity, sceneState, select, subtree, updateDerived, worldMatrix } from '@/stores/scene'
 import { canBeGround } from '@/viewport/ground'
 import { onViewportChanged, toolView } from '@/viewport/viewport'
@@ -117,6 +120,40 @@ export function watchGround(): () => void {
 // ---------------------------------------------------------------- buildings
 const buildingsOf = (group: string): EntityDef[] => (sceneState.doc?.entities ?? []).filter(e => e.parent === group && e.tags?.includes(GENERATED_TAG))
 export const buildingsGroup = (): EntityDef | null => sceneState.doc?.entities.find(e => e.name === BUILDINGS_GROUP && !e.components.streets && !e.components.mesh) ?? null
+export const GRASS_TAG = 'generated-grass'
+export const FURNITURE_GROUP = 'Street Furniture'
+export const furnitureGroup = (): EntityDef | null => sceneState.doc?.entities.find(e => e.name === FURNITURE_GROUP && !e.components.streets && !e.components.mesh) ?? null
+export const furnitureIn = (group: string): EntityDef[] => (sceneState.doc?.entities ?? []).filter(e => e.parent === group && e.tags?.includes(FURNITURE_TAG))
+/** Replaces all generated street furniture in one step. Returns how many things there are now. */
+export function placeFurniture(settings: Partial<FurnitureDef> = {}): number {
+  const found = streetsOf(), doc = sceneState.doc
+  if (!found || !doc) throw new Error('There are no streets yet')
+  const known = furnitureGroup(), group = known?.id ?? newId(), old = known ? furnitureIn(known.id).map(e => e.id) : [], gone = new Set(subtree(old))
+  const def = JSON.parse(JSON.stringify(toRaw(found.def))) as StreetsComponent
+  def.buildings.furniture = { ...def.buildings.furniture, ...settings }
+  const made = generateFurniture(def, worldMatrix(found.id)), into = known ? Matrix.Invert(worldMatrix(known.id)) : null
+  for (const e of made) {
+    e.parent = group
+    if (into && !into.isIdentity()) { const p = Vector3.TransformCoordinates(new Vector3(e.transform.position.x, e.transform.position.y, e.transform.position.z), into); e.transform.position = { x: p.x, y: p.y, z: p.z } }
+  }
+  edit('Generate street furniture', [group, found.id, ...gone, ...made.map(e => e.id)], () => {
+    doc.entities = doc.entities.filter(e => !gone.has(e.id))
+    if (!known) doc.entities.push(createEntity({ id: group, name: FURNITURE_GROUP, static: true }))
+    doc.entities.push(...made)
+    doc.entities.find(e => e.id === found.id)!.components.streets!.buildings.furniture = def.buildings.furniture
+  })
+  return made.length
+}
+export function clearFurniture(): number {
+  const group = furnitureGroup(), doc = sceneState.doc
+  if (!group || !doc) return 0
+  const made = furnitureIn(group.id).map(e => e.id), gone = new Set(subtree(made))
+  if (doc.entities.every(e => e.parent !== group.id || gone.has(e.id))) gone.add(group.id)
+  edit('Remove street furniture', [...gone], () => { doc.entities = doc.entities.filter(e => !gone.has(e.id)) })
+  return made.length
+}
+export const scatterOf = (b: StreetsComponent['buildings']) => ({ lawn: { ...defaultLawn(), ...b.lawn }, pebbles: { ...defaultPebbles(), ...b.pebbles } })
+const grassEntity = (): EntityDef | null => sceneState.doc?.entities.find(e => e.tags?.includes(GRASS_TAG)) ?? null
 /** Replaces the generated buildings, all or those along some streets, in one step. Returns how many there are now. */
 export function placeBuildings(options: { segments?: string[]; settings?: Partial<StreetsComponent['buildings']> } = {}): number {
   const found = streetsOf(), doc = sceneState.doc
@@ -137,24 +174,48 @@ export function placeBuildings(options: { segments?: string[]; settings?: Partia
   const taken = stays.map(e => { const m = worldMatrix(e.id), p = m.getTranslation(), f = Vector3.TransformNormal(Vector3.Forward(), m), b = e.components.mesh as { width: number; depth: number }; return { x: p.x, z: p.z, yaw: Math.atan2(f.x, f.z), width: b.width, depth: b.depth } })
   const probe = probeFor(null), made = generateBuildings(def, { only, matrix: worldMatrix(found.id), probe: probe ?? undefined, taken })
   const into = known ? Matrix.Invert(worldMatrix(known.id)) : null
+  // Where the new ones stand, taken while their places are still in the world.
+  const built = made.map(e => { const b = e.components.mesh as { width: number; depth: number }; return { x: e.transform.position.x, z: e.transform.position.z, yaw: (e.transform.rotation.y * Math.PI) / 180, width: b.width, depth: b.depth } })
   for (const e of made) {
     e.parent = group
     if (into && !into.isIdentity()) { const p = Vector3.TransformCoordinates(new Vector3(e.transform.position.x, e.transform.position.y, e.transform.position.z), into); e.transform.position = { x: p.x, y: p.y, z: p.z } }
   }
-  edit('Generate buildings', [group, found.id, ...subtree([...gone]), ...made.map(e => e.id)], () => {
+  // The grass goes up to every building that will stand, so it is sown anew each time. Its settings stay.
+  const sown = scatterOf(def.buildings), sowing = def.buildings.grass !== false, lawn = grassEntity(), lawnId = lawn?.id ?? newId()
+  const areas = sowing ? fillGrass(def, worldMatrix(found.id), [...taken, ...built]) : []
+  edit('Generate buildings', [group, found.id, lawnId, ...subtree([...gone]), ...made.map(e => e.id)], () => {
     const all = new Set(subtree([...gone]))
     doc.entities = doc.entities.filter(e => !all.has(e.id))
     if (!known) doc.entities.push(createEntity({ id: group, name: BUILDINGS_GROUP, static: true }))
     doc.entities.push(...made)
+    const old = doc.entities.find(e => e.id === lawnId)
+    if (areas.length) {
+      if (old) old.components.grass = { ...old.components.grass!, ...sown, areas }
+      else doc.entities.push(createEntity({ id: lawnId, name: 'Street Grass', static: true, tags: [GRASS_TAG], components: { grass: { ...defaultGrass(), ...sown, areas } } }))
+    } else if (old) doc.entities = doc.entities.filter(e => e.id !== lawnId)
     if (options.settings) Object.assign(doc.entities.find(e => e.id === found.id)!.components.streets!.buildings, options.settings)
   })
   return made.length
+}
+/** Changes what is sown, here and on the grass that is already there, without generating anew. */
+export function setScatter(kind: 'lawn' | 'pebbles', values: Partial<ScatterDef>): void {
+  const found = streetsOf()
+  if (!found) return
+  const lawn = grassEntity()
+  edit(kind === 'lawn' ? 'Change grass' : 'Change pebbles', [found.id, ...(lawn ? [lawn.id] : [])], () => {
+    const buildings = sceneState.doc!.entities.find(e => e.id === found.id)!.components.streets!.buildings
+    buildings[kind] = { ...scatterOf(buildings)[kind], ...values }
+    const grass = grassEntity()?.components.grass
+    if (grass) grass[kind] = { ...buildings[kind]! }
+  }, `streets.scatter:${kind}:${Object.keys(values).join()}`)
 }
 export function clearBuildings(): number {
   const group = buildingsGroup(), doc = sceneState.doc
   if (!group || !doc) return 0
   const made = buildingsOf(group.id).map(e => e.id), gone = new Set(subtree(made))
   if (doc.entities.every(e => e.parent !== group.id || gone.has(e.id))) gone.add(group.id)
+  const lawn = grassEntity()
+  if (lawn) gone.add(lawn.id)
   edit('Remove generated buildings', [...gone], () => { doc.entities = doc.entities.filter(e => !gone.has(e.id)) })
   return made.length
 }

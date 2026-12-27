@@ -16,6 +16,11 @@ const MAX_SHADOW_LIGHTS = 4
 /** Radius of the smallest shadow worth drawing, where 1 is half the width of a cascade, from the nearest to the farthest. */
 const SPECK = [0.0025, 0.005, 0.011]
 
+/** How far a shadow starts behind what casts it, as a share of the depth of a cascade, from the nearest to the farthest. About the width of a texel near the camera, so that blades and pebbles have shadows, and more where texels are too coarse for them. */
+const BIAS = [0.0005, 0.0007, 0.004]
+/** Grass and pebbles are drawn into this many cascades: in the farthest a blade is much thinner than a texel. */
+const FINE_CASCADES = 2
+
 /** With more casters than this, only those near the camera are looked at in every picture. Which these are is found anew after so many pictures; metres to spare for tall things whose shadows reach into view, and for driving on. */
 const MANY_CASTERS = 600, CLOSE_FRAMES = 40, CLOSE_SPARE = 160
 
@@ -23,12 +28,13 @@ const MANY_CASTERS = 600, CLOSE_FRAMES = 40, CLOSE_SPARE = 160
  * Babylon draws every caster into every cascade. The cascades look along the light, so a caster matters only if it lies within the
  * sides of the box; how near or far it is does not count, because depth is clamped.
  */
-function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
+function cullCascades(csm: CascadedShadowGenerator, scene: Scene, fine: ReadonlySet<AbstractMesh>): void {
   const map = csm.getShadowMap()!, visible: AbstractMesh[] = [], close: AbstractMesh[] = []
   let age = 0, known: unknown = null, count = -1
   map.getCustomRenderList = (cascade, list, length) => {
     if (!list) return null
     const speck = SPECK[Math.min(cascade, SPECK.length - 1)]!
+    csm.bias = BIAS[Math.min(cascade, BIAS.length - 1)]!
     // At this point the scene looks through the cascade.
     const { m } = scene.getTransformMatrix()
     const w = Math.hypot(m[0]!, m[4]!, m[8]!), h = Math.hypot(m[1]!, m[5]!, m[9]!)
@@ -45,6 +51,7 @@ function cullCascades(csm: CascadedShadowGenerator, scene: Scene): void {
     }
     visible.length = 0
     for (const mesh of close) {
+      if (mesh.isDisposed() || (cascade >= FINE_CASCADES && fine.has(mesh))) continue
       const { centerWorld: c, radiusWorld: r } = mesh.getBoundingInfo().boundingSphere
       const x = c.x * m[0]! + c.y * m[4]! + c.z * m[8]! + m[12]!, y = c.x * m[1]! + c.y * m[5]! + c.z * m[9]! + m[13]!
       // Smaller than two or three texels: its shadow would only shimmer.
@@ -107,6 +114,8 @@ const SHADOWS = 120
 export class ShadowController {
   private readonly generators = new Map<ShadowCastingLight, ShadowGenerator>()
   private readonly casters = new Set<AbstractMesh>()
+  /** Casters made of many tiny shapes. Only the sun draws them, and only near the camera. */
+  private readonly fine = new Set<AbstractMesh>()
   constructor(private readonly supported: boolean, private readonly log: LogFn, private readonly playing = false) {}
 
   setLight(light: ShadowCastingLight, casts: boolean): void {
@@ -117,6 +126,7 @@ export class ShadowController {
     const generator = this.create(light)
     this.generators.set(light, generator)
     for (const mesh of this.casters) generator.addShadowCaster(mesh, false)
+    if (generator instanceof CascadedShadowGenerator) for (const mesh of this.fine) generator.addShadowCaster(mesh, false)
   }
   private create(light: ShadowCastingLight): ShadowGenerator {
     if (light instanceof DirectionalLight && CascadedShadowGenerator.IsSupported) {
@@ -127,9 +137,8 @@ export class ShadowController {
       csm.shadowMaxZ = SHADOWS * this.reach
       csm.cascadeBlendPercentage = 0.08
       csm.filter = ShadowGenerator.FILTER_PCF
-      csm.bias = 0.004
       csm.normalBias = 0.015
-      cullCascades(csm, light.getScene())
+      cullCascades(csm, light.getScene(), this.fine)
       // The editor may stop drawing after any frame, so there every frame has to be complete.
       if (this.playing) restCascades(csm)
       bindCascadesOnce(csm)
@@ -153,8 +162,18 @@ export class ShadowController {
   setCaster(mesh: AbstractMesh, casts: boolean): void {
     if (casts === this.casters.has(mesh)) return
     if (casts) this.casters.add(mesh); else this.casters.delete(mesh)
-    for (const g of this.generators.values()) casts ? g.addShadowCaster(mesh, false) : g.removeShadowCaster(mesh, false)
+    for (const g of [...this.generators.values(), ...this.guests]) casts ? g.addShadowCaster(mesh, false) : g.removeShadowCaster(mesh, false)
   }
+  /** The same for grass and pebbles. */
+  setFineCaster(mesh: AbstractMesh, casts: boolean): void {
+    if (casts === this.fine.has(mesh)) return
+    if (casts) this.fine.add(mesh); else this.fine.delete(mesh)
+    for (const g of this.generators.values()) if (g instanceof CascadedShadowGenerator) casts ? g.addShadowCaster(mesh, false) : g.removeShadowCaster(mesh, false)
+  }
+  /** Generators that others own but that draw the same casters. */
+  private readonly guests = new Set<ShadowGenerator>()
+  follow(guest: ShadowGenerator): void { this.guests.add(guest); for (const mesh of this.casters) guest.addShadowCaster(mesh, false) }
+  unfollow(guest: ShadowGenerator): void { this.guests.delete(guest) }
   get lightCount(): number { return this.generators.size }
-  dispose(): void { for (const g of this.generators.values()) g.dispose(); this.generators.clear(); this.casters.clear() }
+  dispose(): void { for (const g of this.generators.values()) g.dispose(); this.generators.clear(); this.casters.clear(); this.fine.clear() }
 }

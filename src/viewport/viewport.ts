@@ -11,7 +11,7 @@ import { log, reportError, ui } from '@/stores/ui'
 import type { FileChange } from '@/lib/backend'
 import { DEFAULT_VIEW, EditorCamera, type CameraView } from './editorCamera'
 import { createGrid } from './grid'
-import { GroundFinder } from './ground'
+import type { GroundFinder } from './ground'
 import { HelperLayer } from './helpers'
 import { activeTool, type ToolView, type ViewportPointer, type ViewportTool, viewportTools } from './tools'
 import type { ViewPreset } from './view'
@@ -476,7 +476,7 @@ export class EditorViewport implements SceneSync {
     const gizmos = new GizmoManager(scene, 1.6, layer, depthLayer)
     gizmos.usePointerToAttachGizmos = false
     const grid = createGrid(scene)
-    const ground = new GroundFinder(world)
+    const { ground } = world
     const session: EditSession = {
       ground, view: this.makeToolView(world, camera, icons.utilityLayerScene, ground),
       world, camera, grid, icons, overlays: [icons, layer, depthLayer], gizmos, outlined: [], proxies: new Map(), chosen: new Set(),

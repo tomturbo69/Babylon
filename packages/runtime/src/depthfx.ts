@@ -166,7 +166,7 @@ export class DepthFx {
     return !!engine._gl && engine.webGLVersion === 2 && !!scene.getEngine().getCaps().textureHalfFloatRender
   }
 
-  constructor(private readonly scene: Scene, private readonly camera: Camera, private readonly air: AirSettings, private readonly clock: () => number, private readonly failed: (message: string) => void) {
+  constructor(private readonly scene: Scene, private readonly camera: Camera, private readonly air: AirSettings, private readonly failed: (message: string) => void) {
     const engine = scene.getEngine(), { wrap } = this
     this.renderer = new EffectRenderer(engine)
     this.gather = wrap('studio-gather', GATHER, ['lens', 'full', 'sun', 'amount'], ['depthMap'])
@@ -235,7 +235,7 @@ export class DepthFx {
       this.pass(this.blur, second, e => e._bindTexture('source', first.texture))
       if (air) {
         const [rough, smooth] = this.quarter as [RenderTargetWrapper, RenderTargetWrapper]
-        this.pass(air, rough, e => { lens(e); e.setFloat2('full', width, height); bindAir(e, scene, this.air, settings, sun, this.noise!, this.clock()) })
+        this.pass(air, rough, e => { lens(e); e.setFloat2('full', width, height); bindAir(e, scene, this.air, settings, sun, this.noise!) })
         this.pass(this.airBlur!, smooth, e => { lens(e); e.setFloat2('full', width, height); e._bindTexture('source', rough.texture) })
       }
       gl._currentRenderTarget = null

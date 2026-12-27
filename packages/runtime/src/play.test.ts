@@ -10,8 +10,6 @@ import { AssetSource } from './assets'
 import { AudioWorld } from './audio'
 import { Behaviour, type Entity } from './behaviour'
 import { createEntity, defaultPhysics, defaultSettings } from './defaults'
-import { NetSession } from './net/session'
-import { completeNetworkSettings } from './defaults'
 import { loadHavok } from './physics'
 import { PlaySession } from './play'
 import { applyProps, Coroutines, describeError } from './scripts'
@@ -28,7 +26,7 @@ function fakeWorld(defs: EntityDef[], scripts: Record<string, string> = {}, json
   const scene = new Scene(new NullEngine())
   let session: PlaySession | null = null
   const world = {
-    scene, entities: new Map(), pipeline: null, net: new NetSession({ app: 't', version: '1', settings: completeNetworkSettings(null), scenePath: '', openScene: () => {}, log: () => {} }),
+    scene, entities: new Map(), pipeline: null,
     options: { canvas: null, settings: defaultSettings('t'), onLog: (level: string, message: string, source?: Log['source']) => logs.push({ level, message, source }) },
     assets: {
       url: (p: string) => 'data:text/javascript,' + encodeURIComponent(`const {Behaviour, calls, Vector3} = globalThis.__TEST__;\n${scripts[p] ?? 'throw new Error("missing")'}\n//# sourceURL=${p}`),
