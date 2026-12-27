@@ -124,7 +124,7 @@ export default class Missions extends Behaviour {
   private startExtra(at: { x: number; z: number }): boolean {
     const player = G.player!, k = EXTRAS.findIndex((e, n) => this.extras[n]!.rest < 0 && flatDistance(at as never, e.at as never) < 2.6), extra = EXTRAS[k]
     if (!extra || player.speed > 7) return false
-    if (extra.needs && player.car?.spec.mode !== extra.needs) { G.hud?.toast(`Come back with a ${NAMES[extra.needs]}.`); this.extras[k]!.rest = 5; return false }
+    if (extra.needs && (player.seat || player.car?.spec.mode !== extra.needs)) { G.hud?.toast(`Come back with a ${NAMES[extra.needs]}.`); this.extras[k]!.rest = 5; return false }
     if ((G.wanted?.stars ?? 0) > 0) { G.hud?.toast('Lose the police first.'); this.extras[k]!.rest = 5; return false }
     void this.playExtra(extra.title, extra.about, extra.reward, job => extra.run(job)).then(() => { this.extras[k]!.rest = 60 })
     return true
@@ -132,7 +132,7 @@ export default class Missions extends Behaviour {
   /** E at the wheel of a taxi. */
   taxi(): boolean {
     const car = G.player?.car
-    if (this.job || !car || !town().taxis.includes(car.kind)) return false
+    if (this.job || !car || G.player!.seat || !town().taxis.includes(car.kind)) return false
     void this.playExtra(town().bangkok ? 'Taxi-Meter' : 'Neon Cab', 'Get out to end the shift', 0, job => driveTaxi(job, car))
     return true
   }

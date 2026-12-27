@@ -209,7 +209,7 @@ export default class Vehicle extends Behaviour implements Target {
     if (this.riders.length || s.crew) { const crew = crewText(this); if (crew !== s.crew) s.crew = crew }
   }
   /** Looks as it is told. */
-  private obey(puppet: Puppet<CarState>) {
+  obey(puppet: Puppet<CarState>) {
     const { state: s, object } = puppet
     if (s.color !== this.color && !s.is(C.wrecked) && /^#[0-9a-f]{6}$/i.test(s.color)) this.paint(s.color)
     this.throttle = s.throttle; this.steer = s.steer
@@ -333,6 +333,8 @@ export default class Vehicle extends Behaviour implements Target {
   private readonly home = new Vector3()
   private readonly homeTurn = new Quaternion()
   /** The hero drives. */
+  /** Nobody touches the controls. */
+  release() { this.throttle = this.steer = 0; this.handbrake = true; this.wheelie = false }
   control(input: Input, _dt: number) {
     const pedal = (b: number) => input.gamepad()?.buttons[b]?.value ?? 0
     this.throttle = clamp(input.axis('vertical') + pedal(7) - pedal(6), -1, 1)
@@ -735,6 +737,8 @@ export default class Vehicle extends Behaviour implements Target {
     if (G.npcs.size && G.targets.get(other.id)?.bleeds) return
     // What another computer moves cannot give way here, so the blow seems harder than it is.
     if (heavy?.puppet) hard *= 0.55
+    // It has only just appeared, maybe in the middle of this one. That is nobody's accident.
+    if (heavy instanceof Vehicle && heavy.puppet && performance.now() - heavy.puppet.since < 1000) return
     if (hard < 2.5) return
     const near = G.camera ? Vector3.Distance(G.camera.node.position, info.point) : 99
     Sound.crash(clamp(hard / 14, 0.1, 1) * Sound.falloff(near, 80))
@@ -756,6 +760,8 @@ export default class Vehicle extends Behaviour implements Target {
       this.puppet.tell('hurt', amount, shove ?? null)
       return
     }
+    // Where players do not hurt each other, that goes for what they sit in.
+    if (by === 'rival' && this === G.player?.car && !G.online?.pvp) return
     if (shove) { this.wake(); this.body?.applyImpulse(shove, this.local(0, 0.5, 0, at)) }
     if (this.wrecked) return
     // Drivers of the town scrape past each other now and then; that alone must not set anything on fire.
@@ -764,6 +770,8 @@ export default class Vehicle extends Behaviour implements Target {
     this.lastHitBy = by
     if (this.health <= 0 && this.fuse <= 0) { this.health = 0; this.fuse = by === 'player' && amount > 400 ? 0.05 : 4 }
   }
+  /** The player who hurt it last from another computer. */
+  hitter = 0
   private explode() {
     this.wake()
     this.wrecked = true
@@ -777,9 +785,9 @@ export default class Vehicle extends Behaviour implements Target {
     G.effects?.marks.clear(this.node)
     if (this.spec.mode !== 'tank') this.body?.setLinearVelocity(new Vector3(0, 6.5, 0))
     this.body?.setAngularVelocity(new Vector3(1.6, 0.4, 1.3))
-    G.effects?.explode(p.add(new Vector3(0, 0.8, 0)), 7, this.lastHitBy, this)
+    G.effects?.explode(p.add(new Vector3(0, 0.8, 0)), 7, this.lastHitBy, this, false, this.lastHitBy === 'rival' ? this.hitter : 0)
     G.missions?.carDestroyed(this, this.lastHitBy)
-    if (driver === 'player') G.player?.damage(500, 'world')
+    if (driver === 'player') G.player?.damage(500, this.lastHitBy === 'rival' ? 'rival' : 'world')
     if (this.lastHitBy === 'player') G.wanted?.crime(driver === 'cop' ? 70 : 28)
   }
 }

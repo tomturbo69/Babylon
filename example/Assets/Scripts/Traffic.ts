@@ -166,8 +166,8 @@ export default class Traffic extends Behaviour {
   async stranger(look: string, player = false): Promise<Npc | null> {
     if (look !== 'Hero' && ![CAST, THAI].some(c => Object.values(c).some(l => (l as readonly string[]).includes(look)))) look = player ? 'Hero' : anyone('citizen')
     const k = this.strangers.findIndex(n => n.idle && n.look === look), old = this.strangers[k]
-    // Taken at once, or two would get the same one.
-    if (old) { this.strangers.splice(k, 1); this.strangers.push(old); old.idle = false; return old }
+    // Taken at once, or two would get the same one. Out of sight until it is moved from elsewhere: whoever stands on the street counts as somebody of this computer.
+    if (old) { this.strangers.splice(k, 1); this.strangers.push(old); old.idle = false; old.node.position.y = -8; return old }
     const n = (await this.instantiate(personFile(look), { x: 0, y: -8, z: 0 })).get(Npc)
     if (n) { n.idle = false; this.strangers.push(n) }
     return n
@@ -175,6 +175,8 @@ export default class Traffic extends Behaviour {
   /** Out of the world, but ready to be used again. */
   retire(car: Vehicle) {
     this.forget(car)
+    G.wanted?.forget(car)
+    G.online?.release(car)
     if (car.tag) return
     if (this.spare.length > 30) { this.spare.shift()!.entity.destroy() }
     car.keep = false

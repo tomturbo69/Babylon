@@ -40,6 +40,8 @@ export default class Aircraft extends Vehicle {
   override onDestroy() { super.onDestroy(); this.hum?.stop() }
   private get heli(): boolean { return this.spec.mode === 'heli' }
 
+  /** Levels out, or a dive would go on until the ground ends it. */
+  override release() { super.release(); this.climb = 0; this.pitchTo = 0; this.heading = this.yaw; this.handbrake = !this.heli && !this.airborne }
   override control(input: Input, dt: number) {
     super.control(input, dt)
     this.handbrake = !this.heli && input.isDown('Space')

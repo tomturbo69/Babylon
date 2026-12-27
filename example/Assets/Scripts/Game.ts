@@ -170,7 +170,8 @@ export default class Game extends Behaviour {
   private updateGarage(dt: number) {
     const player = G.player, car = player?.car
     this.garageWait -= dt
-    if (!player || !car || this.garageWait > 0 || flatDistance(player.position, town().places.garage) > 7 || Math.abs(car.speed) > 3) return
+    // Whoever only rides along has nothing to repair.
+    if (!player || !car || player.seat || this.garageWait > 0 || flatDistance(player.position, town().places.garage) > 7 || Math.abs(car.speed) > 3) return
     this.garageWait = 12
     if (player.money < 200) { G.hud?.toast('A respray costs $200.'); return }
     player.pay(-200)

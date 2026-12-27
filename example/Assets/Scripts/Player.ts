@@ -298,7 +298,8 @@ export default class Player extends Behaviour implements Target {
       if (this.car) this.drive()
       else if ((input.pressed('Space') || input.padPressed(0)) && this.diving) this.openChute()
       else if (input.pressed('Space') || input.padPressed(0)) { if (!this.sidestep()) this.jump = 0.15 }
-    } else if (this.car && !this.seat) { this.car.throttle = 0; this.car.steer = 0; this.car.handbrake = true } else { this.stagger -= dt; this.dodge -= dt; this.blocking = false }
+    } else if (this.car && !this.seat) this.car.release()
+    else { this.stagger -= dt; this.dodge -= dt; this.blocking = false }
 
     if (this.car) { this.sit(dt, this.car); return }
     this.wounds.soak(dt)
@@ -450,6 +451,13 @@ export default class Player extends Behaviour implements Target {
     G.camera?.follow(best)
     if (!this.stopRadio && !best.spec.bike && best.spec.mode === 'car' && this.station < STATIONS.length) { this.stopRadio = Sound.radio(this.station); G.hud?.toast(STATIONS[this.station]!.name) }
     G.missions?.enteredCar(best)
+  }
+  /** Whoever drove has left the game: the hero moves over from the seat beside. */
+  takeWheel() {
+    if (!this.car || !this.seat) return
+    this.seat = 0
+    this.car.driver = 'player'
+    G.hud?.toast('Your driver has left. You are at the wheel now.')
   }
   /** Over the handlebars, at so many metres per second. */
   thrown(velocity: Vector3, hard: number) {
@@ -757,8 +765,9 @@ export default class Player extends Behaviour implements Target {
   /** Dead or arrested: wait a moment, then start again at the hospital or the police station. */
   end(how: 'dead' | 'busted') {
     if (this.state !== 'alive') return
-    if (this.car) this.leaveCar()
+    // First of all, because a jump from a moving car hurts as well, and nobody dies twice.
     this.state = how
+    if (this.car) this.leaveCar()
     this.health = Math.max(0, this.health)
     this.reloading = 0
     if (how === 'dead' && this.body) {

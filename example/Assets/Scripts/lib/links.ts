@@ -94,7 +94,7 @@ export class CarState {
 
   is(flag: number): boolean { return (this.flags & flag) !== 0 }
   private blame() { const o = G.online; if (o && this.car && this.car === G.player?.car) o.blame(o.net.sender) }
-  hurt(amount: unknown, shove: unknown) { this.blame(); this.car?.damage(Math.max(0, num(amount, 6000)), 'rival', shove ? vec(shove, 2e4) : undefined) }
+  hurt(amount: unknown, shove: unknown) { this.blame(); if (this.car) this.car.hitter = G.online?.net.sender ?? 0; this.car?.damage(Math.max(0, num(amount, 6000)), 'rival', shove ? vec(shove, 2e4) : undefined) }
   pane(k: unknown, at: unknown, normal: unknown, way: unknown) { this.car?.hitPane(Math.floor(Math.abs(num(k, 60))), vec(at, 20), vec(normal, 1), vec(way, 1)) }
   rider(k: unknown, part: unknown, at: unknown, damage: unknown) { const r = this.car?.riders[Math.floor(Math.abs(num(k, 8)))]; if (r) this.car!.hitRider(r, Math.floor(Math.abs(num(part, 14))), vec(at, 20), Math.max(0, num(damage, 400)), 'rival') }
 }
@@ -112,6 +112,8 @@ export const RPCS: Record<'person' | 'car', Record<string, NetRpc>> = {
 
 /** The strings of a figure or a vehicle that somebody else moves. */
 export class Puppet<S extends PersonState | CarState> {
+  /** When it appeared here, in milliseconds. */
+  readonly since = performance.now()
   /** The last blow and weapon that have been shown. */
   blow = -1
   weapon = -1
@@ -122,7 +124,7 @@ export class Puppet<S extends PersonState | CarState> {
   /** Somebody has been asked for it. */
   asked = false
   constructor(readonly object: NetObject<S>, readonly state: S, readonly rival: Rival | null = null) {}
-  tell(method: string, ...args: unknown[]) { this.object.call(method, ...args) }
+  tell(method: string, ...args: unknown[]) { G.online?.attacked(this.object); this.object.call(method, ...args) }
 }
 
 /** Seats of a vehicle: the driver's first, then beside it, then the back. */

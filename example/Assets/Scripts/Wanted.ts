@@ -111,7 +111,7 @@ export default class Wanted extends Behaviour {
     p.stuck = p.back = 0
   }
   /** Another player has it now. */
-  forget(car: Vehicle) { const k = this.patrols.findIndex(p => p.car === car); if (k >= 0) this.patrols.splice(k, 1) }
+  forget(car: Vehicle) { if (this.heli === car) this.heli = null; const k = this.patrols.findIndex(p => p.car === car); if (k >= 0) this.patrols.splice(k, 1) }
   private standDown(p: Patrol) { p.car.siren = false }
 
   // --- Police helicopter, from four stars ---------------------------------------------------------------------------------

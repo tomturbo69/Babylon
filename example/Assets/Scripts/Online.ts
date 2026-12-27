@@ -4,7 +4,7 @@ import { C, CarState, FIELDS, HeroState, P, PersonState, Puppet, RPCS, vec, type
 import { Lobby } from './lib/lobby'
 import { CAST, THAI } from './lib/people'
 import { Sound } from './lib/sound'
-import { G } from './lib/state'
+import { G, type Attacker } from './lib/state'
 import { town } from './lib/town'
 import { clamp, flatDistance } from './lib/util'
 import { WEAPON_ORDER, type WeaponId } from './lib/weapons'
@@ -44,6 +44,11 @@ export default class Online extends Behaviour {
   deaths = 0
   /** Whoever hurt the hero last, and when. */
   private readonly foe = { id: 0, at: -99 }
+  /** When this computer last did something to a player, when it last set off a blast or a fire, and when each player last died. */
+  private readonly struck = new Map<number, number>()
+  private blastAt = -99
+  private readonly fallen = new Map<number, number>()
+  private readonly budgets = new Map<string, { left: number; at: number }>()
 
   onStart() {
     G.online = this
@@ -92,9 +97,9 @@ export default class Online extends Behaviour {
       },
       remove: o => {
         const car = o.target?.car
-        if (!car) return
+        // The vehicle may long belong to another object. One of this computer's own that the server refused stays listed, or it would be offered again and again.
+        if (!car?.puppet || this.cars.get(car) !== o) return
         this.cars.delete(car)
-        if (!car.puppet) return
         car.puppet = null
         if (G.player?.car === car) G.player.leaveCar()
         if (!car.tag) G.traffic?.retire(car)
@@ -144,21 +149,41 @@ export default class Online extends Behaviour {
         if (key === 'rain' && !net.isHost) G.day?.rain?.follow(value === true)
       }),
       net.on('hostChanged', () => { if (net.isHost) G.hud?.toast('The game goes on; you are the host now.') }),
-      net.receive<unknown[]>('shot', d => this.shotSeen(d)),
-      net.receive<Record<string, unknown>>('rocket', d => { G.effects?.rocket(vec(d.at), vec(d.way, 1), 'rival', this.bodyOf(d.car), clamp(Number(d.speed) || 62, 10, 200), 0, true) }),
-      net.receive<Record<string, unknown>>('toss', d => { const kind = d.kind; if (kind === 'grenade' || kind === 'molotov' || kind === 'c4') G.effects?.toss(kind, vec(d.at), vec(d.speed, 60), 'rival', true) }),
-      net.receive<Record<string, unknown>>('boom', (d, from) => { this.blame(from); G.effects?.explode(vec(d.at), clamp(Number(d.radius) || 0, 0, 14), 'rival', this.carOf(d.car) ?? undefined, true) }),
-      net.receive<Record<string, unknown>>('burn', (d, from) => { this.blame(from); G.effects?.burn(vec(d.at), clamp(Number(d.radius) || 0, 0, 6), clamp(Number(d.seconds) || 0, 0, 20), 'rival', true) }),
-      net.receive<unknown>('horn', d => { const c = this.carOf(d); if (c) Sound.horn(0.7 * (G.effects?.loudAt(c.node.position, 80) ?? 0), 0.45, c.spec.bike ? 1.3 : 1) }),
-      net.receive<unknown>('chat', (d, from) => { if (typeof d === 'string') this.lobby?.chat(this.nameOf(from), COLORS[(from - 1) % COLORS.length]!, d.slice(0, 200)) }),
+      // It may have become this computer's while its model was still loading. It has not looked as it was told to even once.
+      net.on('spawned', o => {
+        const car = o.kind === 'car' && o.isAuthority ? (o.target as CarState | null)?.car : null
+        if (car?.puppet) { car.obey(car.puppet); this.changedHands(o as NetObject<CarState>) }
+      }),
+      net.receive<unknown[]>('shot', (d, from) => { if (this.affords(from, 'shot', 80, 60)) this.shotSeen(d) }),
+      net.receive<Record<string, unknown>>('rocket', (d, from) => { if (this.affords(from, 'rocket')) G.effects?.rocket(vec(d.at), vec(d.way, 1), 'rival', this.bodyOf(d.car), clamp(Number(d.speed) || 62, 10, 200), 0, true) }),
+      net.receive<Record<string, unknown>>('toss', (d, from) => { const kind = d.kind; if (!this.affords(from, 'toss')) return; if (kind === 'grenade' || kind === 'molotov' || kind === 'c4') G.effects?.toss(kind, vec(d.at), vec(d.speed, 60), 'rival', true) }),
+      net.receive<Record<string, unknown>>('boom', (d, from) => { if (this.affords(from, 'boom')) G.effects?.explode(vec(d.at), clamp(Number(d.radius) || 0, 0, 14), 'rival', this.carOf(d.car) ?? undefined, true, this.culprit(d.foe)) }),
+      net.receive<Record<string, unknown>>('burn', (d, from) => { if (this.affords(from, 'burn')) G.effects?.burn(vec(d.at), clamp(Number(d.radius) || 0, 0, 6), clamp(Number(d.seconds) || 0, 0, 20), 'rival', true, this.culprit(d.foe)) }),
+      net.receive<unknown>('horn', (d, from) => { if (!this.affords(from, 'horn', 6, 4)) return; const c = this.carOf(d); if (c) Sound.horn(0.7 * (G.effects?.loudAt(c.node.position, 80) ?? 0), 0.45, c.spec.bike ? 1.3 : 1) }),
+      net.receive<unknown>('chat', (d, from) => { if (typeof d === 'string' && this.affords(from, 'chat', 6, 1.5)) this.lobby?.chat(this.nameOf(from), COLORS[(from - 1) % COLORS.length]!, d.slice(0, 200)) }),
       net.receive<unknown>('killed', (d, victim) => {
-        const killer = typeof d === 'number' ? d : 0
+        // Nobody dies again before they are back on their feet.
+        if (!net.players.has(victim) || this.time.elapsed - (this.fallen.get(victim) ?? -99) < 3) return
+        this.fallen.set(victim, this.time.elapsed)
+        const killer = typeof d === 'number' && this.pvp && net.players.has(d) ? d : 0
         this.lobby?.feed(killer ? `${this.nameOf(killer)} took out ${this.nameOf(victim)}` : `${this.nameOf(victim)} died`)
-        if (killer && killer === net.id && victim !== net.id) { this.kills++; G.hud?.big('TAKEN OUT', '#ffb13b', 2, this.nameOf(victim)); G.player?.pay(250) }
+        if (killer && killer === net.id && victim !== net.id && this.plausible(victim)) { this.kills++; G.hud?.big('TAKEN OUT', '#ffb13b', 2, this.nameOf(victim)); G.player?.pay(250) }
       }),
     ]
     this.onCleanup(() => { for (const off of offs) off() })
   }
+  /** Whether somebody may say this now: so many at once, and so many a second. A flood of rockets would bring everybody else to a halt. */
+  private affords(from: number, what: string, most = 20, rate = 10): boolean {
+    const key = `${from} ${what}`, now = this.time.elapsed
+    let b = this.budgets.get(key)
+    if (!b) this.budgets.set(key, b = { left: most, at: now })
+    b.left = Math.min(most, b.left + (now - b.at) * rate)
+    b.at = now
+    if (b.left < 1) return false
+    b.left--
+    return true
+  }
+  private culprit(id: unknown): number { return typeof id === 'number' && this.net.players.has(id) ? id : 0 }
   /** From playing alone to playing together. */
   private begin() {
     const { net } = this
@@ -213,10 +238,12 @@ export default class Online extends Behaviour {
     this.hero?.destroy()
     this.hero = null
     for (const o of this.people.values()) o.destroy()
-    for (const [car, o] of [...this.cars]) if (car.tag) this.changedHands(o); else { this.cars.delete(car); if (!car.puppet) o.destroy() }
+    for (const [car, o] of [...this.cars]) { this.changedHands(o); if (!car.tag) { this.cars.delete(car); o.destroy() } }
     this.people.clear()
+    this.struck.clear(); this.fallen.clear(); this.budgets.clear()
     G.day?.rain?.follow(null)
-    if (G.hud?.paused) this.time.scale = 0
+    // Whoever is reading the map does not want to be walking about underneath it.
+    if (G.hud?.paused || G.hud?.cityOpen) this.time.scale = 0
   }
 
   // --- What is told to the others -------------------------------------------------------------------------------------------
@@ -242,8 +269,25 @@ export default class Online extends Behaviour {
     }
     return false
   }
+  /** The vehicle goes back to where it came from; so does its place among the others, before somebody uses it for something else. */
+  release(car: Vehicle) {
+    const o = this.cars.get(car)
+    if (!o) return
+    this.cars.delete(car)
+    if (o.isAuthority) o.destroy()
+  }
+  /** Two who meet may both have a car in the same space. The one of whoever came later goes, unless somebody has had to do with it. */
+  private makeRoom() {
+    const guests = [...G.cars].filter(c => c.puppet && c.driver === 'none' && c.entity.enabled && c.node.position.y > -4 && c.puppet.object.owner < this.net.id)
+    if (guests.length) for (const car of [...G.cars]) {
+      if (car.puppet || car.tag || car.keep || car.wrecked || car.driver !== 'none' || car.hitByHero || !car.entity.enabled || car === G.player?.car) continue
+      const p = car.node.position
+      if (p.y > -4 && guests.some(g => Math.abs(g.node.position.y - p.y) < 2 && flatDistance(g.node.position, p) < 1.6)) G.traffic?.retire(car)
+    }
+  }
   private survey() {
     const { net } = this
+    this.makeRoom()
     for (const car of G.cars) {
       if (car.puppet) continue
       const o = this.cars.get(car), p = car.node.position, there = car.entity.enabled && p.y > -4
@@ -290,7 +334,8 @@ export default class Online extends Behaviour {
   // --- Vehicles that change hands -------------------------------------------------------------------------------------------------
   /** Where a player is, for whoever has to decide. */
   private placeOf(id: number): { x: number; y: number; z: number } | null {
-    if (id === this.net.id) return G.player?.position ?? null
+    // A server without a player has a hero too, but nobody who needs a car.
+    if (id === this.net.id) return this.net.isDedicated ? null : G.player?.position ?? null
     for (const o of this.net.objects.values()) if (o.kind === 'hero' && o.owner === id) return o.pose
     return null
   }
@@ -328,13 +373,28 @@ export default class Online extends Behaviour {
     }
   }
   private changedHands(o: NetObject<CarState>) {
-    const s = o.target, car = s?.car
-    if (!s || !car) return
+    const s = o.target, car = s?.car, player = G.player
+    if (!s) return
+    if (!car) {
+      // A server without a picture only has the numbers. Whoever drove is gone, and the next one must be able to get in.
+      if (!o.isAuthority) return
+      if (s.is(C.guest)) { s.throttle = s.steer = 0; s.flags = (s.flags | C.brake) & ~(C.siren | C.wheelie) }
+      s.flags &= ~(C.guest | C.keep)
+      return
+    }
     if (o.isAuthority) {
       if (!car.puppet) return
       car.puppet = null
       car.wake()
+      // Its driver has left the game. It must not go on by itself with the foot on the pedal.
+      if (car.driver === 'guest') {
+        car.driver = 'none'
+        car.siren = false
+        car.release()
+        if (Math.abs(car.speed) > 8) car.handbrake = false
+      }
       G.traffic?.adopt(car)
+      if (car === player?.car && player.seat) player.takeWheel()
     } else if (!car.puppet) {
       car.puppet = new Puppet(o, s)
       car.puppet.crew = s.crew
@@ -386,12 +446,28 @@ export default class Online extends Behaviour {
     for (const c of G.cars) if (!c.puppet && flatDistance(c.node.position, to) < 9) c.alarm()
     for (const p of G.npcs) if (!p.puppet && !p.idle && !p.down && flatDistance(p.node.position, from) < 30) p.scare(from)
   }
-  launched(kind: 'rocket' | 'toss' | 'boom' | 'burn', { car, ...data }: Record<string, unknown> & { car?: Vehicle }) { if (this.net.online) this.net.send(kind, { ...data, ...(car ? { car: this.idOf(car) } : {}) }) }
+  /** `foe`: whose doing it was, when it was neither this player nor chance. */
+  launched(kind: 'rocket' | 'toss' | 'boom' | 'burn', { car, by, foe = 0, ...data }: Record<string, unknown> & { car?: Vehicle; by?: Attacker; foe?: number }) { if (by === 'player') this.blastAt = this.time.elapsed; if (this.net.online) this.net.send(kind, { ...data, ...(by ? { foe: by === 'player' ? this.net.id : by === 'rival' ? foe : 0 } : {}), ...(car ? { car: this.idOf(car) } : {}) }) }
   horn(car: Vehicle) { if (this.net.online) this.net.send('horn', this.idOf(car)) }
   say(text: string) { const t = text.trim().slice(0, 200); if (t) this.net.send('chat', t, 'all') }
 
   /** Somebody else has hurt the hero. */
-  blame(id: number) { if (id && id !== this.net.id) { this.foe.id = id; this.foe.at = this.time.elapsed } }
+  blame(id: number) { if (id && id !== this.net.id && this.pvp) { this.foe.id = id; this.foe.at = this.time.elapsed } }
+  /** A blast or a fire of somebody's doing has reached something here. */
+  harmed(what: object, id: number) {
+    if ('hitter' in what) what.hitter = id
+    if (id && G.player && (what === G.player || what === G.player.car)) this.blame(id)
+  }
+  /** This computer has hurt something that others move. */
+  attacked(o: NetObject) {
+    if (o.kind === 'hero') this.struck.set(o.owner, this.time.elapsed)
+    if (o.kind === 'car') for (const r of this.rivals.values()) if (r.state.car === o.id) this.struck.set(r.id, this.time.elapsed)
+  }
+  /** Whether this player can have killed them: anybody can claim it. A burning car goes up late, fires last, and whoever is run over only notices it themselves. */
+  private plausible(victim: number): boolean {
+    const now = this.time.elapsed, player = G.player, npc = this.rivals.get(victim)?.npc
+    return now - Math.max(this.struck.get(victim) ?? -99, this.blastAt) < 21 || (!!player?.car && !player.seat && !!npc && flatDistance(npc.node.position, player.position) < 60)
+  }
   /** The hero is dead. */
   died() {
     if (!this.net.online) return

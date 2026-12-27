@@ -88,7 +88,7 @@ export default class Explore extends Behaviour {
     try { localStorage.setItem(save(), JSON.stringify([...this.found])) } catch { /* Private windows may refuse. */ }
     const n = this.found.size, all = n === town().tapes.length
     G.player!.pay(all ? EACH + ALL : EACH)
-    if (all) { Sound.passed(); G.hud?.big('ALL MIXtown().tapes FOUND', '#8dffb0', 6, `+$${(EACH + ALL).toLocaleString('en-US')}`) }
+    if (all) { Sound.passed(); G.hud?.big('ALL MIXTAPES FOUND', '#8dffb0', 6, `+$${(EACH + ALL).toLocaleString('en-US')}`) }
     else { Sound.pickup(); G.hud?.toast(`Mixtape ${n} of ${town().tapes.length}  +$${EACH}`) }
   }
 
