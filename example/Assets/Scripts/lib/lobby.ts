@@ -60,7 +60,14 @@ export class Lobby {
     this.look.append(new Option('Surprise me', ''), new Option('Hero', 'Hero'), ...[...new Set(Object.values(looks).flat())].map(l => new Option(l.replace(/^Th(?=[A-Z])/, ''), l)))
     this.look.value = online.look
   }
-  private failed(code: string, message: string) { this.error = message || 'That did not work.'; if (code === 'password') { this.locked = true; this.secret.value = '' } }
+  private failed(code: string, message: string) {
+    this.error = message || 'That did not work.'
+    if (code !== 'password') return
+    // Nothing was wrong yet if nobody has been asked for it.
+    if (!this.secret.value && !this.online.net.launch?.password) this.error = 'This game has a password.'
+    this.locked = true
+    this.secret.value = ''
+  }
   dispose() { for (const e of [this.style, this.panel, this.chatBox, this.feedBox, this.board, this.tagBox]) e.remove() }
   get busy(): boolean { return !!this.typing }
 
