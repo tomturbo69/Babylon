@@ -966,4 +966,14 @@ describe('what a third review has found', () => {
     a.tick = tick; await run(0.5)
     expect(late()).toBeLessThan(usual + 0.06)
   })
+  it('one long pause does not count as the delay of the connection', async () => {
+    const [a, b] = await game(1) as [World, World]
+    for (const w of [a, b]) w.net.simulate.latency = 0.03
+    await run(5)
+    const tick = b.tick.bind(b), usual = a.net.players.get(2)!.rtt
+    expect(usual).toBeGreaterThan(0.05)
+    b.tick = () => {}; await run(1.2)
+    b.tick = tick; await run(0.6)
+    expect(a.net.players.get(2)!.rtt).toBeLessThan(usual + 0.03)
+  })
 })

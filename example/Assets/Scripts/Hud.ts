@@ -38,8 +38,10 @@ const CSS = `
 .nb-fade{inset:0;background:#050406;opacity:0;transition:opacity .6s}
 .nb-big{inset:0;display:grid;place-content:center;text-align:center;opacity:0;transition:opacity .35s;font:italic 900 clamp(44px,8vw,108px)/1 "Segoe UI",system-ui;letter-spacing:.02em}
 .nb-big small{display:block;font:600 22px/1.4 "Segoe UI",system-ui;margin-top:14px;letter-spacing:0}
-.nb-title{inset:0;display:grid;align-content:center;padding-left:8vw;background:linear-gradient(90deg,rgba(18,6,38,.78),rgba(18,6,38,.12) 62%,transparent);transition:opacity .6s}
-.nb-title h1{margin:0;font:italic 400 clamp(64px,11vw,150px)/.95 "Brush Script MT","Segoe Script",cursive;color:#ff8fc6;text-shadow:0 0 6px #ff4fa3,0 0 26px #ff2d8f,0 0 70px #b0126a}
+.nb-title{inset:0;display:grid;align-content:center;padding-left:8vw;background:linear-gradient(90deg,rgba(18,6,38,.78),rgba(18,6,38,.12) 62%,transparent);opacity:0;transition:opacity .6s}.nb.front .nb-title{opacity:1}
+/* Nothing lies under the title and the menu beside it. */
+.nb-top,.nb-map{transition:opacity .6s}.nb.front :is(.nb-top,.nb-map,.nb-cross){opacity:0}
+.nb-title h1{margin:0;font:italic 400 clamp(34px,min((86vw - 394px)/6.8,18vh),150px)/.95 "Brush Script MT","Segoe Script",cursive;color:#ff8fc6;white-space:nowrap;text-shadow:0 0 6px #ff4fa3,0 0 26px #ff2d8f,0 0 70px #b0126a}
 .nb-title h2{margin:10px 0 34px;font:600 22px/1.3 "Segoe UI",system-ui;color:#8ff0ff}
 .nb-title p{margin:0 0 26px;font-size:20px}.nb-keys{display:grid;grid-template-columns:auto auto;gap:5px 18px;width:max-content;font-weight:500;font-size:14.5px;opacity:.92}.nb-keys b{color:#ffd98a;font-weight:600}
 .nb-pause{inset:0;display:none;place-content:center;text-align:center;background:rgba(10,6,24,.62);font-size:30px}.nb-pause small{display:block;font-size:16px;font-weight:500;margin-top:8px}
@@ -48,6 +50,7 @@ const CSS = `
 .nb-city{inset:0;display:none;place-content:center;background:rgba(14,8,30,.86)}.nb-city canvas{position:static;display:block;width:min(92vw,calc(84vh*1.36));aspect-ratio:1.36;border-radius:8px;box-shadow:0 6px 40px rgba(0,0,0,.6)}
 .nb-city p{margin:12px 2px 0;display:flex;justify-content:space-between;gap:24px;font-weight:500}
 @keyframes nb-blink{50%{opacity:.25}}
+@media (max-height:720px){.nb-title h2{margin:4px 0 14px;font-size:18px}.nb-title p{margin-bottom:12px;font-size:17px}.nb-keys{gap:2px 16px;font-size:13px}}
 @media (prefers-reduced-motion:reduce){.nb *{animation:none!important;transition:none!important}}
 `
 const KEYS: [string, string][] = [['W A S D', 'Walk, drive or fly'], ['Shift', 'Sprint, descend, wheelie'], ['Space', 'Jump, handbrake, climb'], ['F', 'Get in or out'], ['F, then Space', 'In the air: jump, open the parachute'], ['Mouse', 'Look, aim (right), fire (left)'], ['1 to 0, wheel', 'Choose a weapon'], ['1, then left / right', 'Fists: punch, kick'], ['Q  V', 'Block; kick at any time'], ['R  G', 'Reload, set off charges'], ['E', 'Skytrain, motorbike taxi, shop'], ['T  H', 'Radio, horn'], ['M', 'City map'], ['Enter', 'Chat, when playing together'], ['Esc', 'Pause'], ['P', 'Graphics: best or fast']]
@@ -199,7 +202,7 @@ export default class Hud extends Behaviour {
     if (this.input.pressed('KeyP') && !G.online?.busy) { Quality.change(this.world); this.showGraphics(true) }
     if (this.shopOpen) this.updateShop()
     this.updateCity()
-    this.el.title!.style.opacity = G.started ? '0' : '1'
+    this.root.classList.toggle('front', !G.started)
     this.red = Math.max(0, this.red - dt * 1.4)
     this.el.hurt!.style.opacity = String(Math.max(this.red, player.health < 25 ? 0.35 : 0))
     this.hitTime -= dt

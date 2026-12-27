@@ -117,7 +117,7 @@ interface Account { left: number; at: number }
 interface Known { /** Everything up to here has arrived. */ acked: number; sent: number; at: number; input: number }
 interface Link {
   id: number; seq: number; packets: Map<number, { list: [NetObject, number][]; at: number }>; known: Map<number, Known>
-  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; /** When they were last ready for the scene. */ readyAt: number; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; pinged: number; sentAt: number
+  top: number; bits: number; heard: boolean; owe: boolean; scene: number; faults: number; since: number; /** When they were last ready for the scene. */ readyAt: number; /** The latest delays, there and back. */ trips: number[]; credit: Account; served: Account; /** A scene somebody is ready for, but gets only when their account allows it. */ later: number; answers: Account; pinged: number; sentAt: number
   lost: number; arrived: number
 }
 
@@ -388,7 +388,7 @@ export class NetSession {
 
   private link(id: number): Link {
     let l = this.links.get(id)
-    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
+    if (!l) this.links.set(id, l = { id, seq: 0, packets: new Map(), known: new Map(), top: 0, bits: 0, heard: false, owe: false, scene: -1, faults: 0, since: this.now(), readyAt: -Infinity, trips: [], credit: { left: CAUSED_AT_ONCE, at: this.now() }, served: { left: CAUSED_AT_ONCE, at: this.now() }, later: -1, answers: { left: ANSWERS, at: this.now() }, pinged: 0, sentAt: 0, lost: 0, arrived: 0 })
     return l
   }
   private addPlayer(id: number, info: Record<string, unknown>): NetPlayer {
@@ -1217,7 +1217,10 @@ export class NetSession {
   private pong(l: Link, sent: number, theirs: number): void {
     const now = this.now(), rtt = now - sent, player = this.players.get(l.id)
     if (!(rtt >= 0 && rtt < 10)) return
-    if (player) player.rtt = player.rtt ? player.rtt + (rtt - player.rtt) * 0.3 : rtt
+    // The one in the middle: an answer that only waited because one of the two pages was busy says nothing about the way.
+    l.trips.push(rtt)
+    if (l.trips.length > 7) l.trips.shift()
+    if (player) player.rtt = [...l.trips].sort((a, b) => a - b)[l.trips.length >> 1]!
     if (l.id !== this.hostId || this.isHost) return
     this.clockSamples.push({ rtt, offset: theirs + rtt / 2 - now })
     if (this.clockSamples.length > 12) this.clockSamples.shift()
