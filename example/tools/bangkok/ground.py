@@ -110,8 +110,10 @@ def tile(job):
                 d = math.dist(a, b)
                 if d < 0.02: continue
                 mx, mz = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2; nx, nz = (b[1] - a[1]) / d * 0.05, -(b[0] - a[0]) / d * 0.05
-                if shapely.contains_xy(high, mx + nx, mz + nz): a, b = b, a
-                m.wall(a, b, y0, y1, (255, 255, 255), (kind, s), (kind, s + d)); s += d
+                sa, sb = s, s + d; s += d
+                if shapely.contains_xy(high, mx + nx, mz + nz): a, b, sa, sb = b, a, sb, sa
+                # The second coordinate runs along the kerb, not up it: its paint is measured by it.
+                m.quad((a[0], y0, a[1]), (b[0], y0, b[1]), (b[0], y1, b[1]), (a[0], y1, a[1]), (255, 255, 255), ((kind, sa), (kind, sb), (kind, sb), (kind, sa)), ((b[1] - a[1]) / d, 0, -(b[0] - a[0]) / d))
     edges(high, low, 0, CURB, KERB); edges(only(unary_union([high, low])), wet, BED, 0.0, WALL); edges(high, wet, 0, CURB, WALL)
     for p in polys(cut('canals')): m.flat(p, BED + 0.7, (255, 255, 255), (SOIL, 0))
     return (i, j), m
