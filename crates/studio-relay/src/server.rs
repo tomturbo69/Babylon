@@ -89,6 +89,8 @@ fn listen(bind: IpAddr, port: u16) -> io::Result<std::net::TcpListener> {
     // A port that was just closed can be opened again at once.
     #[cfg(not(windows))]
     socket.set_reuse_address(true)?;
+    // All addresses means those of both kinds. Windows leaves out the older ones otherwise, and with them the way of the game to its own server.
+    if bind.is_ipv6() && bind.is_unspecified() { socket.set_only_v6(false)? }
     socket.set_nonblocking(true)?;
     socket.bind(&SocketAddr::new(bind, port).into())?;
     socket.listen(256)?;

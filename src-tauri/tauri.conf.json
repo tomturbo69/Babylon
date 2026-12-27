@@ -34,7 +34,7 @@
         "font-src": "'self' data:",
         "img-src": "'self' data: blob: project: http://project.localhost",
         "media-src": "'self' data: blob: project: http://project.localhost",
-        "connect-src": "'self' ipc: http://ipc.localhost data: blob: project: http://project.localhost ws://127.0.0.1:* ws://localhost:* wss:",
+        "connect-src": "'self' ipc: http://ipc.localhost data: blob: project: http://project.localhost ws: wss:",
         "object-src": "'none'",
         "base-uri": "'none'",
         "frame-src": "'none'"

@@ -107,7 +107,7 @@ Take `server` for competitive games, shared physics, many players, and whenever 
 It makes an entity exist for everyone. There are two ways to get one:
 
 - **It is part of the scene.** Everyone has it from the start and it belongs to nobody in particular (`owner` 0), so the host decides about it. If it is destroyed, it is gone for everyone, including those who join later. It must have the same id for everyone, so entities that scripts add to the scene do not count.
-- **`net.spawn(prefab, options)`** creates it during the game, on every computer. It belongs to whoever calls it. The host can create it for another player with `owner`.
+- **`net.spawn(prefab, options)`** creates it during the game, on every computer. It belongs to whoever calls it. The host can create it for another player with `owner`. What is "Decided by: The server" only the host can create; for others the call fails, so ask for it with a call or a message.
 
 `instantiate` makes a copy for this player only, also if the prefab has a Network component.
 
@@ -402,7 +402,7 @@ node server.mjs --port 7777 --max 16 --room ARENA
 
 | Option | Meaning |
 |---|---|
-| `--port <number>` | Default: that of the project settings. 0 takes any free one |
+| `--port <number>` | Default: that of the project settings, also with `--relay-only` if the game is beside the program. 0 takes any free one |
 | `--bind <address>` | Default: `0.0.0.0`, everyone who can reach the computer. `127.0.0.1`: only programs on it |
 | `--room <name>`, `--password <text>` | Name of the room, default a random code; what players have to enter |
 | `--max <number>` | Most players, the server itself not counted |
@@ -575,14 +575,14 @@ A relay brings the members of a room together and passes on what they say, witho
 |---|---|
 | `version` | `v` is not 1 |
 | `taken` | Creating: the room exists |
-| `full` | Creating: no more rooms. Joining: no place, or 65,535 members have been there |
+| `full` | Creating: no more rooms. Joining: no place |
 | `no-room` | No such room, or none was named and there is not exactly one |
 | `password`, `closed` | Wrong password; `open` is false, or the host of a room with a server has left |
 | `kicked` | `message` is the reason given |
 | `invalid` | Text that is not a JSON object |
 | `too-big`, `too-much`, `too-slow`, `timeout` | See limits |
 
-**Ids** count up from 1 in each room and are never given twice. The first member is the host. When the host of a mesh leaves, the member with the lowest id takes over; in a room with a server everyone else gets `closed`. An empty room is gone.
+**Ids** count up from 1 to 32,767 in each room, then start again with the one that has been free for longest. The first member is the host. When the host of a mesh leaves, the member with the lowest id takes over; in a room with a server everyone else gets `closed`. An empty room is gone.
 
 ### Data
 
@@ -600,12 +600,12 @@ relay to client:   u16 from   u8 channel   payload …
 | | |
 |---|---|
 | One message | 256 KiB (texts: characters), then `too-big` |
-| Sent by one member | 1 MiB/s on average, 4 MiB at once, for a host both times the number of members; then `too-much`. The answer to `list` counts as sent by whoever asked |
+| Sent by one member | 1 MiB/s on average, 4 MiB at once, for a host both times the number of members; then `too-much`. Every message counts 64 bytes more, and one to everyone another 64 for each of them. The answer to `list` counts as sent by whoever asked |
 | Waiting for one member | 8 MiB, then `too-slow` |
 | Rooms, members of a room | 1,000 and 64 |
 | Silence | 30 seconds, then `timeout`. Clients send `ping` about every 8 seconds |
 
-The dedicated server uses WebSocket pings to find dead connections, and closes those that have not entered a room after 30 seconds.
+The dedicated server uses WebSocket pings to find dead connections, and closes those that have not entered a room after 30 seconds, or earlier when others need their place. A client gives up when four pings in a row get no answer.
 
 ### Inside a mesh
 
@@ -664,7 +664,7 @@ registerNetTransport('shop', async (o): Promise<NetTransport> => {
 
 What it has to keep to:
 
-- Ids are whole numbers from 1 to 32,767, the same for everyone and never given twice in a room. `peers` does not contain oneself and is up to date before an event is told.
+- Ids are whole numbers from 1 to 32,767, the same for everyone. Do not give one again soon after its member has left. `peers` does not contain oneself and is up to date before an event is told.
 - Reliable messages arrive, once and in order. Unreliable ones may get lost, but must not wait. Both can be larger than one packet of the network.
 - `mesh: false`: only host and member need to reach each other, and the end of the host is `closed`. `mesh: true`: everyone reaches everyone, and when the host leaves, all are told the same new one with `host`, after `left`.
 - Refuse with a `NetError` and one of the codes above. After `close()` no more events may come.

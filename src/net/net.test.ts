@@ -84,6 +84,18 @@ describe('playing with several players', () => {
     expect(seen.calls).toEqual(['open 0', 'window 2 0/1', 'close windows', 'close', 'open 0', 'window 2 0/1'])
     second.end()
   })
+  it('ends a game that was stopped while it was loading before the next one begins', async () => {
+    party.players = 2; seen.slow = 20
+    const first = await gather(), second = await gather()
+    first.end(); await settle()
+    expect(seen.calls).toEqual(['open 0', 'window 2 0/1', 'close windows', 'close', 'open 0', 'window 2 0/1'])
+    second.end(); await settle(); seen.calls.length = 0
+    // Even sooner: the first has not opened anything yet.
+    const [third, fourth] = await Promise.all([gather(), gather()])
+    third.end(); await settle()
+    expect(seen.calls).toEqual(['open 0', 'close windows', 'close', 'open 0', 'window 2 0/1'])
+    fourth.end()
+  })
   it('makes the main window a server for everybody else', async () => {
     Object.assign(party, { players: 1, role: 'server' })
     const p = await gather()

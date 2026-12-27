@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Relay, type RelayLimits } from '../src/net/relay'
 import { DirectTransport } from '../src/net/rtc'
-import type { NetTransportEvents, RelayTransport } from '../src/net/transport'
+import { RelayTransport, type NetSocket, type NetTransportEvents } from '../src/net/transport'
 
 /** Somebody at the relay whose line can be blocked. */
 function guest(relay: Relay) {
-  const g = { got: [] as Record<string, unknown>[], buffered: 0, ended: '', say: (m: object) => end.receive(JSON.stringify(m)) }
+  const g = { got: [] as Record<string, unknown>[], buffered: 0, ended: '', say: (m: object) => end.receive(JSON.stringify(m)), raw: (d: Uint8Array) => end.receive(d), leave: () => end.closed() }
   const end = relay.connect({ send: d => { if (typeof d === 'string') g.got.push(JSON.parse(d) as Record<string, unknown>) }, close: (_c, why) => { g.ended = why ?? '' }, get buffered() { return g.buffered } })
   return g
 }
@@ -39,6 +39,36 @@ describe('the relay', () => {
     expect(host.ended).toBe('')
     for (let i = 0; i < 25; i++) all[0]!.say({ t: 'ping', n: i, fill: 'x'.repeat(100) })
     expect(all[0]!.ended).toBe('too-much')
+  })
+  it('counts tiny messages, and for everyone they go to', () => {
+    const relay = open({ burst: 100_000, members: 30 }), a = guest(relay)
+    a.say({ ...join, create: true, mesh: true, max: 30 })
+    const others = Array.from({ length: 29 }, () => { const g = guest(relay); g.say(join); return g })
+    let passed = 0
+    const tiny = relay.connect({ send: d => { if (typeof d !== 'string') passed++ }, close: () => {} })
+    for (const g of [others[28]!]) { g.ended = ''; g.leave() }
+    tiny.receive(JSON.stringify(join))
+    for (let i = 0; i < 1000; i++) others[0]!.raw(new Uint8Array([0, 0, 1]))
+    expect(others[0]!.ended).toBe('too-much')
+    expect(passed).toBeGreaterThan(20)
+    expect(passed).toBeLessThan(60)
+  })
+  it('gives out numbers again, the one that has been free for longest first', () => {
+    const relay = open(), host = guest(relay)
+    host.say({ ...join, create: true })
+    const stays = guest(relay); stays.say(join)
+    let last = 0
+    for (let i = 0; i < 33_000; i++) { const g = guest(relay); g.say(join); last = Number(g.got[0]!.id); if (i === 0) expect(last).toBe(3); g.leave() }
+    expect(last).toBe(33_002 - 0x7fff + 2)
+    expect(relay.stats).toEqual({ rooms: 1, members: 2 })
+  })
+  it('leaves no ghost of somebody who is too slow already when they enter', () => {
+    const relay = open({ stuck: 1000 }), host = guest(relay), g = guest(relay)
+    host.say({ ...join, create: true })
+    g.buffered = 1001
+    g.say(join); g.say({ t: 'ping' })
+    expect(g.ended).toBe('too-slow')
+    expect(host.got.slice(1)).toEqual([{ t: 'peer', id: 2 }, { t: 'left', id: 2 }])
   })
   it('does not count a server that does not play', () => {
     const relay = open(), host = guest(relay), g = guest(relay)
@@ -87,5 +117,25 @@ describe('the way between two players', () => {
     gone()
     expect([got, left]).toEqual([[], [1]])
     t.close()
+  })
+})
+
+describe('the way to the relay', () => {
+  it('ends when nothing comes from there any more', async () => {
+    vi.useFakeTimers()
+    try {
+      const sent: unknown[] = [], ends: string[] = [], socket: NetSocket = { send: d => { sent.push(d) }, close: () => {}, buffered: 0, onMessage: () => {}, onClose: () => {} }
+      const joining = RelayTransport.join(socket, { url: '', app: 'a', create: false, mesh: false, max: 2 } as never)
+      socket.onMessage('{"t":"welcome","id":2,"host":1,"room":"R","peers":[1]}')
+      const t = await joining
+      t.listen({ peer() {}, left() {}, host() {}, data() {}, closed: code => { ends.push(code) } })
+      for (let i = 0; i < 10; i++) { await vi.advanceTimersByTimeAsync(8000); socket.onMessage('{"t":"pong"}') }
+      expect(ends).toEqual([])
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(ends).toEqual([])
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(ends).toEqual(['lost'])
+      expect(sent.length).toBeLessThan(18)
+    } finally { vi.useRealTimers() }
   })
 })

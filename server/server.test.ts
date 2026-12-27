@@ -195,8 +195,8 @@ it('runs the game, shares its objects with players and stops when asked', async 
   expect(ended).toEqual(['closed'])
 })
 
-it('keeps strangers from opening rooms and opens its own again', async () => {
-  const server = await start('--password', 'secret')
+it.each(['server', 'peer'])('keeps strangers from opening rooms and opens its own again (%s)', async topology => {
+  const server = await start('--password', 'secret', '--topology', topology)
   const a = await player()
   await expect(a.net.host({ url: server.url })).rejects.toMatchObject({ code: 'full' })
   await expect(a.net.join({ url: server.url })).rejects.toMatchObject({ code: 'password' })
@@ -223,6 +223,20 @@ it('takes part among equals', async () => {
   let x: number | undefined
   a.net.receive('told', t => { x = t.x })
   await until('the hero on the server', () => { a.net.send('tell', null, 1); return x === 8 })
+})
+
+it('lets the hosts at a meeting point say more than others', async () => {
+  const relay = await start('--relay-only'), open = async (o: object) => { const ws = new WebSocket(relay.url); ws.binaryType = 'arraybuffer'; await new Promise(r => { ws.onopen = r }); ws.send(JSON.stringify({ t: 'join', v: 1, app: 'x', room: 'BIG', ...o })); await new Promise(r => { ws.onmessage = r }); return ws }
+  const host = await open({ create: true, max: 12 }), others = await Promise.all(Array.from({ length: 11 }, () => open({})))
+  let got = 0, over = false
+  host.onclose = () => { over = true }
+  for (const o of others) o.onmessage = e => { if (typeof e.data !== 'string') got += (e.data as ArrayBuffer).byteLength }
+  // His share grows with the number of players, and fills up with time.
+  await new Promise(r => setTimeout(r, 1000))
+  for (let i = 0; i < 44; i++) { const d = new Uint8Array(120_000); d[0] = i % 11 + 2; host.send(d) }
+  await until('everything at the others', () => got === 44 * 120_000 || over)
+  expect(over).toBe(false)
+  for (const ws of [host, ...others]) ws.close()
 })
 
 it('is only a meeting point when asked', async () => {

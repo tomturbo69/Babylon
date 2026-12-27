@@ -101,7 +101,10 @@ export async function runGame(o: ServerOptions, folder: string, log: Log, quit: 
   net.on('disconnected', (_, why) => {
     if (stopped) return
     log('warn', `The room was closed: ${why}. It opens again.`)
-    setTimeout(() => { if (!stopped && !net.online) net.host().catch(e => log('error', `The room cannot be opened: ${(e as Error).message}`)) }, 1000)
+    // Among equals the players would go on by themselves, in a room that this server could neither enter nor open again.
+    relay.closeRooms()
+    const again = () => { if (!stopped && !net.busy) net.host().catch(e => { log('error', `The room cannot be opened: ${(e as Error).message}`); setTimeout(again, 5000) }) }
+    setTimeout(again, 1000)
   })
   globalThis.addEventListener('studio:quit', () => { log('info', 'The game has ended itself.'); quit() })
 

@@ -190,8 +190,10 @@ export class NetObject<T extends object = any> {
     const mask = r.varint(), age = r.u8(), then = time - age / 250, news: [Field, unknown][] = []
     this.fields.forEach((f, i) => { if (mask & (1 << i)) news.push([f, f.codec.read(r)]) })
     if (mask >= 2 ** this.fields.length) throw new RangeError('The message contains fields that do not exist')
-    if (judge && !judge(Object.fromEntries(news.map(([f, v]) => [f.name, v])))) return
+    const values = judge && Object.fromEntries(news.map(([f, v]) => [f.name, v]))
+    if (values && !judge!(values)) return
     for (const [f, v] of news) {
+      if (values && !(f.name in values)) continue
       // Messages overtake each other.
       const at = f.track ? then : time
       if (f.time > at && f.value !== undefined) continue
@@ -264,5 +266,5 @@ export interface Prediction {
   history: { seq: number; input: Record<string, unknown>; pose: NetPose | null }[]
   /** Host: what has arrived and not been carried out yet. */
   queue: { seq: number; input: Record<string, unknown> }[]
-  seq: number; done: number; last: Record<string, unknown> | null; idle: number; filling: boolean
+  seq: number; /** Up to where the host has been told. */ told: number; done: number; last: Record<string, unknown> | null; idle: number; filling: boolean
 }

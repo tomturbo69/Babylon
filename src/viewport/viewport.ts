@@ -156,6 +156,7 @@ export class EditorViewport implements SceneSync {
     let world: World | null = null
     try {
       check()
+      this.party = party
       world = await this.createWorld('play', party)
       check()
       await world.load(doc, path ?? undefined)
@@ -166,7 +167,6 @@ export class EditorViewport implements SceneSync {
       this.showTool(null)
       this.failures = 0
       this.playWorld = world
-      this.party = party
       this.unwatch = watchSession(world.net, party.url.replace(/^ws:\/\//, ''))
       // Others play on while this window is covered or shows another panel.
       this.heart = new Heartbeat(() => { if (this.playWorld?.net.online) { this.engine.beginFrame(); this.render(); this.engine.endFrame() } })
@@ -193,7 +193,8 @@ export class EditorViewport implements SceneSync {
     this.playToken++
     const world = this.playWorld
     this.playWorld = null
-    if (!world) return
+    // Still loading: at least the others need not wait.
+    if (!world) { this.party?.end(); this.party = null; return }
     this.heart?.dispose()
     this.heart = null
     this.unwatch?.()

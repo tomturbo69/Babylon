@@ -123,3 +123,10 @@ async fn ports() {
     assert_eq!(again.port(), port);
     assert!(Client::open(&again, None).await.is_ok());
 }
+
+#[test]
+fn all_addresses_are_those_of_both_kinds() {
+    // A computer without IPv6 has nothing to show here.
+    let Ok(relay) = Relay::start(Options { bind: std::net::Ipv6Addr::UNSPECIFIED.into(), port: 0, ..Options::default() }) else { return };
+    assert!(std::net::TcpStream::connect(("127.0.0.1", relay.port())).is_ok());
+}

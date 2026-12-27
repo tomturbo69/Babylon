@@ -1,7 +1,7 @@
 import { createServer, type RequestListener } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
 import type { AddressInfo } from 'node:net'
-import type { Relay } from '@studio/runtime/net/relay'
+import { RELAY_OVERHEAD, type Relay } from '@studio/runtime/net/relay'
 import { WebSocketServer, type WebSocket } from 'ws'
 
 export interface GateOptions {
@@ -24,10 +24,20 @@ export async function openGate(relay: Relay, o: GateOptions): Promise<Gate> {
   // A little more than the relay takes, so that it can still say what is wrong. Compression would cost more time than it saves.
   const sockets = new WebSocketServer({ server: http, maxPayload: relay.limits.message + 1024, perMessageDeflate: false })
   const alive = new Map<WebSocket, number>()
+  /** Who has not entered a room yet, the oldest first. */
+  const outside = new Set<WebSocket>()
 
   sockets.on('error', () => { /* `http` reports it as well */ })
   sockets.on('connection', ws => {
-    if (sockets.clients.size > o.most) { ws.on('error', () => {}); ws.close(1013, 'full'); return }
+    if (sockets.clients.size > o.most) {
+      // Players enter a room at once. Whoever only occupies places makes room for them.
+      const [idle] = outside
+      if (!idle) { ws.on('error', () => {}); ws.close(1013, 'full'); return }
+      outside.delete(idle)
+      idle.terminate()
+    }
+    outside.add(ws)
+    const bye = (code: string, message: string) => { ws.send(JSON.stringify({ t: 'error', code, message })); ws.close(4000, code) }
     let place: { room: string; id: number } | null = null, tokens = o.burst, seen = performance.now()
     alive.set(ws, seen)
     const end = relay.connect({
@@ -36,6 +46,7 @@ export async function openGate(relay: Relay, o: GateOptions): Promise<Gate> {
           const { room, id } = JSON.parse(data) as { room: string; id: number }
           place = { room, id }
           clearTimeout(waiting)
+          outside.delete(ws)
           o.joined?.(room, id)
         }
         ws.send(data)
@@ -44,19 +55,19 @@ export async function openGate(relay: Relay, o: GateOptions): Promise<Gate> {
       get buffered() { return ws.bufferedAmount },
     })
     // Whoever only wants to know which rooms there are does not take long.
-    const waiting = setTimeout(() => ws.close(4000, 'timeout'), patience)
+    const waiting = setTimeout(() => bye('timeout', 'Nobody has entered a room'), patience)
     ws.on('message', (data: Buffer, binary) => {
-      const now = performance.now()
-      tokens = Math.min(o.burst, tokens + (now - seen) / 1000 * o.rate) - data.length
+      const now = performance.now(), all = binary && data[0] === 0 && data[1] === 0
+      tokens = Math.min(o.burst, tokens + (now - seen) / 1000 * o.rate) - data.length - RELAY_OVERHEAD * (all ? alive.size : 1)
       seen = now
       alive.set(ws, now)
-      if (tokens < 0) { ws.close(4000, 'too-much'); return }
+      if (tokens < 0) { bye('too-much', 'Too many messages'); return }
       // Not a Buffer, whose `slice` shares its memory instead of copying.
       end.receive(binary ? new Uint8Array(data.buffer, data.byteOffset, data.length) : data.toString())
     })
     ws.on('pong', () => { alive.set(ws, performance.now()) })
     ws.on('error', () => { /* `close` follows */ })
-    ws.on('close', () => { clearTimeout(waiting); alive.delete(ws); end.closed(); if (place) o.left?.(place.room, place.id) })
+    ws.on('close', () => { clearTimeout(waiting); alive.delete(ws); outside.delete(ws); end.closed(); if (place) o.left?.(place.room, place.id) })
   })
   // Browsers answer by themselves, also in a tab in the background, where the timers of the game are held up.
   const pulse = setInterval(() => {

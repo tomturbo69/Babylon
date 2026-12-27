@@ -120,8 +120,22 @@ describe('gate', () => {
       expect((await flood.over).startsWith('4000')).toBe(true)
       const crowd = [dial(gate.port), dial(gate.port), dial(gate.port)]
       await Promise.all(crowd.map(c => c.open))
+      // Players come in even if somebody occupies every place without entering a room.
+      const real = dial(gate.port), enter = (o: object) => JSON.stringify({ t: 'join', v: 1, app: 'x', room: 'R', ...o })
+      await real.open
+      expect((await crowd[0]!.over).startsWith('1006')).toBe(true)
+      real.ws.send(enter({ create: true }))
+      const others = [dial(gate.port), dial(gate.port)]
+      await Promise.all(others.map(o => o.open))
+      for (const o of others) o.ws.send(enter({}))
+      await wait(100)
+      expect(real.ws.readyState).toBe(WebSocket.OPEN)
+      // Only those in a room are left: now it really is full.
       expect(await dial(gate.port).over).toBe('1013 full')
-      expect(await Promise.all(crowd.map(c => c.over))).toEqual(Array(3).fill('4000 timeout'))
+      for (const o of others) { o.ws.close(); await o.over }
+      const idle = dial(gate.port)
+      expect(await idle.over).toBe('4000 timeout')
+      expect(JSON.parse(idle.got[0]!)).toMatchObject({ t: 'error', code: 'timeout' })
     } finally { await gate.close() }
   })
 })

@@ -10,6 +10,10 @@ use tokio::sync::{mpsc::UnboundedSender, Notify};
 
 pub const VERSION: u32 = 1;
 const RELIABLE: u8 = 0;
+/// What a message costs besides its bytes, and again for everyone it is passed on to: tiny ones make just as much work.
+const OVERHEAD: usize = 64;
+/// Numbers of members; objects of a game carry them in 15 bits. After the last one the first is given out again.
+const MOST_NUMBERS: u32 = 0x7fff;
 /// Without 0, O, 1, I and L, which people mix up when they read a code aloud.
 const LETTERS: &[u8] = b"ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 
@@ -36,7 +40,7 @@ impl Default for Limits {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Out { Text(String), Binary(Bytes), Close(&'static str) }
 impl Out {
-    pub fn size(&self) -> usize { match self { Out::Text(t) => t.len(), Out::Binary(b) => b.len(), Out::Close(_) => 0 } }
+    pub fn size(&self) -> usize { OVERHEAD + match self { Out::Text(t) => t.len(), Out::Binary(b) => b.len(), Out::Close(_) => 0 } }
 }
 
 /// The way to one connection. Whoever takes messages out of the queue subtracts their size from `waiting` once they are sent.
@@ -121,7 +125,7 @@ impl Rooms {
         let Some(m) = members.get_mut(&id) else { return false };
         // A host talks to everyone in turn, and may say as much to each as others may to one.
         let share = m.place.and_then(|(r, me)| rooms.get(&r).filter(|r| r.host == me)).map_or(1.0, |r| r.members.len() as f64);
-        m.tokens = (limits.burst * share).min(m.tokens + (now - m.seen) / 1000.0 * limits.rate * share) - size as f64;
+        m.tokens = (limits.burst * share).min(m.tokens + (now - m.seen) / 1000.0 * limits.rate * share) - (size + OVERHEAD) as f64;
         m.seen = now;
         if size > limits.message { self.too_big(id); return false }
         if m.tokens < 0.0 { self.drop(id, "too-much", "Too many messages"); return false }
@@ -140,6 +144,11 @@ impl Rooms {
             room.members.get(&to).copied().filter(|o| *o != m && (room.mesh || me == room.host || to == room.host)).into_iter().collect()
         };
         if targets.is_empty() { return }
+        if to == 0 {
+            let Some(member) = self.members.get_mut(&m) else { return };
+            member.tokens -= (OVERHEAD * targets.len()) as f64;
+            if member.tokens < 0.0 { return self.drop(m, "too-much", "Too many messages") }
+        }
         let mut out = bytes::BytesMut::from(data);
         out[..2].copy_from_slice(&(me as u16).to_le_bytes());
         let out = out.freeze();
@@ -212,7 +221,7 @@ impl Rooms {
             self.next += 1;
             self.names.insert((app.clone(), code.clone()), self.next);
             self.rooms.insert(self.next, Room {
-                code, app, host: 0, members: BTreeMap::new(), next: 1, max: (max.max(1.0) as usize).min(self.limits.members), mesh: flag(q, "mesh") == Some(true),
+                code, app, host: 0, members: BTreeMap::new(), next: 1, max: (max.max(1.0) as usize).min(self.limits.members).min(MOST_NUMBERS as usize), mesh: flag(q, "mesh") == Some(true),
                 open: true, listed: flag(q, "listed") != Some(false), password: text(q, "password", 64), meta: meta(q.get("meta").copied()), dedicated: flag(q, "dedicated") == Some(true),
             });
             found = Some(self.next);
@@ -225,12 +234,14 @@ impl Rooms {
             let Some(room) = found.and_then(|r| self.rooms.get(&r)) else { return self.drop(m, "no-room", if wanted.is_empty() { "Which room?" } else { "There is no room with this name" }) };
             if !room.password.is_empty() && room.password != text(q, "password", 64) { return self.drop(m, "password", "The password is wrong") }
             if !room.open { return self.drop(m, "closed", "The room is closed") }
-            if room.members.len() >= room.max || room.next > 65535 { return self.drop(m, "full", "The room is full") }
+            if room.members.len() >= room.max { return self.drop(m, "full", "The room is full") }
         }
         let Some(number) = found else { return };
         let (Some(room), Some(member)) = (self.rooms.get_mut(&number), self.members.get_mut(&m)) else { return };
+        // The one that has been free for longest, so that nobody is taken for somebody who has just left.
+        while room.members.contains_key(&room.next) { room.next = room.next % MOST_NUMBERS + 1 }
         let id = room.next;
-        room.next += 1;
+        room.next = id % MOST_NUMBERS + 1;
         member.place = Some((number, id));
         let (peers, others): (Vec<u32>, Vec<u64>) = room.members.iter().map(|(id, m)| (*id, *m)).unzip();
         room.members.insert(id, m);

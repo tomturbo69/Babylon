@@ -126,8 +126,11 @@ export class RelayTransport implements NetTransport {
   listen(events: NetTransportEvents): void { this.events = events; for (const e of this.early.splice(0)) e(events) }
   private emit(fn: (e: NetTransportEvents) => void): void { if (this.events) fn(this.events); else this.early.push(fn) }
 
+  /** Pings sent since anything arrived. Not a time, since a page in the background or a computer asleep loses track of it. */
+  private unanswered = 0
   private receive(data: string | Uint8Array): void {
     if (this.over) return
+    this.unanswered = 0
     if (typeof data !== 'string') {
       if (data.length >= HEAD) { const from = data[0]! | (data[1]! << 8), body = data.subarray(HEAD); this.emit(e => e.data(from, body)) }
       return
@@ -147,6 +150,8 @@ export class RelayTransport implements NetTransport {
     const now = performance.now()
     if (this.over || now - this.pinged < 7900) return
     this.pinged = now
+    // Without power or network, the other side cannot even close the connection.
+    if (this.unanswered++ >= 4) { this.end('lost', 'The connection to the game server was lost'); return }
     this.socket.send('{"t":"ping"}')
   }
   private end(code: string, message: string): void {

@@ -30,6 +30,10 @@ interface Member { socket: RelaySocket; room: Room | null; id: number; tokens: n
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
 const code = (): string => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => LETTERS[b % LETTERS.length]).join('')
 const RELIABLE = 0
+/** What a message costs besides its bytes, and again for everyone it is passed on to: tiny ones make just as much work. */
+export const RELAY_OVERHEAD = 64
+/** Numbers of members; objects of a game carry them in 15 bits. After the last one the first is given out again. */
+const MOST_NUMBERS = 0x7fff
 
 export class Relay {
   private readonly rooms = new Map<string, Room>()
@@ -54,7 +58,7 @@ export class Relay {
   private receive(m: Member, data: string | Uint8Array): void {
     // A host talks to everyone in turn, and may say as much to each as others may to one.
     const { limits } = this, now = this.now(), size = data.length, share = m.room?.host === m.id ? m.room.members.size : 1
-    m.tokens = Math.min(limits.burst * share, m.tokens + (now - m.seen) / 1000 * limits.rate * share) - size
+    m.tokens = Math.min(limits.burst * share, m.tokens + (now - m.seen) / 1000 * limits.rate * share) - size - RELAY_OVERHEAD
     m.seen = m.heard = now
     if (size > limits.message) { this.drop(m, 'too-big', 'The message is too big'); return }
     if (m.tokens < 0) { this.drop(m, 'too-much', 'Too many messages'); return }
@@ -71,7 +75,13 @@ export class Relay {
     const to = data[0]! | (data[1]! << 8), reliable = data[2] === RELIABLE, out = data.slice()
     out[0] = m.id & 255; out[1] = m.id >> 8
     // Only the host talks to everyone in a room with a server.
-    if (to === 0) { if (room.mesh || m.id === room.host) for (const other of room.members.values()) if (other !== m) this.pass(other, out, reliable); return }
+    if (to === 0) {
+      if (!room.mesh && m.id !== room.host) return
+      m.tokens -= RELAY_OVERHEAD * (room.members.size - 1)
+      if (m.tokens < 0) { this.drop(m, 'too-much', 'Too many messages'); return }
+      for (const other of room.members.values()) if (other !== m) this.pass(other, out, reliable)
+      return
+    }
     const other = room.members.get(to)
     if (other && other !== m && (room.mesh || m.id === room.host || to === room.host)) this.pass(other, out, reliable)
   }
@@ -134,7 +144,7 @@ export class Relay {
       if (this.rooms.size >= this.limits.rooms) return refuse('full', 'The server has no more rooms')
       let name = wanted
       while (!name || this.rooms.has(key(name))) name = code()
-      room = { code: name, app, host: 0, members: new Map(), next: 1, max: Math.min(this.limits.members, Math.max(1, Math.floor(Number(q.max)) || 8)), mesh: q.mesh === true, open: true, listed: q.listed !== false, password: text(q.password, 64), meta: meta(q.meta), dedicated: q.dedicated === true }
+      room = { code: name, app, host: 0, members: new Map(), next: 1, max: Math.min(this.limits.members, MOST_NUMBERS, Math.max(1, Math.floor(Number(q.max)) || 8)), mesh: q.mesh === true, open: true, listed: q.listed !== false, password: text(q.password, 64), meta: meta(q.meta), dedicated: q.dedicated === true }
       this.rooms.set(key(name), room)
     } else {
       // Without a name, the only room there is: a server for one game.
@@ -142,16 +152,21 @@ export class Relay {
       if (!room) return refuse('no-room', wanted ? 'There is no room with this name' : 'Which room?')
       if (room.password && room.password !== text(q.password, 64)) return refuse('password', 'The password is wrong')
       if (!room.open) return refuse('closed', 'The room is closed')
-      if (room.members.size >= room.max || room.next > 65535) return refuse('full', 'The room is full')
+      if (room.members.size >= room.max) return refuse('full', 'The room is full')
     }
     m.room = room
-    m.id = room.next++
+    // The one that has been free for longest, so that nobody is taken for somebody who has just left.
+    do { m.id = room.next; room.next = room.next % MOST_NUMBERS + 1 } while (room.members.has(m.id))
     const others = [...room.members.values()]
     room.members.set(m.id, m)
     if (!room.host) room.host = m.id
-    this.tell(m, { t: 'welcome', v: RELAY_VERSION, id: m.id, room: room.code, host: room.host, mesh: room.mesh, max: room.max, peers: others.map(o => o.id), meta: room.meta })
+    // Even if much is waiting for them already. The next message shows it, in the right order for the others.
+    this.write(m, JSON.stringify({ t: 'welcome', v: RELAY_VERSION, id: m.id, room: room.code, host: room.host, mesh: room.mesh, max: room.max, peers: others.map(o => o.id), meta: room.meta }))
     for (const o of others) this.tell(o, { t: 'peer', id: m.id })
   }
+
+  /** Ends all games. */
+  closeRooms(message = 'The game has ended'): void { for (const r of [...this.rooms.values()]) this.close(r, message) }
 
   private drop(m: Member, why: string, message: string): void {
     this.write(m, JSON.stringify({ t: 'error', code: why, message }))

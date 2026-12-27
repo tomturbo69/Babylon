@@ -196,3 +196,44 @@ fn several_leave_at_once() {
     assert_eq!(all[4].got().last(), Some(&json!({ "t": "host", "id": 5 })));
     assert_eq!(r.stats(), (1, 1));
 }
+
+#[test]
+fn tiny_messages_count_for_everyone_they_go_to() {
+    let mut r = Rooms::new(Limits { burst: 100_000.0, ..Limits::default() });
+    let _host = join(&mut r, json!({ "create": true, "mesh": true, "max": 30 }));
+    let mut others: Vec<End> = (0..29).map(|_| join(&mut r, json!({}))).collect();
+    others[28].got();
+    for _ in 0..1000 { r.binary(others[0].id, bytes(&[0, 0, 1]), 0.0) }
+    assert_eq!(others[0].why(), "too-much");
+    let passed = others[28].got().iter().filter(|m| m.is_array()).count();
+    assert!((20..60).contains(&passed), "{passed}");
+}
+
+#[test]
+fn numbers_are_given_out_again() {
+    let mut r = relay();
+    let _host = join(&mut r, json!({ "create": true }));
+    let _stays = join(&mut r, json!({}));
+    let mut last = json!(0);
+    for i in 0..33_000 {
+        let mut g = join(&mut r, json!({}));
+        last = g.got()[0]["id"].clone();
+        if i == 0 { assert_eq!(last, 3) }
+        r.closed(g.id);
+    }
+    assert_eq!(last, 33_002 - 0x7fff + 2);
+    assert_eq!(r.stats(), (1, 2));
+}
+
+#[test]
+fn no_ghost_of_somebody_who_enters_too_slowly() {
+    let mut r = Rooms::new(Limits { stuck: 1000, ..Limits::default() });
+    let mut host = join(&mut r, json!({ "create": true }));
+    host.got();
+    let mut g = end(&mut r);
+    g.waiting.fetch_add(1001, Ordering::Relaxed);
+    say(&mut r, &g, json!({ "t": "join", "v": 1, "app": "g", "room": "a" }));
+    say(&mut r, &g, json!({ "t": "ping" }));
+    assert_eq!(g.why(), "too-slow");
+    assert_eq!(host.got(), [json!({ "t": "peer", "id": 2 }), json!({ "t": "left", "id": 2 })]);
+}

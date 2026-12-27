@@ -61,12 +61,15 @@ export class Party {
       closeServer: () => { void this.close() },
     }
   }
-  private close(): Promise<void> {
-    return inTurn(async () => {
-      if (!this.opened) return
-      this.opened = false
-      try { await backend.closeNetServer() } catch (e) { reportError('Closing the game server', e) }
-    })
+  private close(): Promise<void> { return inTurn(() => this.shut()) }
+  private async shut(): Promise<void> {
+    if (!this.opened) return
+    this.opened = false
+    try { await backend.closeNetServer() } catch (e) { reportError('Closing the game server', e) }
+  }
+  private async clear(): Promise<void> {
+    if (this.guests.length) try { await backend.closePlayerWindows() } catch (e) { reportError('Closing the windows of the players', e) }
+    await this.shut()
   }
   /** Lets the others in, once the game in the main window runs and has opened its room. */
   async invite(world: World, doc: SceneDoc, path: string | null, assets: string, paused: () => boolean): Promise<void> {
@@ -100,23 +103,29 @@ export class Party {
     if (this.start) this.start.simulate = connection
     for (const player of this.guests) this.tell(player, PLAYER_EVENTS.simulate, connection)
   }
-  end(): void {
-    if (this.ended) return
+  end(): void { if (this.over()) void inTurn(() => this.clear()) }
+  /** The same for whoever has the turn. */
+  async endNow(): Promise<void> { if (this.over()) await this.clear() }
+  private over(): boolean {
+    if (this.ended) return false
     this.ended = true
     if (current === this) current = null
-    if (this.guests.length) void inTurn(() => backend.closePlayerWindows()).catch(e => reportError('Closing the windows of the players', e))
-    void this.close()
+    return true
   }
 }
-let current: Party | null = null
+let current: Party | null = null, round = 0
 
 /** Prepares the next game as chosen in `party`: the relay, and the windows, which take a moment to load. */
 export function gather(): Promise<Party> {
-  const { players, role } = party, guests = guestsOf(players, role)
+  const { players, role } = party, guests = guestsOf(players, role), mine = ++round
+  // A game that was stopped while it was still loading has not said goodbye yet. Later it would take the windows of this one with it.
+  current?.end()
   if (!guests.length) return Promise.resolve(current = new Party('', [], role))
   return inTurn(async () => {
-    const { url } = await backend.openNetServer(0)
-    const next = current = new Party(url, guests, role)
+    const { url } = await backend.openNetServer(0), next = new Party(url, guests, role)
+    // Stopped and started again meanwhile.
+    if (mine !== round) { await next.endNow(); return next }
+    current = next
     try {
       for (const [index, player] of guests.entries()) await backend.openPlayerWindow(player, index, guests.length, `${playerName(player)} - ${project.info?.settings.name ?? 'Game'}`)
     } catch (e) { next.end(); throw e }
