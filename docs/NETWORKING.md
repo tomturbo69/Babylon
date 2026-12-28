@@ -100,6 +100,8 @@ Project Settings > Networking > Players, or `net.host({ topology })`. Whoever jo
 
 Take `server` for competitive games, shared physics, many players, and whenever a dedicated server runs. Take `peer` for a few friends, when quick reactions matter more than cheating and nobody should have to stay to the end.
 
+Among equals, news of different players take different ways, so for a moment two of them can disagree about who has something, above all when somebody leaves. The host compares notes with everybody a second after each such change, and again three seconds later, so that all end up with the same.
+
 "The host" below is always whoever decides: `net.isHost`. It is also true when playing alone.
 
 ## The Network component

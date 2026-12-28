@@ -48,6 +48,7 @@ const SCRIPTS: Record<string, string> = {
   /** Moved by the server, predicted by its player. */
   'Assets/Ball.ts': `export default class Ball extends Behaviour {
     static input = { x: 'signed', z: 'signed' }
+    static synced = { power: { type: 'f32', smooth: true } }; power = 1
     want = { x: 0, z: 0 }; steps = 0
     onNetInput() { return this.want }
     onNetStep(i, dt) { this.steps++; const v = this.body.getLinearVelocity(); this.body.setLinearVelocity(new Vector3(i.x * 5, v.y, i.z * 5)) }
@@ -1152,6 +1153,19 @@ describe('at the very moment', () => {
     e.node.position.x = 30; await run(0.06); e.net!.giveTo(2); await run(1)
     expect([e.node.position.x, twin(b, e)!.node!.position.x]).toEqual([30, 30])
   })
+  it('a predicted thing shows smooth values to its player, and corrections after a warp stay small', async () => {
+    const [a, b] = await game(1) as [World, World]; await run(2)
+    const e = await spawn(a, 'Assets/Ball.prefab.json', { owner: 2, position: { x: 0, y: 0.5, z: 0 } }); await run(1)
+    script(e.net!).power = 8
+    ;(a.net as any).stage.teleport(e.id, { ...e.net!.pose, x: -20, y: 0.5 }, false); e.net!.warp(); await run(3)
+    const mine = twin(b, e)!
+    expect([script(mine).power, Math.round(mine.node!.position.x)]).toEqual([8, -20])
+    ;(a.net as any).stage.teleport(e.id, { ...e.net!.pose, x: -20.3, y: 0.5 }, true)
+    let { x } = mine.node!.position, most = 0
+    await run(1.5, () => { most = Math.max(most, Math.abs(mine.node!.position.x - x)); ({ x } = mine.node!.position) })
+    expect(most).toBeLessThan(0.15)
+    expect(x).toBeCloseTo(-20.3, 1)
+  })
   it('news counts even after the clock of its sender was set back', async () => {
     const [a, b] = await game(1) as [World, World]; await run(3)
     const e = await spawn(b, 'Assets/Walker.prefab.json'); await run(0.02)
@@ -1171,6 +1185,57 @@ describe('at the very moment', () => {
     ;(a as any).session.loadScene('Assets/Main.scene.json'); await run(0.3)
     go(); await run(1)
     expect([heard, b.scenePath]).toEqual([[1], 'Assets/Main.scene.json'])
+  })
+})
+describe('handing over', () => {
+  it.each(['server', 'peer'] as const)('takes along what has only just changed (%s)', async topology => {
+    const [a, b] = await game(1, { topology }) as [World, World]; await run(1)
+    const e = await spawn(a, 'Assets/Walker.prefab.json'); await run(0.5)
+    script(e.net!).health = 77; script(e.net!).lean = 9; e.net!.giveTo(2); await run(1)
+    expect([e.net!, twin(b, e)!].map(o => [script(o).health, script(o).lean])).toEqual([[77, 9], [77, 9]])
+  })
+  it.each(['server', 'peer'] as const)('of something in motion shows no jump to those who watch (%s)', async topology => {
+    const all = await game(2, { topology }) as World[]
+    for (const w of all) w.net.simulate.latency = 0.05
+    await run(3)
+    const e = await spawn(all[0]!, 'Assets/Walker.prefab.json'); await run(0.5)
+    script(e.net!).go = new Vector3(10, 0, 0); await run(2)
+    const seen = twin(all[2]!, e)!.node!, steps: number[] = []
+    let x = seen.position.x
+    const watch = () => { steps.push(seen.position.x - x); x = seen.position.x; const o = twin(all[1]!, e)!; if (o.isMine) script(o).go = new Vector3(10, 0, 0) }
+    script(e.net!).lean = 50; await run(0.05, watch)
+    e.net!.giveTo(2); await run(2, watch)
+    expect(Math.max(...steps)).toBeLessThan(0.7)
+    expect(Math.min(...steps)).toBeGreaterThan(-0.4)
+    expect(all.map(w => script(twin(w, e)).lean)).toEqual([50, 50, 50])
+    script(twin(all[1]!, e)).go = new Vector3(0, 0, 0); all[1]!.net.objects.get(e.net!.id)!.giveTo(2); script(twin(all[1]!, e)).go.set(0, 0, 0)
+    await run(2)
+    expect(seen.position.x).toBeCloseTo(twin(all[1]!, e)!.node!.position.x, 1)
+  })
+  it('of something with a range does not make it appear far away', async () => {
+    const all = await game(2, { topology: 'peer' }) as World[], far = all[2]!
+    far.net.setView(() => ({ x: 900, y: 0, z: 0 })); for (const w of all.slice(0, 2)) w.net.setView(() => ({ x: 0, y: 0, z: 0 }))
+    await run(1)
+    let seen = 0
+    far.net.on('spawned', () => seen++)
+    const e = await spawn(all[0]!, 'Assets/Near.prefab.json'); await run(1)
+    for (let i = 0; i < 4; i++) { twin(all[i % 2]!, e)!.giveTo(2 - i % 2); await run(0.5) }
+    expect([seen, twin(all[1]!, e)!.owner]).toEqual([0, 1])
+  })
+})
+describe('what one player must not be able to do', () => {
+  it.each(['server', 'peer'] as const)('keep others out with deeply nested words about themselves (%s)', async topology => {
+    const [a] = await game(0, { topology }) as [World], bad = await player(), good = await player()
+    let info: any = {}
+    for (let i = 0; i < 15; i++) info = { info }
+    const at = { url: `local:${room}`, room: a.net.room }
+    await playing(bad.net.join({ ...at, info })); await playing(good.net.join(at))
+    expect(a.net.players.size).toBe(3)
+  })
+  it('wipe the shared values with a name', async () => {
+    const [a, b] = await game(1) as [World, World]
+    a.net.setState('score', 3); a.net.setState('\0all', []); await run(0.3)
+    expect(b.net.getState('score')).toBe(3)
   })
 })
 describe('mistakes and bad moments in scripts', () => {

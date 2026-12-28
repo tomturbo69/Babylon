@@ -26,6 +26,14 @@ class Track<T> {
     times.push(time); values.push(value)
     if (times.length > 40) { times.splice(0, 8); values.splice(0, 8) }
   }
+  /** Goes on from what is shown at `time`; what would have come after that does not count any more. */
+  cut(time: number, copy: (v: T) => T): void {
+    const v = this.at(time), { times, values } = this
+    if (v === undefined) return
+    const now = copy(v)
+    while (times.length && times.at(-1)! >= time) { times.pop(); values.pop() }
+    times.push(time); values.push(now)
+  }
   clear(): void { this.times.length = this.values.length = 0 }
   at(time: number): T | undefined {
     const { times, values } = this, n = times.length
@@ -100,6 +108,9 @@ export class NetObject<T extends object = any> {
   lag = -1
   /** @internal */ jitter = 0
   /** @internal */ sampled = 0
+  /** @internal Until when even those at the edge of its range have to be told. */ fresh = 0
+  /** Until when what is said comes from a new owner, who sees it elsewhere than the one before; and how far it is still shown from there. */ private turning = 0
+  private readonly aside = { x: 0, y: 0, z: 0 }
   /** @internal Calls that came before it was ready for them. */ waiting: ((o: NetObject<any>) => void)[] | null = null
   /** Seconds between two messages as they really come: the sender may have a rate of its own, and tells distant players less often. */
   private every = 0
@@ -214,7 +225,7 @@ export class NetObject<T extends object = any> {
       if (f.time > time && f.value !== undefined) continue
       const old = f.value, differs = old === undefined || !(f.codec.same ? f.codec.same(old, v) : old === v)
       f.value = v; f.time = time; f.version = version
-      if (f.track) f.track.add(then, v, gap)
+      if (f === this.place && this.turning) this.bend(then, v as NetPose, gap); else if (f.track) f.track.add(then, v, gap)
       if (f !== this.place && (!f.track || old === undefined)) this.put(f, v, differs)
     }
     if (then > this.sampled) {
@@ -224,6 +235,17 @@ export class NetObject<T extends object = any> {
       if (!measure || age === 255) return
       if (this.lag < 0) { this.lag = lag; this.jitter = gap / 2 } else { this.jitter += (Math.abs(lag - this.lag) - this.jitter) * 0.08; this.lag += (lag - this.lag) * 0.08 }
     }
+  }
+  /** A new owner's idea of where it is: nobody sees a jump, the difference disappears little by little. */
+  private bend(then: number, v: NetPose, gap: number): void {
+    const track = this.place!.track as Track<NetPose>, { playing, aside } = this, shown = playing ? track.at(playing) : undefined, before = shown && { ...shown }
+    if (before && then > playing) track.cut(playing, p => ({ ...p })); else track.clear()
+    track.add(then, v, gap)
+    const after = before && track.at(playing)
+    if (then > this.turning) this.turning = 0
+    if (!before || !after || before.warp !== v.warp) return
+    aside.x += before.x - after.x; aside.y += before.y - after.y; aside.z += before.z - after.z
+    if (Math.hypot(aside.x, aside.y, aside.z) > 8) aside.x = aside.y = aside.z = 0
   }
   /** `tell`: it is news. The same value comes again until its arrival is confirmed. */
   private put(f: Field, value: unknown, tell = true): void {
@@ -240,14 +262,15 @@ export class NetObject<T extends object = any> {
   delay(gap: number, least: number): number { return Math.min(0.6, Math.max(least, Math.max(0, this.lag) + this.jitter * 2.5 + Math.max(gap, this.every) * 1.15)) }
   /** @internal The moment to show next, `dt` after the last one. Runs a little faster or slower instead of jumping when the connection changes. */
   playAt(target: number, dt: number): number {
-    const next = this.playing + dt, off = target - next
+    const next = this.playing + dt, off = target - next, { aside } = this
+    if (aside.x || aside.y || aside.z) { const f = Math.hypot(aside.x, aside.y, aside.z) < 0.002 ? 0 : Math.exp(-dt / 0.25); aside.x *= f; aside.y *= f; aside.z *= f }
     return this.playing = Math.abs(off) > 0.5 ? target : next + Math.max(-dt * 0.2, Math.min(dt * 0.2, off))
   }
   /** @internal Moves it to where it was at `time`. Returns whether it jumped. */
-  show(time: number): boolean {
+  show(time: number, stay = false): boolean {
     let jumped = false
     for (const f of this.fields) {
-      if (!f.track) continue
+      if (!f.track || (stay && f === this.place)) continue
       const v = f.track.at(time)
       if (v === undefined) continue
       if (f !== this.place) { const target = this.target as Record<string, unknown> | null; if (target) target[f.name] = v; continue }
@@ -256,22 +279,33 @@ export class NetObject<T extends object = any> {
     return jumped
   }
   /** @internal Whether it lies still where it was last heard of, or has been put there at once. */
-  get rests(): boolean { const p = this.place?.value as NetPose | undefined; return !p || p.warp !== this.pose.warp || Math.abs(p.vx) + Math.abs(p.vy) + Math.abs(p.vz) < 0.05 }
+  get rests(): boolean { const p = this.place?.value as NetPose | undefined; const v = p ? Math.abs(p.vx) + Math.abs(p.vy) + Math.abs(p.vz) : 0; return !p || p.warp !== this.pose.warp || v < 0.05 || v > 200 }
   private stand(p: NetPose): boolean {
     const { node, pose } = this, jumped = p.warp !== pose.warp
     Object.assign(pose, p)
     this.warps = p.warp
+    const { aside } = this
+    if (aside.x || aside.y || aside.z) { pose.x += aside.x; pose.y += aside.y; pose.z += aside.z }
     if (!node) return jumped
-    node.position.copyFromFloats(p.x, p.y, p.z)
+    node.position.copyFromFloats(pose.x, pose.y, pose.z)
     if (this.options.transform === 'full') this.session.turn(node, p)
     return jumped
   }
-  /** @internal Shows at once what has arrived so far. */
-  finish(): void {
-    for (const f of this.fields) if (f.track && f.value !== undefined) { if (f === this.place) this.stand(f.value as NetPose); else this.put(f, f.value, false) }
+  /** @internal Shows at once what has arrived so far. `stay`: except for the place, likewise in `show`. */
+  finish(stay = false): void {
+    if (!stay) this.aside.x = this.aside.y = this.aside.z = 0
+    for (const f of this.fields) if (f.track && f.value !== undefined && !(stay && f === this.place)) { if (f === this.place) this.stand(f.value as NetPose); else this.put(f, f.value, false) }
   }
   /** @internal The latest known place, for whoever takes over. */
-  forget(): void { for (const f of this.fields) { f.track?.clear(); f.time = 0 } this.lag = -1; this.sampled = this.playing = this.every = 0 }
+  forget(): void { for (const f of this.fields) { f.track?.clear(); f.time = 0 } this.lag = -1; this.sampled = this.playing = this.every = 0; this.turning = this.aside.x = this.aside.y = this.aside.z = 0 }
+  /** @internal Somebody else moves it from now on. `from`: when it was where it is, if this side has moved it so far. */
+  turn(from: number, now: number): void {
+    const place = this.place!
+    this.finish(true)
+    if (from) { this.forget(); place.track!.add(from, { ...place.value as NetPose }, 0); this.sampled = from }
+    for (const f of this.fields) { f.time = 0; if (f !== place) f.track?.clear() }
+    this.turning = now + 0.6
+  }
 }
 const shown = restingPose(), far = restingPose()
 function coast(p: NetPose, seconds: number): NetPose {
