@@ -88,6 +88,15 @@ export async function refresh(): Promise<void> {
   if (ticket === refreshTicket && project.info) setFiles(files)
 }
 
+/** The watcher reports changes a moment late. Before a game starts, make sure it gets what is on disk now: a script is loaded only once per URL. */
+export async function catchUp(): Promise<void> {
+  if (!project.info) return
+  const stamp = (files: FileEntry[]) => files.map(f => `${f.path}|${f.modified}|${f.size}`).sort().join('\n')
+  const before = stamp(project.files)
+  await refresh()
+  if (stamp(project.files) !== before) project.rev++
+}
+
 /** Persists `project.info.settings`. */
 export async function saveSettings(): Promise<void> {
   if (project.info) await backend.projectSaveSettings(JSON.parse(JSON.stringify(project.info.settings)))

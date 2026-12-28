@@ -19,7 +19,7 @@ vi.mock('@/lib/backend', () => ({
   },
 }))
 const files = vi.hoisted(() => [] as { path: string }[])
-vi.mock('@/stores/project', () => ({ project: { files, info: null }, onFilesChanged: (cb: typeof changed) => { changed = cb; return () => {} } }))
+vi.mock('@/stores/project', () => ({ catchUp: async () => {}, project: { files, info: null }, onFilesChanged: (cb: typeof changed) => { changed = cb; return () => {} } }))
 vi.mock('@/stores/ui', () => ({ log: vi.fn(), toast: vi.fn(), reportError: vi.fn(), promptDialog: vi.fn(async () => dialogs.name), confirmDialog: vi.fn(async () => dialogs.confirm) }))
 
 const s = await import('./scene')

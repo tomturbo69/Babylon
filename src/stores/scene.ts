@@ -4,7 +4,7 @@ import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector'
 import { completeEntity, completeEnvironment, createEntity, defaultCamera, defaultEnvironment, defaultLight, defaultMaterial, newId } from '@studio/runtime/defaults'
 import type { EntityDef, EnvironmentDef, PrefabDoc, SceneDoc, Transform, Vec3 } from '@studio/runtime/types'
 import { backend, type BackendError } from '@/lib/backend'
-import { onFilesChanged, project } from '@/stores/project'
+import { catchUp, onFilesChanged, project } from '@/stores/project'
 import { confirmDialog, log, promptDialog, reportError, toast } from '@/stores/ui'
 
 export type PlayState = 'stopped' | 'starting' | 'playing' | 'paused'
@@ -623,6 +623,8 @@ export async function play(): Promise<void> {
       if (token !== playToken) return
       if (!ok) return stop()
     }
+    await catchUp()
+    if (token !== playToken) return
     await sync.play(clone(toRaw(sceneState.doc)))
     if (token === playToken) sceneState.playState = 'playing'
   } catch (e) {

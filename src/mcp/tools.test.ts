@@ -17,7 +17,7 @@ vi.mock('@/lib/backend', () => ({
   errorMessage: (e: unknown) => (typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e)),
 }))
 const refresh = vi.hoisted(() => vi.fn(async () => {}))
-vi.mock('@/stores/project', () => ({ project: state, refresh, onFilesChanged: () => () => {} }))
+vi.mock('@/stores/project', () => ({ catchUp: async () => {}, project: state, refresh, onFilesChanged: () => () => {} }))
 vi.mock('@/stores/documents', () => ({ documents: { values: () => state.dirtyDocs.map(path => ({ path, dirty: true })) }, saveAll: async () => state.saveAll }))
 vi.mock('@/inspector/materialAsset', () => ({ flushMaterialAssets: async () => state.materials, unsavedMaterials: () => state.materials }))
 vi.mock('@/viewport/viewport', () => ({ captureViewport: () => state.capture, toolView: () => null, onViewportChanged: () => () => {}, sendViewportInput: () => {}, aimViewport: () => {} }))
