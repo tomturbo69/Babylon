@@ -17,7 +17,7 @@ import { World } from '../src/world'
  * leave and come back. Afterwards everybody has to see the same. The seeds for equals have all found a mistake once; for a longer search:
  *   NET_GAMES=2000 NET_FIRST=1 pnpm exec vitest run packages/runtime/tests/net-random.test.ts
  */
-const FOUND = { server: [1, 2, 3, 4], peer: [47, 118, 221, 247, 506, 513, 614, 669, 685, 784, 971, 975, 239, 10065, 12115, 32141] }
+const FOUND = { server: [1, 2, 3, 4], peer: [47, 118, 221, 247, 506, 513, 614, 669, 685, 784, 971, 975, 239, 10065, 12115, 32141, 200738, 201160, 201876, 203299, 301947] }
 
 Logger.LogLevels = Logger.ErrorLogLevel
 Object.assign(globalThis, { __NET_TEST__: { Behaviour } })

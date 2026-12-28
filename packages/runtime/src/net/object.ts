@@ -108,7 +108,8 @@ export class NetObject<T extends object = any> {
   lag = -1
   /** @internal */ jitter = 0
   /** @internal */ sampled = 0
-  /** @internal Until when even those at the edge of its range have to be told. */ fresh = 0
+  /** @internal It has only just come to this side: until when it is not certain who knows it. */ fresh = 0
+  /** @internal Who has been told since that it is out of their sight. */ readonly farTold = new Set<number>()
   /** Until when what is said comes from a new owner, who sees it elsewhere than the one before; and how far it is still shown from there. */ private turning = 0
   private readonly aside = { x: 0, y: 0, z: 0 }
   /** @internal Calls that came before it was ready for them. */ waiting: ((o: NetObject<any>) => void)[] | null = null

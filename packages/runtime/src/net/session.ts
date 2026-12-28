@@ -506,7 +506,7 @@ export class NetSession {
       this.settle(o)
       if (!this.isHost) { o.orphaned = this.now() + 5; continue }
       o.orphaned = 0
-      if (!held.has(o)) for (const l of this.links.values()) l.known.delete(o.id)
+      if (!held.has(o)) this.newHere(o)
     }
     for (const o of [...this.objects.values()]) if (o.isAuthority && !held.has(o) && !o.removed) this.owned(o, o.owner)
     this.emit('hostChanged', id)
@@ -790,7 +790,7 @@ export class NetSession {
     if (!force && this.online && !o.isAuthority && !(this.isHost && this.topology === 'server')) { this.world.log('warn', `Only its owner can remove "${o.entity?.name ?? o.kind}"`); return }
     const last = this.leaving && o.inScene
     if (o.inScene && !last) this.isGone(o.id, this.links.values())
-    for (const l of this.links.values()) if (!last && (l.known.delete(o.id) || o.inScene || this.role === 'client')) this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(1))
+    for (const l of this.links.values()) if (!last && (l.known.delete(o.id) || o.inScene || this.role === 'client' || o.fresh > this.now())) this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(1))
     this.drop(o, true)
   }
   /** Removes it here. */
@@ -912,8 +912,13 @@ export class NetSession {
     // Told as it is here, and not first as it was with the one before.
     if (!o.raw) o.collect(this.time, () => ++this.version)
     // The next snapshots introduce it, as fast as the relay takes it. Whoever sees it only because it was nearer before has to hear of it once more.
+    this.newHere(o)
+  }
+  /** This side did not speak for it so far, and does not know who has it. */
+  private newHere(o: NetObject): void {
     for (const l of this.links.values()) l.known.delete(o.id)
-    o.fresh = this.now() + 2
+    o.fresh = this.now() + 5
+    o.farTold.clear()
   }
 
   // --- Calls ------------------------------------------------------------------------------------------------------------------------------
@@ -1149,6 +1154,8 @@ export class NetSession {
       }
       let k = l.known.get(o.id)
       const near = this.relevant(o, l, !!k || o.fresh > now)
+      // Somebody may have gone away from it just when it changed hands: the one before does not tell them any more. A little later, so that they know who has it.
+      if (!near && !k && o.fresh > now && o.fresh - 3 < now && !o.farTold.has(l.id)) { o.farTold.add(l.id); this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(0)) }
       if (!near) { if (k) { l.known.delete(o.id); this.sendTo(l.id, w => w.u8(M.Despawn).u32(o.id).u8(0)) } continue }
       if (!k) {
         // What is too much for the relay now is told a little later. Nobody may be thrown out for it.
@@ -1599,6 +1606,7 @@ export class NetSession {
     this.make(id, owner, epoch, schema, time, kind, data, rest.slice(), l.id)
     this.catchUp(id)
     const made = this.objects.get(id)
+    if (made && owner === this.id) made.fresh = this.now() + 5
     if (made && this.role !== 'client' && owner === 0 && !this.fromHost(l)) made.orphaned = this.now() + 5
   }
   /** How many things somebody has told this computer about that still exist. */
@@ -1646,7 +1654,7 @@ export class NetSession {
     stage.instantiate(kind, at, e => {
       if (place.removed || !e.def.components.network) return
       const o = new NetObject<any>(this, id, kind, {}, e.def.components.network)
-      Object.assign(o, { owner: place.owner, epoch: place.epoch, data, raw: place.raw, sampled: place.sampled, from, orphaned: place.orphaned, claim: place.claim, vacant: place.vacant, waiting: place.waiting })
+      Object.assign(o, { owner: place.owner, epoch: place.epoch, data, raw: place.raw, sampled: place.sampled, from, orphaned: place.orphaned, claim: place.claim, vacant: place.vacant, fresh: place.fresh, waiting: place.waiting })
       this.objects.set(id, o)
       this.newcomers.add(o)
       place.removed = true
